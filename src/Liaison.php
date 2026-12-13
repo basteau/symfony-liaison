@@ -1,0 +1,161 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Kuleuven\Liaison;
+
+use Closure;
+use Kuleuven\Liaison\Runtime\Deferred;
+use Kuleuven\Liaison\Runtime\PageProps;
+use Kuleuven\Liaison\Runtime\SsrRenderer;
+use LogicException;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\Session\FlashBagAwareSessionInterface;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
+use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
+use Twig\Environment;
+
+final readonly class Liaison
+{
+    public function __construct(
+        private RequestStack $requests,
+        private NormalizerInterface $serializer,
+        private Environment $twig,
+        private CsrfTokenManagerInterface $csrf,
+        private SsrRenderer $renderer,
+        private string $version = '',
+        private string $csrfId = 'submit',
+        private string $template = '@Liaison/app.html.twig',
+        private string $projectDir = '',
+        private bool $ssrEnabled = false,
+        private bool $doubleSubmit = false,
+    ) {}
+
+    /** @param array<string, mixed> $props */
+    public function render(string $component, array $props = [], ?bool $ssr = null): Response
+    {
+        $request = $this->request();
+        $visit = $request->headers->get('X-Inertia') === 'true';
+        $version = $this->assetVersion();
+
+        // Check before consuming errors or invoking any lazy providers.
+        if ($visit && $request->isMethod('GET') && $version !== '' && $request->headers->get('X-Inertia-Version') !== $version) {
+            $response = $this->location($request->getUri());
+            $response->headers->set('X-Inertia-Version', $version);
+
+            return $response;
+        }
+
+        $selected = PageProps::resolve(
+            $request,
+            $component,
+            $props,
+            fn(array $values): array => (array) $this->serializer->normalize($values, 'json'),
+        );
+        $page = [
+            'component' => $component,
+            'props' => [
+                'errors' => (object) [],
+                'liaison' => ['locale' => $request->getLocale(), 'baseUrl' => $request->getBaseUrl()],
+                ...$selected->values,
+            ],
+            'url' => $request->getRequestUri(),
+            'version' => $version,
+        ];
+        if ($selected->deferred) {
+            $page['deferredProps'] = $selected->deferred;
+        }
+
+        if ($this->requests->getMainRequest() === $request && $request->headers->get('Purpose') !== 'prefetch') {
+            $page = $this->withSessionData($request, $page);
+        }
+
+        if ($visit) {
+            $response = new JsonResponse($page, headers: ['X-Inertia' => 'true']);
+        } else {
+            $render = ($ssr ?? $this->ssrEnabled) && $request->isMethod('GET') && $this->requests->getMainRequest() === $request;
+            $response = new Response($this->twig->render($this->template, [
+                'page' => $page,
+                'ssr' => $render ? $this->renderer->render($page) : null,
+                'doubleSubmit' => $this->doubleSubmit,
+                'csrf' => $this->csrf->getToken($this->csrfId)->getValue(),
+            ]));
+        }
+
+        return $this->privateResponse($response);
+    }
+
+    /**
+     * @template T
+     * @param Closure(): T $provider
+     * @return Deferred<T>
+     */
+    public function defer(Closure $provider, string $group = 'default'): Deferred
+    {
+        return new Deferred($provider, $group);
+    }
+
+    /** Force full document navigation, for instance to a Twig-only login page. */
+    public function location(string $url): Response
+    {
+        $response = $this->request()->headers->get('X-Inertia') === 'true'
+            ? new Response('', Response::HTTP_CONFLICT, ['X-Inertia-Location' => $url])
+            : new RedirectResponse($url);
+
+        return $this->privateResponse($response);
+    }
+
+    private function request(): Request
+    {
+        return $this->requests->getCurrentRequest() ?? throw new LogicException('Liaison needs an active HTTP request.');
+    }
+
+    private function assetVersion(): string
+    {
+        if ($this->version !== '' || $this->projectDir === '') {
+            return $this->version;
+        }
+
+        $path = $this->projectDir.'/public/build/entrypoints.json';
+
+        return is_readable($path) ? (string) hash_file('sha256', $path) : '';
+    }
+
+    /**
+     * @param array<string, mixed> $page
+     * @return array<string, mixed>
+     */
+    private function withSessionData(Request $request, array $page): array
+    {
+        if (!$request->hasPreviousSession() || $request->attributes->get('_stateless')) {
+            return $page;
+        }
+
+        $session = $request->getSession();
+        $pending = $session->get('_liaison.errors');
+        if (is_array($pending) && $pending['url'] === $request->getRequestUri()) {
+            $session->remove('_liaison.errors');
+            $page['props']['errors'] = $pending['messages'];
+        }
+        if ($session instanceof FlashBagAwareSessionInterface) {
+            foreach ($session->getFlashBag()->get('liaison') as $flash) {
+                $values = is_array($flash) ? $flash : ['message' => $flash];
+                $page['flash'] = array_replace($page['flash'] ?? [], $values);
+            }
+        }
+
+        return $page;
+    }
+
+    private function privateResponse(Response $response): Response
+    {
+        $response->setVary('X-Inertia', false);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
+    }
+}

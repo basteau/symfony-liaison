@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Kuleuven\Liaison\Runtime;
+
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Exception\MethodNotAllowedException;
+use Symfony\Component\Routing\Exception\ResourceNotFoundException;
+use Symfony\Component\Routing\RouterInterface;
+
+/** @internal Only send invalid submissions back to a local, participating GET page. */
+final class ReturnPage
+{
+    public static function fromRequest(Request $request, RouterInterface $router): ?string
+    {
+        $target = $request->headers->get('Referer') ?? '';
+        $origin = $request->getSchemeAndHttpHost();
+        if (str_starts_with($target, $origin.'/')) {
+            $target = substr($target, strlen($origin));
+        }
+        $target = explode('#', $target, 2)[0];
+
+        $base = $request->getBaseUrl();
+        if (!str_starts_with($target, $base.'/') || str_starts_with($target, '//') || str_contains($target, '\\')) {
+            return null;
+        }
+
+        $context = $router->getContext();
+        $get = clone $context;
+        $get->setMethod('GET');
+        $router->setContext($get);
+        try {
+            $route = $router->match(explode('?', substr($target, strlen($base)), 2)[0]);
+        } catch (ResourceNotFoundException|MethodNotAllowedException) {
+            return null;
+        } finally {
+            $router->setContext($context);
+        }
+
+        return ($route['_liaison'] ?? false) && ($route['_format'] ?? null) !== 'json' ? $target : null;
+    }
+}
