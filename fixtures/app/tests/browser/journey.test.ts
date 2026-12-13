@@ -2,27 +2,22 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 
 import { chromium } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const origin = "http://127.0.0.1:8137";
 const renderer = "http://127.0.0.1:13714";
 
-const ready = async (url: string) => {
-  await expect
-    .poll(
-      async () => {
-        try {
-          await fetch(url);
+const ready = (url: string) =>
+  vi.waitFor(
+    async () => {
+      const response = await fetch(url);
 
-          return true;
-        } catch {
-          return false;
-        }
-      },
-      { timeout: 15_000 }
-    )
-    .toBe(true);
-};
+      if (!response.ok) {
+        throw new Error(`Startup failed for ${url} (HTTP ${response.status})`);
+      }
+    },
+    { timeout: 15_000 }
+  );
 
 const render = async (locale: string, name: string) => {
   const response = await fetch(`${renderer}/render`, {

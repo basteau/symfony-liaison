@@ -40,13 +40,12 @@ if (!file_exists("$root/.git") && is_dir("$root/.liaison-git")) {
     $git[] = '--git-dir=.liaison-git';
 }
 
-// A checkout with pending changes would pair a different PHP revision with the JS build.
+// Check the files shipped by git archive, the Vue package and the smoke-test app.
 $changes = run($root, ...[
-    ...$git, 'status', '--porcelain', '--', '.',
-    ':(exclude)composer.lock', ':(exclude)fixtures/app/composer.lock', ':(exclude)pnpm-lock.yaml',
+    ...$git, 'status', '--porcelain', '--', ':(attr:!export-ignore)', 'packages/vue', 'fixtures/app',
 ]);
 if ($changes !== '') {
-    fwrite(STDERR, "Commit or set aside pending changes before packaging HEAD.\n");
+    fwrite(STDERR, "Commit or set aside changes to the packages and fixture before packaging HEAD.\n");
     exit(1);
 }
 $out = sys_get_temp_dir().'/liaison-'.bin2hex(random_bytes(6));

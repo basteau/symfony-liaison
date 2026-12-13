@@ -44,7 +44,12 @@ final readonly class SsrRenderer
             $head = $rendered['head'] ?? null;
             $body = $rendered['body'] ?? null;
             // The Vue adapter includes the bootstrap script in the rendered body.
-            if (!is_string($body) || !str_contains($body, 'data-page=') || !is_array($head) || !array_all($head, is_string(...))) {
+            if (
+                !is_string($body)
+                || !str_contains($body, 'data-page=')
+                || !is_array($head)
+                || !array_all($head, static fn(mixed $tag): bool => is_string($tag))
+            ) {
                 throw new UnexpectedValueException('Expected an Inertia SSR response with head and body.');
             }
 
