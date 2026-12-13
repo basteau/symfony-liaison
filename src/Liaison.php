@@ -22,6 +22,7 @@ use Twig\Environment;
 
 final readonly class Liaison
 {
+    /** @param iterable<SharedProps> $sharedProps */
     public function __construct(
         private RequestStack $requests,
         private NormalizerInterface $serializer,
@@ -34,6 +35,7 @@ final readonly class Liaison
         private string $projectDir = '',
         private bool $ssrEnabled = false,
         private bool $doubleSubmit = false,
+        private iterable $sharedProps = [],
     ) {}
 
     /** @param array<string, mixed> $props */
@@ -57,6 +59,7 @@ final readonly class Liaison
             $component,
             $props,
             fn(array $values): array => (array) $this->serializer->normalize($values, 'json'),
+            $this->sharedProps,
         );
         $page = [
             'component' => $component,
@@ -65,6 +68,7 @@ final readonly class Liaison
                 'liaison' => ['locale' => $request->getLocale(), 'baseUrl' => $request->getBaseUrl()],
                 ...$selected->values,
             ],
+            'sharedProps' => ['errors', 'liaison', ...$selected->sharedKeys],
             'url' => $url,
             'version' => $version,
         ];
@@ -72,9 +76,7 @@ final readonly class Liaison
             $page['deferredProps'] = $selected->deferred;
         }
 
-        if ($this->requests->getMainRequest() === $request && $request->headers->get('Purpose') !== 'prefetch') {
-            $page = $this->withSessionData($request, $page);
-        }
+        $page = $this->withSessionData($request, $page, $selected->partial);
 
         if ($visit) {
             $response = new JsonResponse($page, headers: ['X-Inertia' => 'true']);
@@ -131,22 +133,37 @@ final readonly class Liaison
      * @param array<string, mixed> $page
      * @return array<string, mixed>
      */
-    private function withSessionData(Request $request, array $page): array
+    private function withSessionData(Request $request, array $page, bool $partial): array
     {
-        if (!$request->hasPreviousSession() || $request->attributes->get('_stateless')) {
+        if (
+            $this->requests->getMainRequest() !== $request
+            || $request->isMethod('HEAD')
+            || $request->headers->get('Purpose') === 'prefetch'
+            || $request->attributes->get('_stateless')
+            || !$request->hasSession()
+        ) {
             return $page;
         }
 
         $session = $request->getSession();
+        if (!$session->isStarted() && !$request->hasPreviousSession()) {
+            return $page;
+        }
+
         $pending = $session->get('_liaison.errors');
         if (is_array($pending) && $pending['url'] === $page['url']) {
             $session->remove('_liaison.errors');
             $page['props']['errors'] = $pending['messages'];
         }
-        if ($session instanceof FlashBagAwareSessionInterface) {
-            foreach ($session->getFlashBag()->get('liaison') as $flash) {
-                $values = is_array($flash) ? $flash : ['message' => $flash];
-                $page['flash'] = array_replace($page['flash'] ?? [], $values);
+
+        // A deferred reload preserves the client's current flash. Leave new messages for the next visit.
+        if (!$partial && $session instanceof FlashBagAwareSessionInterface) {
+            $flash = [];
+            foreach ($session->getFlashBag()->get('liaison') as $message) {
+                $flash = array_replace($flash, is_array($message) ? $message : ['message' => $message]);
+            }
+            if ($flash) {
+                $page['flash'] = $this->serializer->normalize($flash, 'json');
             }
         }
 

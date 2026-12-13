@@ -7,6 +7,7 @@ services:
     resource: ../src/Controller/
 
   App\Security\LoginEntryPoint: ~
+  App\SharedPageProps: ~
 
   App\Projects:
     arguments:

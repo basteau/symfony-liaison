@@ -37,6 +37,9 @@ onUnmounted(() => {
       <Link :href="path('project_index')" class="brand">
         <span aria-hidden="true">L</span> Liaison
       </Link>
+      <p v-if="page.props.viewer">
+        {{ trans("ui.greeting", { "%name%": page.props.viewer }) }}
+      </p>
       <button
         type="button"
         class="nav-toggle"
@@ -66,6 +69,7 @@ onUnmounted(() => {
     </aside>
     <main>
       <p v-if="notice" role="alert">{{ notice }}</p>
+      <p v-if="page.flash.saved" role="status">{{ trans("ui.updated") }}</p>
       <slot />
     </main>
   </div>

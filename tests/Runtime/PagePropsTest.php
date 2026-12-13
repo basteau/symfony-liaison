@@ -6,11 +6,68 @@ namespace Kuleuven\Liaison\Tests\Runtime;
 
 use Kuleuven\Liaison\Runtime\Deferred;
 use Kuleuven\Liaison\Runtime\PageProps;
+use Kuleuven\Liaison\SharedProps;
+use LogicException;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 
 final class PagePropsTest extends TestCase
 {
+    public function testUnnamedPropErrorExplainsHowToPassTheValue(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage("Page 'Projects/Show' needs named props. Pass an associative array");
+
+        PageProps::resolve(Request::create('/'), 'Projects/Show', ['Orchard']);
+    }
+
+    public function testReservedPropErrorIdentifiesThePageAndKey(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage("Page 'Projects/Show' uses the reserved prop 'errors'");
+
+        PageProps::resolve(Request::create('/'), 'Projects/Show', ['errors' => null]);
+    }
+
+    public function testOnlySelectedSessionPropsAreShared(): void
+    {
+        $request = Request::create('/');
+        $request->setSession(new Session(new MockArraySessionStorage()));
+        $request->getSession()->set('theme', 'dark');
+        $request->getSession()->set('internal', 'private');
+        $provider = new class implements SharedProps {
+            public function share(Request $request): array
+            {
+                return ['theme' => static fn() => $request->getSession()->get('theme')];
+            }
+        };
+
+        $page = PageProps::resolve($request, 'About', [], providers: [$provider]);
+        self::assertSame(['theme' => 'dark'], $page->values);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage("Page 'About' defines 'theme' twice");
+        PageProps::resolve($request, 'About', ['theme' => null], providers: [$provider]);
+    }
+
+    public function testPartialReloadSkipsUnrequestedSharedValues(): void
+    {
+        $provider = $this->createStub(SharedProps::class);
+        $provider->method('share')->willReturn(['viewer' => static fn() => self::fail('Unrequested viewer loaded.')]);
+        $request = Request::create('/');
+        $request->headers->add([
+            'X-Inertia' => 'true',
+            'X-Inertia-Partial-Component' => 'Projects',
+            'X-Inertia-Partial-Data' => 'total',
+        ]);
+
+        $page = PageProps::resolve($request, 'Projects', ['total' => 3], providers: [$provider]);
+        self::assertSame(['total' => 3], $page->values);
+        self::assertSame(['viewer'], $page->sharedKeys);
+    }
+
     public function testDeferredProviderOnlyRunsForMatchingPartial(): void
     {
         $calls = 0;

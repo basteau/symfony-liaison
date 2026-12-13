@@ -70,6 +70,8 @@ final class MixedApplicationTest extends WebTestCase
         self::assertSelectorCount(1, 'script[type="application/json"][data-page="app"]');
         $page = json_decode($crawler->filter('script[data-page]')->text(), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame('Projects/Show', $page['component']);
+        self::assertSame('alice', $page['props']['viewer']);
+        self::assertContains('viewer', $page['sharedProps']);
         self::assertSame(['id' => '42', 'name' => 'Orchard'], $page['props']['project']);
         self::assertArrayNotHasKey('activity', $page['props']);
         self::assertSame(['default' => ['activity']], $page['deferredProps']);
@@ -83,6 +85,7 @@ final class MixedApplicationTest extends WebTestCase
         self::assertContains('X-Inertia', $client->getResponse()->getVary());
         self::assertSame(['Created project 42'], self::payload($client)['props']['activity']['items']);
         self::assertArrayNotHasKey('project', self::payload($client)['props']);
+        self::assertArrayNotHasKey('viewer', self::payload($client)['props']);
         self::assertSame(1, self::projects()->activityLoads());
 
         $client->request('GET', self::DETAIL, server: ['HTTP_X_INERTIA_VERSION' => 'old'] + self::VISIT);
@@ -107,8 +110,19 @@ final class MixedApplicationTest extends WebTestCase
 
         $client->jsonRequest('POST', self::RENAME, ['name' => 'Maple'], $headers);
         self::assertResponseRedirects(self::DETAIL, 302);
+        $client->request('GET', self::DETAIL, server: self::VISIT + ['HTTP_PURPOSE' => 'prefetch']);
+        self::assertArrayNotHasKey('flash', self::payload($client));
+        $client->request('GET', self::DETAIL, server: self::VISIT + [
+            'HTTP_X_INERTIA_PARTIAL_COMPONENT' => 'Projects/Show',
+            'HTTP_X_INERTIA_PARTIAL_DATA' => 'activity',
+        ]);
+        self::assertArrayNotHasKey('flash', self::payload($client));
         $client->request('GET', self::DETAIL, server: self::VISIT);
         self::assertSame('Maple', self::payload($client)['props']['project']['name']);
+        self::assertSame(['saved' => true], self::payload($client)['flash']);
+        $client->request('GET', '/about', server: self::VISIT);
+        self::assertSame('alice', self::payload($client)['props']['viewer']);
+        self::assertArrayNotHasKey('flash', self::payload($client));
     }
 
     public function testInvalidReturnPagePreservesNativeValidationFailure(): void

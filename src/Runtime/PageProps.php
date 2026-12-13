@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kuleuven\Liaison\Runtime;
 
 use Closure;
+use Kuleuven\Liaison\SharedProps;
 use LogicException;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -14,17 +15,38 @@ final readonly class PageProps
     /**
      * @param array<string, mixed> $values
      * @param array<string, list<string>> $deferred
+     * @param list<string> $sharedKeys
      */
-    private function __construct(public array $values, public array $deferred) {}
+    private function __construct(
+        public array $values,
+        public array $deferred,
+        public array $sharedKeys,
+        public bool $partial,
+    ) {}
 
     /**
      * @param array<string, mixed> $props
      * @param ?Closure(array<string, mixed>): array<string, mixed> $normalize
+     * @param iterable<SharedProps> $providers
      */
-    public static function resolve(Request $request, string $component, array $props, ?Closure $normalize = null): self
-    {
-        if (array_key_exists('errors', $props) || array_key_exists('liaison', $props)) {
-            throw new LogicException('The page keys "errors" and "liaison" are reserved.');
+    public static function resolve(
+        Request $request,
+        string $component,
+        array $props,
+        ?Closure $normalize = null,
+        iterable $providers = [],
+    ): self {
+        $sharedKeys = [];
+        foreach ($providers as $provider) {
+            foreach ($provider->share($request) as $key => $value) {
+                if (array_key_exists($key, $props)) {
+                    throw new LogicException(
+                        "Page '$component' defines '$key' twice. Rename the prop in render() or " . $provider::class . '::share().',
+                    );
+                }
+                $sharedKeys[] = $key;
+                $props[$key] = $value;
+            }
         }
 
         $partial = $request->headers->get('X-Inertia') === 'true'
@@ -34,6 +56,14 @@ final readonly class PageProps
 
         $deferred = [];
         foreach ($props as $key => $value) {
+            if (!is_string($key) || trim($key) === '') {
+                throw new LogicException(
+                    "Page '$component' needs named props. Pass an associative array such as ['project' => \$project] to render().",
+                );
+            }
+            if ($key === 'errors' || $key === 'liaison') {
+                throw new LogicException("Page '$component' uses the reserved prop '$key'. Rename it in render() and defineProps().");
+            }
             if (!$value instanceof Deferred) {
                 continue;
             }
@@ -55,7 +85,7 @@ final readonly class PageProps
             }
         }
 
-        return new self($values, $deferred);
+        return new self($values, $deferred, $sharedKeys, $partial);
     }
 
     /** @return list<string> */

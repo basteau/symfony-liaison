@@ -13,6 +13,7 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
 
 final class LiaisonBundle extends AbstractBundle
 {
@@ -32,6 +33,8 @@ final class LiaisonBundle extends AbstractBundle
 
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
+        $builder->registerForAutoconfiguration(SharedProps::class)->addTag('liaison.shared_props');
+
         $services = $container->services();
         $services->set(SsrRenderer::class)
             ->args([
@@ -54,6 +57,7 @@ final class LiaisonBundle extends AbstractBundle
                 '%kernel.project_dir%',
                 $config['ssr'],
                 $config['double_submit'],
+                tagged_iterator('liaison.shared_props'),
             ]);
 
         $services->set(LiaisonSubscriber::class)

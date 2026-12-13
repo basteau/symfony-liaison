@@ -54,6 +54,7 @@ final class ProjectsController extends AbstractController
     {
         $this->denyAccessUnlessGranted('ROLE_EDITOR');
         $projects->rename($id, $input->name);
+        $this->addFlash('liaison', ['saved' => true]);
 
         return $this->redirectToRoute('project_show', ['id' => $id]);
     }
