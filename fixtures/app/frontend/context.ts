@@ -11,7 +11,7 @@ const pages = import.meta.glob<DefineComponent>("./pages/**/*.vue", {
   import: "default",
 });
 
-export const resolvePage = (name: string) => {
+const resolvePage = (name: string) => {
   const load = pages[`./pages/${name}.vue`];
 
   if (!load) {
@@ -41,15 +41,17 @@ export const createContext = async (page: Page) => {
 };
 
 export const preparePage = async (page: Page) => {
+  const { component } = page;
+
   const [context, initial] = await Promise.all([
     createContext(page),
-    resolvePage(page.component),
+    resolvePage(component),
   ]);
 
   return {
     context,
     layout: () => AppLayout,
     resolve: (name: string) =>
-      name === page.component ? initial : resolvePage(name),
+      name === component ? initial : resolvePage(name),
   };
 };
