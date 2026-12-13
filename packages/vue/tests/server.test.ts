@@ -1,9 +1,10 @@
 import type { Page } from "@inertiajs/core";
-import { usePage } from "@inertiajs/vue3";
+import { router, usePage } from "@inertiajs/vue3";
 import { describe, expect, it } from "vitest";
 import { defineComponent, h } from "vue";
 import type { DefineComponent } from "vue";
 
+import { usePoll } from "../src/poll.js";
 import { renderPage } from "../src/render.js";
 
 const page = (label: string): Page => ({
@@ -21,6 +22,7 @@ describe("Vue server rendering", () => {
     // SAFETY: Model the default SFC export returned by the Vite page glob.
     const view = defineComponent({
       async setup() {
+        usePoll(1000, { only: ["label"] });
         const current = usePage<{ label: string }>();
 
         await Promise.resolve();
@@ -35,11 +37,14 @@ describe("Vue server rendering", () => {
       pages: { "./pages/Show.vue": () => Promise.resolve(view) },
     };
 
+    const before = router.activePolls;
+
     const [first, second] = await Promise.all([
       renderPage(options, page("One")),
       renderPage(options, page("Two")),
     ]);
 
+    expect(router.activePolls).toBe(before);
     expect(first.body).toContain("<p>One</p>");
     expect(second.body).toContain("<p>Two</p>");
   });

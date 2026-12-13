@@ -114,6 +114,7 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
             $bag = $request->headers->get('X-Inertia-Error-Bag');
             $request->getSession()->set('_liaison.errors', [
                 'url' => $url,
+                'selection' => PageProps::selection($request),
                 'messages' => $bag ? [$bag => $messages] : $messages,
             ]);
             $event->setResponse(new RedirectResponse($url, Response::HTTP_SEE_OTHER));

@@ -95,13 +95,33 @@ final class MixedApplicationTest extends WebTestCase
         self::assertFalse($client->getResponse()->headers->has('X-Inertia'));
     }
 
-    public function testRenameValidationSurvivesPrefetchAndAppearsOnce(): void
+    public function testPartialFormRedirectReceivesItsOwnErrorsAfterAnActivityRefresh(): void
+    {
+        $client = self::signIn();
+        $partial = self::VISIT + ['HTTP_X_INERTIA_PARTIAL_COMPONENT' => 'Projects/Show'];
+        $form = $partial + ['HTTP_X_INERTIA_PARTIAL_DATA' => 'project', 'HTTP_X_INERTIA_ERROR_BAG' => 'rename'];
+        $client->jsonRequest('POST', self::RENAME, ['name' => ''], self::writeHeaders($client) + $form + [
+            'HTTP_REFERER' => 'http://localhost/projects/42',
+        ]);
+        self::assertResponseRedirects(self::DETAIL, 303);
+        $client->request('GET', self::DETAIL, server: $partial + ['HTTP_X_INERTIA_PARTIAL_DATA' => 'activity']);
+        self::assertSame([], self::payload($client)['props']['errors']);
+        $client->request('GET', self::DETAIL, server: $form);
+        self::assertSame(['rename' => ['name' => 'Enter a project name.']], self::payload($client)['props']['errors']);
+    }
+
+    public function testRenameValidationSurvivesPrefetchAndPartialRefreshAndAppearsOnce(): void
     {
         $client = self::signIn();
         $headers = self::writeHeaders($client) + self::VISIT + ['HTTP_REFERER' => 'http://localhost/projects/42'];
         $client->jsonRequest('POST', self::RENAME, ['name' => '  '], $headers);
         self::assertResponseRedirects(self::DETAIL, 303);
         $client->request('GET', self::DETAIL, server: self::VISIT + ['HTTP_PURPOSE' => 'prefetch']);
+        self::assertSame([], self::payload($client)['props']['errors']);
+        $client->request('GET', self::DETAIL, server: self::VISIT + [
+            'HTTP_X_INERTIA_PARTIAL_COMPONENT' => 'Projects/Show',
+            'HTTP_X_INERTIA_PARTIAL_DATA' => 'activity',
+        ]);
         self::assertSame([], self::payload($client)['props']['errors']);
         $client->request('GET', self::DETAIL, server: self::VISIT);
         self::assertSame(['name' => 'Enter a project name.'], self::payload($client)['props']['errors']);

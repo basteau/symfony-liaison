@@ -6,6 +6,7 @@ namespace Kuleuven\Liaison;
 
 use Closure;
 use Kuleuven\Liaison\Runtime\Deferred;
+use Kuleuven\Liaison\Runtime\Live;
 use Kuleuven\Liaison\Runtime\PageProps;
 use Kuleuven\Liaison\Runtime\PageUrl;
 use Kuleuven\Liaison\Runtime\SsrRenderer;
@@ -76,6 +77,10 @@ final readonly class Liaison
             $page['deferredProps'] = $selected->deferred;
         }
 
+        if ($selected->live) {
+            $page['liveProps'] = $selected->live;
+        }
+
         $page = $this->withSessionData($request, $page, $selected->partial);
 
         if ($visit) {
@@ -101,6 +106,16 @@ final readonly class Liaison
     public function defer(Closure $provider, string $group = 'default'): Deferred
     {
         return new Deferred($provider, $group);
+    }
+
+    /**
+     * @template T
+     * @param (Closure(): T)|Deferred<T> $provider
+     * @return Live<T>
+     */
+    public function live(Closure|Deferred $provider, string $channel, string $event, string $type = 'private'): Live
+    {
+        return new Live($provider, $channel, $event, $type);
     }
 
     /** Force full document navigation, for instance to a Twig-only login page. */
@@ -151,7 +166,9 @@ final readonly class Liaison
         }
 
         $pending = $session->get('_liaison.errors');
-        if (is_array($pending) && $pending['url'] === $page['url']) {
+        // A poll or live refresh may race the redirect that owns the validation errors.
+        if (is_array($pending) && $pending['url'] === $page['url']
+            && (!$partial || ($pending['selection'] ?? null) === PageProps::selection($request))) {
             $session->remove('_liaison.errors');
             $page['props']['errors'] = $pending['messages'];
         }

@@ -165,7 +165,7 @@ final class ContractGenerator
         return <<<TS
             import { useContext } from './context'
             $types
-            export { Deferred, Head, Link, router, usePage } from '@kuleuven/liaison-vue'
+            export { Deferred, Head, Link, router, usePage, usePoll, useProp } from '@kuleuven/liaison-vue'
             export { defineLiaison } from './context'
 
             type PagePath = {

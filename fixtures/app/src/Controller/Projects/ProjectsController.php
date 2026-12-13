@@ -34,7 +34,7 @@ final class ProjectsController extends AbstractController
     {
         return $liaison->render('Projects/Index', [
             'projects' => $projects->all(),
-            'compact' => $projects->isCompact($user->getUserIdentifier()),
+            'compact' => fn(): bool => $projects->isCompact($user->getUserIdentifier()),
         ]);
     }
 

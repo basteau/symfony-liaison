@@ -179,10 +179,10 @@ importers:
   fixtures/app:
     dependencies:
       '@inertiajs/core':
-        specifier: ^3.10.0
+        specifier: ^3.11.0
         version: 3.11.0
       '@inertiajs/vue3':
-        specifier: ^3.10.0
+        specifier: ^3.11.0
         version: 3.11.0(vue@3.5.47(typescript@6.0.3))
       '@kuleuven/liaison-vue':
         specifier: workspace:*
@@ -225,10 +225,10 @@ importers:
   packages/vue:
     devDependencies:
       '@inertiajs/core':
-        specifier: ^3.10.0
+        specifier: ^3.11.0
         version: 3.11.0
       '@inertiajs/vue3':
-        specifier: ^3.10.0
+        specifier: ^3.11.0
         version: 3.11.0(vue@3.5.47(typescript@6.0.3))
       '@types/node':
         specifier: ^24.0.0

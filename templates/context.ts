@@ -54,7 +54,7 @@ export const useContext = () =>
   readContext<Awaited<ReturnType<typeof createContext>>>();
 
 export const defineLiaison = (
-  options: Pick<LiaisonOptions, "layout"> = {}
+  options: Pick<LiaisonOptions, "layout" | "live"> = {}
 ): LiaisonOptions => ({
   ...options,
   createContext,

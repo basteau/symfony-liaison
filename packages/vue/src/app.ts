@@ -1,5 +1,5 @@
 import { getInitialPageFromDOM } from "@inertiajs/core";
-import type { Page } from "@inertiajs/core";
+import type { LiveOption, Page } from "@inertiajs/core";
 import { createInertiaApp } from "@inertiajs/vue3";
 import { camelize } from "vue";
 import type { App, Component, DefineComponent } from "vue";
@@ -14,6 +14,7 @@ export interface PageContext {
 export interface LiaisonOptions {
   pages: Record<string, () => Promise<DefineComponent>>;
   layout?: Component;
+  live?: LiveOption;
   createContext: (
     page: PageContext
   ) => Promise<{ path: unknown; trans: unknown }>;
@@ -102,5 +103,10 @@ export const mount = async (options: LiaisonOptions): Promise<void> => {
 
   const { install, ...view } = await preparePage(options, page);
 
-  await createInertiaApp({ page, ...view, withApp: install });
+  await createInertiaApp({
+    page,
+    ...view,
+    live: options.live,
+    withApp: install,
+  });
 };

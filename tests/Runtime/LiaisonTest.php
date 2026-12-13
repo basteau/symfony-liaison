@@ -65,6 +65,38 @@ final class LiaisonTest extends TestCase
         self::assertStringContainsString('unsafe', $html);
     }
 
+    public function testLivePropsKeepListenersOnDeferredAndPartialVisits(): void
+    {
+        $request = Request::create('/projects/42');
+        $request->headers->set('X-Inertia', 'true');
+        $liaison = $this->liaison($request, new MockHttpClient(), false);
+        $loads = 0;
+        $activity = $liaison->defer(static function () use (&$loads): int {
+            return ++$loads;
+        });
+        $props = [
+            'activity' => $liaison->live($activity, 'projects.42', 'renamed'),
+            'count' => $liaison->live(static fn(): int => 3, 'projects', 'added', type: 'public'),
+        ];
+        $render = static fn(): array => json_decode((string) $liaison->render('Show', $props)->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        $page = $render();
+        self::assertSame(0, $loads);
+        self::assertSame(3, $page['props']['count']);
+        self::assertSame(['default' => ['activity']], $page['deferredProps']);
+        self::assertSame([
+            'listeners' => [['channel' => ['name' => 'projects.42', 'type' => 'private'], 'events' => ['renamed']]],
+        ], $page['liveProps']['activity']);
+        self::assertSame('public', $page['liveProps']['count']['listeners'][0]['channel']['type']);
+
+        $request->headers->set('X-Inertia-Partial-Component', 'Show');
+        $request->headers->set('X-Inertia-Partial-Data', 'activity');
+        $partial = $render();
+        self::assertSame(1, $partial['props']['activity']);
+        self::assertSame(['activity' => $page['liveProps']['activity']], $partial['liveProps']);
+        self::assertArrayNotHasKey('count', $partial['props']);
+        self::assertArrayNotHasKey('deferredProps', $partial);
+    }
+
     public function testVisitBypassesServerRenderingAndReturnsEmptyErrorsObject(): void
     {
         $request = Request::create('/about');

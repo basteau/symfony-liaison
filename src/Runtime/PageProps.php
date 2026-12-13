@@ -15,11 +15,13 @@ final readonly class PageProps
     /**
      * @param array<string, mixed> $values
      * @param array<string, list<string>> $deferred
+     * @param array<string, array<string, mixed>> $live
      * @param list<string> $sharedKeys
      */
     private function __construct(
         public array $values,
         public array $deferred,
+        public array $live,
         public array $sharedKeys,
         public bool $partial,
     ) {}
@@ -54,7 +56,7 @@ final readonly class PageProps
         $only = $partial ? self::paths($request->headers->get('X-Inertia-Partial-Data')) : [];
         $except = $partial ? self::paths($request->headers->get('X-Inertia-Partial-Except')) : [];
 
-        $deferred = [];
+        $deferred = $live = [];
         foreach ($props as $key => $value) {
             if (!is_string($key) || trim($key) === '') {
                 throw new LogicException(
@@ -63,6 +65,10 @@ final readonly class PageProps
             }
             if ($key === 'errors' || $key === 'liaison') {
                 throw new LogicException("Page '$component' uses the reserved prop '$key'. Rename it in render() and defineProps().");
+            }
+            if ($value instanceof Live) {
+                $live[$key] = $value->metadata();
+                $props[$key] = $value = $value->provider;
             }
             if (!$value instanceof Deferred) {
                 continue;
@@ -85,7 +91,19 @@ final readonly class PageProps
             }
         }
 
-        return new self($values, $deferred, $sharedKeys, $partial);
+        // Inertia merges listener metadata on partial reloads.
+        return new self($values, $deferred, $partial ? array_intersect_key($live, $values) : $live, $sharedKeys, $partial);
+    }
+
+    /** @return list<?string> */
+    public static function selection(Request $request): array
+    {
+        return [
+            $request->headers->get('X-Inertia-Partial-Component'),
+            $request->headers->get('X-Inertia-Partial-Data'),
+            $request->headers->get('X-Inertia-Partial-Except'),
+            $request->headers->get('X-Inertia-Error-Bag'),
+        ];
     }
 
     /** @return list<string> */

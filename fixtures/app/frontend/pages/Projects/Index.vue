@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import { ref } from "vue";
 
-import { Head, Link, useLiaison } from "#liaison";
+import { Head, Link, useLiaison, usePoll, useProp } from "#liaison";
 import { useUpdatePreferences } from "#liaison/api";
 import type { ProjectView } from "#liaison/types";
 
 import ProjectSearch from "../../components/ProjectSearch.vue";
 
-const { projects, compact: initialCompact } = defineProps<{
+interface Props {
   projects: ProjectView[];
   compact: boolean;
-}>();
+}
+
+const { projects, compact: initialCompact } = defineProps<Props>();
+const { loading } = useProp("projects");
+
+usePoll<Props>(30_000, { only: ["projects"] });
 
 const { path, trans } = useLiaison();
 const compact = ref(initialCompact);
@@ -36,7 +41,7 @@ const save = async () => {
       trans("ui.project_count", { count: projects.length })
     }}</span>
   </header>
-  <ul class="projects" :class="{ compact }">
+  <ul :aria-busy="loading" class="projects" :class="{ compact }">
     <li v-for="project in projects" :key="project.id">
       <Link :href="path('project_show', { id: project.id })">
         <span class="number">#{{ project.id }}</span>

@@ -13,8 +13,8 @@
     "typecheck": "vue-tsc --noEmit -p frontend"
   },
   "dependencies": {
-    "@inertiajs/core": "^3.10.0",
-    "@inertiajs/vue3": "^3.10.0",
+    "@inertiajs/core": "^3.11.0",
+    "@inertiajs/vue3": "^3.11.0",
     "@kuleuven/liaison-vue": "^0.1.0",
     "@symfony/ux-router": "^3.9.0",
     "@symfony/ux-translator": "^3.9.0",
