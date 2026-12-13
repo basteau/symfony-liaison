@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App;
 
-use App\Dto\ActivityList;
+use App\Dto\Frontend\ActivityList;
+use App\Dto\Frontend\ProjectView;
 use App\Dto\Preferences;
-use App\Dto\ProjectView;
 use App\Dto\SearchProjects;
 use App\Dto\SearchResults;
 use PDO;

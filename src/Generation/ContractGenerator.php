@@ -16,17 +16,22 @@ use Symfony\Component\Routing\RouteCollection;
 final class ContractGenerator
 {
     /** @return array<string, string> */
-    public function generate(RouteCollection $routes): array
+    public function generate(RouteCollection $routes, ?string $frontendDtos = null): array
     {
         $source = new Source();
         $types = new TypeScript($source);
-        $renders = new RenderCalls($source, $types);
+        if ($frontendDtos !== null && is_dir($frontendDtos)) {
+            foreach ($source->dtos($frontendDtos) as $class) {
+                $types->named($class);
+            }
+        }
+
         $paths = $bindings = [];
         $exported = [];
         $ordered = $routes->all();
         ksort($ordered);
         foreach ($ordered as $key => $route) {
-            if (!$route->getDefault('_liaison')) {
+            if (!$route->getDefault('_liaison') || !$route->getOption('expose')) {
                 continue;
             }
 
@@ -42,10 +47,7 @@ final class ContractGenerator
             }
 
             $kind = RouteKind::classify($verb, $route->getDefault('_format'), $controller);
-            if ($kind === RouteKind::Page) {
-                $renders->collect($controller);
-            }
-            if ($kind === null || !$route->getOption('expose')) {
+            if ($kind === null) {
                 continue;
             }
 
@@ -82,9 +84,6 @@ final class ContractGenerator
                 $call = "Liaison.useRequest<$input, Contracts.$output$generic>(initial, '$verb', $url)";
             }
 
-            if (in_array($function, ['usePage', 'useLiaison'], true)) {
-                throw new LogicException("Route '$name' would shadow $function. Rename the route.");
-            }
             if (isset($exported[$function]) && $exported[$function] !== $name) {
                 throw new LogicException("$name and {$exported[$function]} both export $function. Rename a route.");
             }
@@ -97,8 +96,6 @@ final class ContractGenerator
                 }
                 TS;
         }
-
-        $renders->export();
 
         return [
             'context.ts' => (string) file_get_contents(__DIR__ . '/../../templates/context.ts'),
@@ -170,8 +167,6 @@ final class ContractGenerator
             $types
             export { Deferred, Head, Link, router, usePage } from '@kuleuven/liaison-vue'
             export { defineLiaison } from './context'
-            export type * from './contracts'
-            export * from './api'
 
             type PagePath = {
               $signatures

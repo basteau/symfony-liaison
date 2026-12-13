@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import {
-  Deferred,
-  Head,
-  Link,
-  useLiaison,
-  useProjectRenameForm,
-} from "#liaison";
-import type { ProjectsShowProps } from "#liaison";
+import { Deferred, Head, Link, useLiaison } from "#liaison";
+import { useProjectRenameForm } from "#liaison/api";
+import type { ActivityList, ProjectView } from "#liaison/types";
 
-const { project, activity } = defineProps<ProjectsShowProps>();
+const { project, activity } = defineProps<{
+  project: ProjectView;
+  activity?: ActivityList;
+}>();
+
 const { path, trans } = useLiaison();
 const { form, submit } = useProjectRenameForm({ name: project.name });
 </script>

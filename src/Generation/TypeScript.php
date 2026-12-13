@@ -9,12 +9,11 @@ use LogicException;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
-use ReflectionParameter;
 use ReflectionProperty;
 use Symfony\Component\Serializer\Attribute\Ignore;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 
-/** @internal Public wire types reachable from the selected endpoints. */
+/** @internal Public DTOs and wire types used by the selected endpoints. */
 final class TypeScript
 {
     /** @var array<string, string> */
@@ -43,16 +42,6 @@ final class TypeScript
         return $key . ($optional ? '?: ' : ': ') . $type;
     }
 
-    /** @param list<string> $fields */
-    public function declare(string $name, string $owner, array $fields): void
-    {
-        if (isset($this->owners[$name]) && $this->owners[$name] !== $owner) {
-            throw new LogicException("$owner and {$this->owners[$name]} both export $name.");
-        }
-        $this->owners[$name] = $owner;
-        $this->declarations[$name] = $fields === [] ? 'Record<string, never>' : '{ ' . implode('; ', $fields) . ' }';
-    }
-
     public function render(): string
     {
         ksort($this->declarations);
@@ -64,11 +53,11 @@ final class TypeScript
         return $output ?: "export {}\n";
     }
 
-    public function reflected(ReflectionMethod|ReflectionProperty|ReflectionParameter $member, bool $input = false): string
+    public function reflected(ReflectionMethod|ReflectionProperty $member, bool $input = false): string
     {
         $type = $member instanceof ReflectionMethod ? $member->getReturnType() : $member->getType();
         if (!$type instanceof ReflectionNamedType) {
-            throw new LogicException("Give {$member->name} a concrete PHP type.");
+            throw new LogicException("Give {$member->class}::{$member->name} a concrete PHP type.");
         }
 
         $name = $type->getName();
@@ -88,17 +77,19 @@ final class TypeScript
         };
     }
 
-    private function listType(ReflectionMethod|ReflectionProperty|ReflectionParameter $member, bool $input): string
+    private function listType(ReflectionMethod|ReflectionProperty $member, bool $input): string
     {
         $class = $member->getDeclaringClass();
-        $doc = $member instanceof ReflectionParameter ? '' : (string) $member->getDocComment();
+        $doc = (string) $member->getDocComment();
         $tag = $member instanceof ReflectionMethod ? 'return' : 'var';
         $pattern = 'list<\s*([\w\\\\]+)\s*>';
         if (!preg_match("~@$tag\\s+$pattern~", $doc, $match)) {
-            $ctor = (string) $class?->getConstructor()?->getDocComment();
+            $ctor = (string) $class->getConstructor()?->getDocComment();
             $param = '~@param\s+' . $pattern . '\s+\$' . $member->name . '\b~';
             if (!$member instanceof ReflectionProperty || !preg_match($param, $ctor, $match)) {
-                throw new LogicException("Annotate {$member->name} with @$tag list<Item>.");
+                throw new LogicException(
+                    "Annotate {$member->class}::{$member->name} with /** @$tag list<Item> */ so Liaison knows the array element type.",
+                );
             }
         }
 
@@ -125,7 +116,12 @@ final class TypeScript
         if (($this->owners[$alias] ?? null) === $name) {
             return $alias;
         }
-        $this->declare($alias, $name, []);
+        if (isset($this->owners[$alias])) {
+            throw new LogicException("$name and {$this->owners[$alias]} both export $alias. Rename one of the DTOs.");
+        }
+        // Reserve the name before descending into nested DTOs.
+        $this->owners[$alias] = $name;
+
         if (is_subclass_of($name, BackedEnum::class)) {
             $values = array_map(
                 static fn (BackedEnum $case): string => json_encode($case->value, JSON_THROW_ON_ERROR),
@@ -134,6 +130,10 @@ final class TypeScript
             $this->declarations[$alias] = implode(' | ', $values) ?: 'never';
 
             return $alias;
+        }
+
+        if ($class->isEnum()) {
+            throw new LogicException("$name needs string or integer values. Use a backed enum.");
         }
 
         $defaults = $class->getDefaultProperties();
@@ -165,7 +165,7 @@ final class TypeScript
         if (!$fields) {
             throw new LogicException("$name has no serializable public fields. Use an explicit DTO.");
         }
-        $this->declare($alias, $name, $fields);
+        $this->declarations[$alias] = '{ ' . implode('; ', $fields) . ' }';
 
         return $alias;
     }

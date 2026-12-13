@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { ref } from "vue";
 
-import { Head, Link, useUpdatePreferences, useLiaison } from "#liaison";
-import type { ProjectsIndexProps } from "#liaison";
+import { Head, Link, useLiaison } from "#liaison";
+import { useUpdatePreferences } from "#liaison/api";
+import type { ProjectView } from "#liaison/types";
 
 import ProjectSearch from "../../components/ProjectSearch.vue";
 
-const { projects, compact: initialCompact } = defineProps<ProjectsIndexProps>();
+const { projects, compact: initialCompact } = defineProps<{
+  projects: ProjectView[];
+  compact: boolean;
+}>();
+
 const { path, trans } = useLiaison();
 const compact = ref(initialCompact);
 

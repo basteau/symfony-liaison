@@ -19,7 +19,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
 
 final class ContractGeneratorTest extends TestCase
 {
-    public function testDerivesPropsFromEveryRenderWithoutCallingTheController(): void
+    public function testPageRoutesAreIndependentOfRenderExpressions(): void
     {
         $routes = new RouteCollection();
         $routes->add('post_show', $this->route('show', 'GET', '/posts/{id}'));
@@ -27,10 +27,7 @@ final class ContractGeneratorTest extends TestCase
         $routes->add('other', new Route('/other'));
         $files = (new ContractGenerator())->generate($routes);
 
-        self::assertStringContainsString('export type PostsShowProps = { post: Post; history?: History }', $files['contracts.ts']);
-        self::assertStringContainsString('export type History = { entries: Post[] }', $files['contracts.ts']);
-        self::assertStringContainsString('export type Post = { id: string; title: string | null; state: State }', $files['contracts.ts']);
-        self::assertStringContainsString('export type State = "draft" | "published"', $files['contracts.ts']);
+        self::assertSame("export {}\n", $files['contracts.ts']);
         self::assertStringContainsString('GET /posts/{id} (post_show) — ' . Blog::class . '::show', $files['liaison.ts']);
         self::assertStringContainsString('name: "post_show", params: { id: number', $files['liaison.ts']);
         self::assertStringNotContainsString('post_preview', $files['liaison.ts']);
@@ -46,8 +43,10 @@ final class ContractGeneratorTest extends TestCase
 
         self::assertStringContainsString('export type RenameInput = { newTitle: string }', $files['contracts.ts']);
         self::assertStringContainsString('export type FilterInput = { q?: string }', $files['contracts.ts']);
-        self::assertStringContainsString("export * from './api'", $files['liaison.ts']);
-        self::assertStringContainsString("export type * from './contracts'", $files['liaison.ts']);
+        self::assertStringNotContainsString("from './api'", $files['liaison.ts']);
+        self::assertStringContainsString('export type History = { entries: Post[] }', $files['contracts.ts']);
+        self::assertStringContainsString('export type Post = { id: string; title: string | null; state: State }', $files['contracts.ts']);
+        self::assertStringContainsString('export type State = "draft" | "published"', $files['contracts.ts']);
         self::assertStringContainsString('POST /posts/{id} (rename_post) — ' . Blog::class . '::rename', $files['api.ts']);
         self::assertStringContainsString('useRenamePostForm(initial: Contracts.RenameInput)', $files['api.ts']);
         self::assertStringContainsString('path("rename_post", params)', $files['api.ts']);
@@ -55,14 +54,13 @@ final class ContractGeneratorTest extends TestCase
         self::assertStringContainsString('path("search_posts")', $files['api.ts']);
     }
 
-    public function testGeneratedRequestsCannotShadowPageHelpers(): void
+    public function testDiscoversFrontendDtosAndTheirNestedTypesWithoutAnEndpoint(): void
     {
-        $routes = new RouteCollection();
-        $routes->add('page', $this->route('search', 'GET', '/search')->setDefault('_format', 'json'));
+        $files = (new ContractGenerator())->generate(new RouteCollection(), __DIR__ . '/Frontend');
 
-        $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('would shadow usePage');
-        (new ContractGenerator())->generate($routes);
+        self::assertStringContainsString('export type Feed = { posts: Post[] }', $files['contracts.ts']);
+        self::assertStringContainsString('export type Post = { id: string; title: string | null; state: State }', $files['contracts.ts']);
+        self::assertStringNotContainsString('Filter', $files['contracts.ts']);
     }
 
     public function testContextIsAValidRequestName(): void
@@ -101,13 +99,13 @@ final class ContractGeneratorTest extends TestCase
         self::assertStringContainsString('_query?: Contracts.FilterInput', $files['liaison.ts']);
     }
 
-    public function testReportsTheLocationOfDynamicPropsRatherThanGuessing(): void
+    public function testListErrorNamesTheDtoFieldAndShowsTheExpectedAnnotation(): void
     {
         $routes = new RouteCollection();
-        $routes->add('dynamic', $this->route('dynamic', 'GET', '/dynamic'));
+        $routes->add('invalid', $this->route('invalid', 'GET', '/invalid')->setDefault('_format', 'json'));
 
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessageMatches('/ContractGeneratorTest.php:\d+ .*literal props array/');
+        $this->expectExceptionMessage('InvalidList::items with /** @var list<Item> */');
         (new ContractGenerator())->generate($routes);
     }
 
@@ -154,21 +152,23 @@ final readonly class Filter
     public function __construct(public string $q = '') {}
 }
 
-interface Repository
+final readonly class InvalidList
 {
-    public function read(int $id): Post;
-
-    public function history(): History;
+    public function __construct(public array $items) {}
 }
 
 final class Blog
 {
-    public function show(int $id, Repository $repository, Liaison $liaison): Response
+    public function show(int $id, Liaison $liaison): Response
     {
-        return $liaison->render('Posts/Show', [
-            'post' => $repository->read($id),
-            'history' => $liaison->defer(fn(): History => $repository->history()),
-        ]);
+        $props = ['id' => $id];
+
+        return $liaison->render($id ? 'Posts/Show' : 'Posts/Preview', $props);
+    }
+
+    public function invalid(): InvalidList
+    {
+        throw new LogicException();
     }
 
     public function preview(Post $post, Liaison $liaison): Response
@@ -204,11 +204,5 @@ final class Blog
     public function filter(#[MapQueryString] Filter $filter): Filter
     {
         return $filter;
-    }
-
-    /** @param array<string, mixed> $props */
-    public function dynamic(Liaison $liaison, array $props): Response
-    {
-        return $liaison->render('Posts/Show', $props);
     }
 }

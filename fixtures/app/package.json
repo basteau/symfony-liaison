@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "imports": {
-    "#liaison": "./frontend/generated/liaison.ts"
+    "#liaison": "./frontend/generated/liaison.ts",
+    "#liaison/api": "./frontend/generated/api.ts",
+    "#liaison/types": "./frontend/generated/contracts.ts"
   },
   "scripts": {
     "php:deps": "test -f vendor/autoload.php || composer install --no-interaction",

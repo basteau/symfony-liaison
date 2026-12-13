@@ -12,6 +12,11 @@ export default defineConfig({
       files: ["**/*.vue"],
       rules: { "unicorn/filename-case": ["error", { case: "pascalCase" }] },
     },
+    {
+      files: ["**/frontend/pages/**/*.vue"],
+      // Deferred props are absent until Inertia loads them.
+      rules: { "vue/require-default-prop": "off" },
+    },
   ],
   ignorePatterns: [
     ...(core.ignorePatterns ?? []),

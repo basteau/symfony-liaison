@@ -53,3 +53,54 @@ describe("Liaison startup", () => {
     await expect(page.resolve("Projects/Show")).resolves.toBe(show);
   });
 });
+
+describe("page prop diagnostics", () => {
+  it("explains mismatched and deferred props without showing values", async ({
+    onTestFinished,
+  }) => {
+    const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+
+    onTestFinished(() => warn.mockRestore());
+
+    const component = defineComponent({
+      props: {
+        project: { type: Object, required: true },
+        activity: { type: Object, default: undefined },
+      },
+    });
+
+    const page = await preparePage(
+      {
+        pages: {
+          "./pages/Projects/Show.vue": () => Promise.resolve(component),
+        },
+        createContext: () =>
+          Promise.resolve({ path: undefined, trans: undefined }),
+      },
+      { component: "Projects/Show", props: { errors: {} } }
+    );
+
+    await page.resolve("Projects/Show", {
+      props: { errors: {}, viewer: "member", projet: "private" },
+      sharedProps: ["errors", "viewer"],
+    });
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('Projects/Show.vue requires the prop "project"')
+    );
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("sent projet."));
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("private"));
+
+    await page.resolve("Projects/Show", {
+      props: { errors: {} },
+      deferredProps: { default: ["project"] },
+    });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("project?"));
+
+    warn.mockClear();
+    await page.resolve("Projects/Show", {
+      props: { errors: {}, project: {} },
+      deferredProps: { default: ["activity"] },
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+});

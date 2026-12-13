@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Projects;
 
-use App\Dto\ActivityList;
+use App\Dto\Frontend\ActivityList;
 use App\Dto\Preferences;
 use App\Dto\RenameProject;
 use App\Dto\SearchProjects;
@@ -41,8 +41,10 @@ final class ProjectsController extends AbstractController
     #[Route('/projects/{id}', name: 'project_show', methods: ['GET'])]
     public function show(string $id, Projects $projects, Liaison $liaison): Response
     {
+        $project = $projects->visibleProject($id);
+
         return $liaison->render('Projects/Show', [
-            'project' => $projects->visibleProject($id),
+            'project' => $project,
             'activity' => $liaison->defer(fn(): ActivityList => $projects->activity($id)),
         ]);
     }

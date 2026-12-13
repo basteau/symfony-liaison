@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onUnmounted, watch } from "vue";
 
-import { Link, useProjectSearch, useLiaison } from "#liaison";
+import { Link, useLiaison } from "#liaison";
+import { useProjectSearch } from "#liaison/api";
 
 const { trans, path } = useLiaison();
 
