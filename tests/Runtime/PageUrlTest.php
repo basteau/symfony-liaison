@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Tests\Runtime;
 
-use Kuleuven\Liaison\Runtime\ReturnPage;
+use Kuleuven\Liaison\Runtime\PageUrl;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Matcher\UrlMatcher;
@@ -13,8 +13,22 @@ use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Routing\RouterInterface;
 
-final class ReturnPageTest extends TestCase
+final class PageUrlTest extends TestCase
 {
+    public function testPublicUrlPreservesTrustedPrefixAndRawQuery(): void
+    {
+        $proxies = Request::getTrustedProxies();
+        $headers = Request::getTrustedHeaderSet();
+        Request::setTrustedProxies(['127.0.0.1'], Request::HEADER_X_FORWARDED_PREFIX);
+        try {
+            $request = Request::create('/projects/42?z=last&a=first%20value');
+            $request->headers->set('X-Forwarded-Prefix', '/portal');
+            self::assertSame('/portal/projects/42?z=last&a=first%20value', PageUrl::current($request));
+        } finally {
+            Request::setTrustedProxies($proxies, $headers);
+        }
+    }
+
     public function testBackTargetMustBeALocalPageSupportingGet(): void
     {
         $routes = new RouteCollection();
@@ -31,10 +45,10 @@ final class ReturnPageTest extends TestCase
         $request = Request::create('https://example.test/rename', 'POST');
         foreach (['/rename', '/login', '//other.test/projects', 'https://other.test/projects'] as $referrer) {
             $request->headers->set('Referer', $referrer);
-            self::assertNull(ReturnPage::fromRequest($request, $router));
+            self::assertNull(PageUrl::referrer($request, $router));
         }
         $request->headers->set('Referer', 'https://example.test/projects?tab=overview');
-        self::assertSame('/projects?tab=overview', ReturnPage::fromRequest($request, $router));
+        self::assertSame('/projects?tab=overview', PageUrl::referrer($request, $router));
         self::assertSame($context, $matcher->getContext());
     }
 }

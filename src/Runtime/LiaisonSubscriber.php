@@ -109,7 +109,7 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $url = ReturnPage::fromRequest($request, $this->router);
+        $url = PageUrl::referrer($request, $this->router);
         if ($url !== null) {
             $bag = $request->headers->get('X-Inertia-Error-Bag');
             $request->getSession()->set('_liaison.errors', [
@@ -120,16 +120,23 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
         }
     }
 
-    public function onResponse(ResponseEvent $event): void
+    public static function onResponse(ResponseEvent $event): void
     {
         $request = $event->getRequest();
         $response = $event->getResponse();
-        if (!$event->isMainRequest() || $request->attributes->get(RouteKind::class) !== RouteKind::Action
-            || $request->headers->get('X-Inertia') !== 'true' || !$response instanceof RedirectResponse) {
+        if (!$event->isMainRequest() || !$response instanceof RedirectResponse
+            || !in_array($request->attributes->get(RouteKind::class), [RouteKind::Action, RouteKind::Page], true)
+            || $request->headers->get('X-Inertia') !== 'true' || $request->headers->get('Purpose') === 'prefetch') {
             return;
         }
 
-        if ($response->getStatusCode() === 302 && in_array($request->getMethod(), ['PUT', 'PATCH', 'DELETE', 'QUERY'], true)) {
+        $target = $response->getTargetUrl();
+        if (str_contains($target, '#')) {
+            $response->setStatusCode(Response::HTTP_CONFLICT);
+            $response->setContent('');
+            $response->headers->remove('Location');
+            $response->headers->set('X-Inertia-Redirect', $target);
+        } elseif ($response->getStatusCode() === 302 && in_array($request->getMethod(), ['PUT', 'PATCH', 'DELETE'], true)) {
             $response->setStatusCode(Response::HTTP_SEE_OTHER);
         }
 

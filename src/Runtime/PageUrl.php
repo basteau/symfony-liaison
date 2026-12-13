@@ -9,10 +9,19 @@ use Symfony\Component\Routing\Exception\MethodNotAllowedException;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Routing\RouterInterface;
 
-/** @internal Only send invalid submissions back to a local, participating GET page. */
-final class ReturnPage
+/** @internal */
+final class PageUrl
 {
-    public static function fromRequest(Request $request, RouterInterface $router): ?string
+    public static function current(Request $request): string
+    {
+        // getBaseUrl includes the trusted proxy prefix. Keep the browser's original query order.
+        $query = strstr($request->getRequestUri(), '?') ?: '';
+
+        return $request->getBaseUrl().$request->getPathInfo().$query;
+    }
+
+    /** Only send invalid submissions back to a local, participating GET page. */
+    public static function referrer(Request $request, RouterInterface $router): ?string
     {
         $target = $request->headers->get('Referer') ?? '';
         $origin = $request->getSchemeAndHttpHost();

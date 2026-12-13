@@ -7,6 +7,7 @@ namespace Kuleuven\Liaison;
 use Closure;
 use Kuleuven\Liaison\Runtime\Deferred;
 use Kuleuven\Liaison\Runtime\PageProps;
+use Kuleuven\Liaison\Runtime\PageUrl;
 use Kuleuven\Liaison\Runtime\SsrRenderer;
 use LogicException;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -41,10 +42,11 @@ final readonly class Liaison
         $request = $this->request();
         $visit = $request->headers->get('X-Inertia') === 'true';
         $version = $this->assetVersion();
+        $url = PageUrl::current($request);
 
         // Check before consuming errors or invoking any lazy providers.
         if ($visit && $request->isMethod('GET') && $version !== '' && $request->headers->get('X-Inertia-Version') !== $version) {
-            $response = $this->location($request->getUri());
+            $response = $this->location($request->getSchemeAndHttpHost().$url);
             $response->headers->set('X-Inertia-Version', $version);
 
             return $response;
@@ -63,7 +65,7 @@ final readonly class Liaison
                 'liaison' => ['locale' => $request->getLocale(), 'baseUrl' => $request->getBaseUrl()],
                 ...$selected->values,
             ],
-            'url' => $request->getRequestUri(),
+            'url' => $url,
             'version' => $version,
         ];
         if ($selected->deferred) {
@@ -137,7 +139,7 @@ final readonly class Liaison
 
         $session = $request->getSession();
         $pending = $session->get('_liaison.errors');
-        if (is_array($pending) && $pending['url'] === $request->getRequestUri()) {
+        if (is_array($pending) && $pending['url'] === $page['url']) {
             $session->remove('_liaison.errors');
             $page['props']['errors'] = $pending['messages'];
         }
