@@ -2,14 +2,19 @@
   "name": "@kuleuven/liaison-fixture",
   "private": true,
   "type": "module",
+  "imports": {
+    "#liaison": "./frontend/generated/liaison.ts"
+  },
   "scripts": {
-    "generate": "php bin/console ux:router:warm-cache && php bin/console ux:translator:warm-cache && php bin/console liaison:generate",
+    "php:deps": "test -f vendor/autoload.php || composer install --no-interaction",
+    "serve": "pnpm run php:deps && php -S 127.0.0.1:8000 -t public",
+    "generate": "pnpm run php:deps && php bin/console ux:router:warm-cache && php bin/console ux:translator:warm-cache && php bin/console liaison:generate",
     "dev": "pnpm run generate && vite",
     "build": "pnpm run generate && vite build",
     "build:ssr": "vite build --ssr frontend/ssr.ts --outDir var/ssr",
     "ssr": "node var/ssr/ssr.js",
     "typecheck": "vue-tsc --noEmit",
-    "test:browser": "vitest run tests/browser"
+    "test:browser": "vitest run --dir tests/browser"
   },
   "dependencies": {
     "@inertiajs/core": "^3.10.0",

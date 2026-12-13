@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { Link, router, usePage } from "@inertiajs/vue3";
 import { onMounted, onUnmounted, ref } from "vue";
 
-import { useLiaison } from "../generated/liaison";
+import { Link, router, usePage, useLiaison } from "#liaison";
 
 const { path, trans } = useLiaison();
 const page = usePage();

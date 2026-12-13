@@ -1,4 +1,8 @@
-import type { FormDataType, UseHttpSubmitOptions } from "@inertiajs/core";
+import type {
+  FormDataType,
+  UseFormSubmitOptions,
+  UseHttpSubmitOptions,
+} from "@inertiajs/core";
 import { useForm, useHttp } from "@inertiajs/vue3";
 import { computed, shallowRef } from "vue";
 import type { ComputedRef, ShallowRef } from "vue";
@@ -15,19 +19,17 @@ type WithFormError<T> = T & { errors: { _form?: string } };
 
 type Form<T extends FormDataType<T>> = ReturnType<typeof useForm<T>>;
 
-type ActionOptions<T extends FormDataType<T>> = NonNullable<
-  Parameters<Form<T>["post"]>[1]
->;
-
 interface Action<T extends FormDataType<T>, P> {
   form: WithFormError<Form<T>>;
-  submit: (...args: Args<P, ActionOptions<T>>) => void;
+  submit: (...args: Args<P, UseFormSubmitOptions>) => void;
 }
 
 interface RequestBinding<T extends FormDataType<T>, R, P> {
   http: WithFormError<ReturnType<typeof useHttp<T, R>>>;
   data: ComputedRef<R | undefined>;
   failure: ShallowRef<{ status: number | null } | undefined>;
+  /** Clear data, validation errors and failure without changing inputs or cancelling a request. */
+  clearResult: () => void;
   execute: (
     ...args: Args<P, UseHttpSubmitOptions<R, T>>
   ) => Promise<R | undefined>;
@@ -103,13 +105,15 @@ export const useAction = <
 ): Action<Input, Params> => {
   const form = useForm<Input>(initial);
 
-  type Options = ActionOptions<Input>;
+  const submit = (...args: Args<Params, UseFormSubmitOptions>) => {
+    const { url, options } = destination<Params, UseFormSubmitOptions>(
+      route,
+      args
+    );
 
-  const submit = (...args: Args<Params, Options>) => {
-    const { url, options } = destination<Params, Options>(route, args);
     const proof = writeProof(url);
 
-    const visit: Options = {
+    const visit: UseFormSubmitOptions = {
       ...options,
       headers: { ...options?.headers, ...proof.headers },
     };
@@ -143,6 +147,12 @@ export const useRequest = <
 
   type Options = UseHttpSubmitOptions<Result, Input>;
 
+  const clearResult = () => {
+    http.response = null;
+    http.clearErrors();
+    failure.value = undefined;
+  };
+
   const execute = async (
     ...args: Args<Params, Options>
   ): Promise<Result | undefined> => {
@@ -156,9 +166,8 @@ export const useRequest = <
     const proof = method === "get" ? undefined : writeProof(url);
     const headers = { ...options?.headers, ...proof?.headers };
 
-    http.response = null;
-    http.clearErrors();
-    failure.value = undefined;
+    clearResult();
+
     let handled = false;
 
     try {
@@ -195,5 +204,5 @@ export const useRequest = <
     }
   };
 
-  return { http: withFormError(http), data, failure, execute };
+  return { http: withFormError(http), data, failure, clearResult, execute };
 };

@@ -2,12 +2,8 @@ import { http as transport } from "@inertiajs/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSSRApp } from "vue";
 
-import {
-  installLiaison,
-  useAction,
-  useLiaison,
-  useRequest,
-} from "../src/index.js";
+import { useAction, useRequest } from "../src/bindings.js";
+import { installLiaison, useLiaison } from "../src/context.js";
 
 const origin = new URL("https://example.test/");
 
@@ -116,6 +112,33 @@ describe("Vue bindings", () => {
     );
 
     expect(data.value).toStrictEqual({ items: ["Vue"] });
+  });
+
+  it("clears the last result or errors and keeps the edited query", async () => {
+    vi.spyOn(transport.getClient(), "request")
+      .mockResolvedValueOnce(response(200, { items: ["Vue"] }))
+      .mockResolvedValueOnce(response(422, { errors: { q: ["Too short"] } }))
+      .mockResolvedValueOnce(response(503, {}));
+
+    const { http, execute, clearResult, data, failure } = useRequest(
+      { q: "Vue" },
+      "get",
+      "/search"
+    );
+
+    await execute();
+    http.q = "v";
+    clearResult();
+    expect(data.value).toBeUndefined();
+
+    await execute();
+    clearResult();
+    expect(http.hasErrors).toBeFalsy();
+
+    await execute();
+    clearResult();
+    expect(failure.value).toBeUndefined();
+    expect(http.q).toBe("v");
   });
 
   it("protects writes and reports HTTP failures separately from field errors", async () => {

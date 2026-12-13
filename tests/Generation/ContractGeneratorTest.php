@@ -31,6 +31,7 @@ final class ContractGeneratorTest extends TestCase
         self::assertStringContainsString('export type History = { entries: Post[] }', $files['contracts.ts']);
         self::assertStringContainsString('export type Post = { id: string; title: string | null; state: State }', $files['contracts.ts']);
         self::assertStringContainsString('export type State = "draft" | "published"', $files['contracts.ts']);
+        self::assertStringContainsString('GET /posts/{id} (post_show) — ' . Blog::class . '::show', $files['liaison.ts']);
         self::assertStringContainsString('name: "post_show", params: { id: number', $files['liaison.ts']);
         self::assertStringNotContainsString('post_preview', $files['liaison.ts']);
         self::assertStringNotContainsString('other', $files['liaison.ts']);
@@ -45,10 +46,33 @@ final class ContractGeneratorTest extends TestCase
 
         self::assertStringContainsString('export type RenameInput = { newTitle: string }', $files['contracts.ts']);
         self::assertStringContainsString('export type FilterInput = { q?: string }', $files['contracts.ts']);
-        self::assertStringContainsString('useRenamePostForm(initial: Contracts.RenameInput)', $files['liaison.ts']);
-        self::assertStringContainsString('path("rename_post", params)', $files['liaison.ts']);
-        self::assertStringContainsString('bindRequest<Contracts.FilterInput, Contracts.History>', $files['api.ts']);
+        self::assertStringContainsString("export * from './api'", $files['liaison.ts']);
+        self::assertStringContainsString("export type * from './contracts'", $files['liaison.ts']);
+        self::assertStringContainsString('POST /posts/{id} (rename_post) — ' . Blog::class . '::rename', $files['api.ts']);
+        self::assertStringContainsString('useRenamePostForm(initial: Contracts.RenameInput)', $files['api.ts']);
+        self::assertStringContainsString('path("rename_post", params)', $files['api.ts']);
+        self::assertStringContainsString('Liaison.useRequest<Contracts.FilterInput, Contracts.History>', $files['api.ts']);
         self::assertStringContainsString('path("search_posts")', $files['api.ts']);
+    }
+
+    public function testGeneratedRequestsCannotShadowPageHelpers(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('page', $this->route('search', 'GET', '/search')->setDefault('_format', 'json'));
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('would shadow usePage');
+        (new ContractGenerator())->generate($routes);
+    }
+
+    public function testContextIsAValidRequestName(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('context', $this->route('search', 'GET', '/context')->setDefault('_format', 'json'));
+        $api = (new ContractGenerator())->generate($routes)['api.ts'];
+
+        self::assertStringContainsString('export function useContext(', $api);
+        self::assertStringContainsString('const { path } = readContext()', $api);
     }
 
     public function testInputDefaultsDoNotMakeResultFieldsOptional(): void
@@ -59,7 +83,7 @@ final class ContractGeneratorTest extends TestCase
 
         self::assertStringContainsString('export type FilterInput = { q?: string }', $files['contracts.ts']);
         self::assertStringContainsString('export type Filter = { q: string }', $files['contracts.ts']);
-        self::assertStringContainsString('bindRequest<Contracts.FilterInput, Contracts.Filter>', $files['api.ts']);
+        self::assertStringContainsString('Liaison.useRequest<Contracts.FilterInput, Contracts.Filter>', $files['api.ts']);
     }
 
     public function testKeyedQueriesUseTheWireShapeAndRequireOnlyMandatoryPageQueries(): void

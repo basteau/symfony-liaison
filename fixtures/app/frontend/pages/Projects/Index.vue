@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { Head, Link } from "@inertiajs/vue3";
 import { ref } from "vue";
 
+import { Head, Link, useUpdatePreferences, useLiaison } from "#liaison";
+import type { ProjectsIndexProps } from "#liaison";
+
 import ProjectSearch from "../../components/ProjectSearch.vue";
-import { useUpdatePreferences } from "../../generated/api";
-import type { ProjectsIndexProps } from "../../generated/contracts";
-import { useLiaison } from "../../generated/liaison";
 
 const { projects, compact: initialCompact } = defineProps<ProjectsIndexProps>();
 const { path, trans } = useLiaison();

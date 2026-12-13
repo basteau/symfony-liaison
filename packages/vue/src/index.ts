@@ -1,3 +1,9 @@
+export { Deferred, Head, Link, router, usePage } from "@inertiajs/vue3";
+
+export { mount } from "./app.js";
+
+export type { LiaisonOptions, PageContext } from "./app.js";
+
 export { useAction, useRequest } from "./bindings.js";
 
-export { installLiaison, useLiaison } from "./context.js";
+export { useLiaison as readContext } from "./context.js";

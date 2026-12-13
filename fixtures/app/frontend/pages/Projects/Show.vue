@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { Deferred, Head, Link } from "@inertiajs/vue3";
-
-import type { ProjectsShowProps } from "../../generated/contracts";
-import { useLiaison, useProjectRenameForm } from "../../generated/liaison";
+import {
+  Deferred,
+  Head,
+  Link,
+  useLiaison,
+  useProjectRenameForm,
+} from "#liaison";
+import type { ProjectsShowProps } from "#liaison";
 
 const { project, activity } = defineProps<ProjectsShowProps>();
 const { path, trans } = useLiaison();

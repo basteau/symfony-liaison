@@ -15,7 +15,7 @@ export const useLiaison = <T>(): T => {
 
   if (!context) {
     throw new Error(
-      "Call installLiaison(app, { path, trans }) in your Vue setup."
+      "Call useLiaison() inside a Vue component mounted by Liaison."
     );
   }
 

@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { Link } from "@inertiajs/vue3";
 import { onUnmounted, watch } from "vue";
 
-import { useProjectSearch } from "../generated/api";
-import { useLiaison } from "../generated/liaison";
+import { Link, useProjectSearch, useLiaison } from "#liaison";
 
 const { trans, path } = useLiaison();
-const { http, data, failure, execute } = useProjectSearch({ q: "" });
+
+const { http, data, failure, clearResult, execute } = useProjectSearch({
+  q: "",
+});
+
 let pending: ReturnType<typeof execute> | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let revision = 0;
@@ -45,9 +47,7 @@ watch(
   () => http.q,
   () => {
     stop();
-    http.clearErrors();
-    http.response = null;
-    failure.value = undefined;
+    clearResult();
 
     if (http.q?.trim()) {
       timer = setTimeout(search, 250);

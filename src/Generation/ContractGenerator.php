@@ -21,7 +21,7 @@ final class ContractGenerator
         $source = new Source();
         $types = new TypeScript($source);
         $renders = new RenderCalls($source, $types);
-        $paths = $forms = $requests = [];
+        $paths = $bindings = [];
         $exported = [];
         $ordered = $routes->all();
         ksort($ordered);
@@ -53,6 +53,8 @@ final class ContractGenerator
             $input = $mapping ? $this->input($mapping, $types) : null;
             [$params, $required] = $this->parameters($route, $controller);
             $routeName = json_encode($name, JSON_THROW_ON_ERROR);
+            $endpoint = strtoupper($verb) . ' ' . $route->getPath() . " ($name) — {$controller->class}::{$controller->name}";
+            $doc = '/** ' . str_replace('*/', '* /', $endpoint) . ' */';
             if ($kind === RouteKind::Page) {
                 $params[] = '_locale?: string';
                 $params[] = '_fragment?: string';
@@ -62,7 +64,7 @@ final class ContractGenerator
                     $required = $required || !$optional;
                 }
                 $optional = $required ? '' : '?';
-                $paths[$name] = "(name: $routeName, params$optional: { " . implode('; ', $params) . ' }): string';
+                $paths[$name] = "$doc\n  (name: $routeName, params$optional: { " . implode('; ', $params) . ' }): string';
                 continue;
             }
 
@@ -73,36 +75,36 @@ final class ContractGenerator
             $function = 'use' . TypeScript::identifier($name);
             if ($kind === RouteKind::Action) {
                 $function .= 'Form';
-                $call = "useAction(initial, '$verb', $url)";
+                $call = "Liaison.useAction(initial, '$verb', $url)";
             } else {
                 $output = $types->reflected($controller);
                 $generic = $params ? ", $paramType" : '';
-                $call = "bindRequest<$input, Contracts.$output$generic>(initial, '$verb', $url)";
+                $call = "Liaison.useRequest<$input, Contracts.$output$generic>(initial, '$verb', $url)";
             }
 
+            if (in_array($function, ['usePage', 'useLiaison'], true)) {
+                throw new LogicException("Route '$name' would shadow $function. Rename the route.");
+            }
             if (isset($exported[$function]) && $exported[$function] !== $name) {
                 throw new LogicException("$name and {$exported[$function]} both export $function. Rename a route.");
             }
             $exported[$function] = $name;
-            $binding = <<<TS
+            $bindings[$name] = <<<TS
+                $doc
                 export function $function($initial) {
-                  const { path } = readContext<AppContext>()
+                  const { path } = readContext()
                   return $call
                 }
                 TS;
-            if ($kind === RouteKind::Action) {
-                $forms[$name] = $binding;
-            } else {
-                $requests[$name] = $binding;
-            }
         }
 
         $renders->export();
 
         return [
+            'context.ts' => (string) file_get_contents(__DIR__ . '/../../templates/context.ts'),
             'contracts.ts' => $types->render(),
-            'liaison.ts' => $this->liaison($paths, $forms),
-            'api.ts' => $this->api($requests),
+            'liaison.ts' => $this->liaison($paths),
+            'api.ts' => $this->api($bindings),
         ];
     }
 
@@ -156,52 +158,48 @@ final class ContractGenerator
         return [$fields, $required];
     }
 
-    /**
-     * @param array<string, string> $paths
-     * @param array<string, string> $forms
-     */
-    private function liaison(array $paths, array $forms): string
+    /** @param array<string, string> $paths */
+    private function liaison(array $paths): string
     {
         ksort($paths);
-        ksort($forms);
-        $body = $forms ? "\n" . implode("\n\n", $forms) . "\n" : '';
-        $imports = $forms ? 'useAction, ' : '';
         $signatures = implode("\n  ", $paths);
-        $types = str_contains($body . $signatures, 'Contracts.') ? "import type * as Contracts from './contracts'\n" : '';
+        $types = str_contains($signatures, 'Contracts.') ? "import type * as Contracts from './contracts'\n" : '';
 
         return <<<TS
-            import { {$imports}useLiaison as readContext } from '@kuleuven/liaison-vue'
-            import type { createContext } from '../context'
+            import { useContext } from './context'
             $types
-            export type AppContext = Awaited<ReturnType<typeof createContext>>
+            export { Deferred, Head, Link, router, usePage } from '@kuleuven/liaison-vue'
+            export { defineLiaison } from './context'
+            export type * from './contracts'
+            export * from './api'
 
             type PagePath = {
               $signatures
             }
 
             export function useLiaison() {
-              const { path, trans } = readContext<AppContext>()
+              const { path, trans } = useContext()
               return { path: path as PagePath, trans }
             }
-            $body
+
             TS;
     }
 
-    /** @param array<string, string> $requests */
-    private function api(array $requests): string
+    /** @param array<string, string> $bindings */
+    private function api(array $bindings): string
     {
-        if (!$requests) {
+        if (!$bindings) {
             return "export {}\n";
         }
 
-        ksort($requests);
-        $body = implode("\n\n", $requests);
+        ksort($bindings);
+        $body = implode("\n\n", $bindings);
+        $types = str_contains($body, 'Contracts.') ? "import type * as Contracts from './contracts'\n" : '';
 
         return <<<TS
-            import { useRequest as bindRequest, useLiaison as readContext } from '@kuleuven/liaison-vue'
-            import type * as Contracts from './contracts'
-            import type { AppContext } from './liaison'
-
+            import * as Liaison from '@kuleuven/liaison-vue'
+            import { useContext as readContext } from './context'
+            $types
             $body
 
             TS;
