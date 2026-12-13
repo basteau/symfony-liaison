@@ -1,0 +1,26 @@
+security:
+  password_hashers:
+    Symfony\Component\Security\Core\User\InMemoryUser: auto
+  providers:
+    fixture:
+      memory:
+        # The local fixture password for both users is "demo".
+        users:
+          alice:
+            password: &demo "$2y$04$6E9XtcABz8qW.imnjVG07OHjW3RhcVvYYmaS2qMg1/kaKF2Gv8Pze"
+            roles: [ROLE_USER, ROLE_EDITOR]
+          viewer:
+            password: *demo
+            roles: [ROLE_USER]
+  firewalls:
+    main:
+      lazy: true
+      provider: fixture
+      entry_point: App\Security\LoginEntryPoint
+      form_login:
+        login_path: login
+        check_path: login
+        enable_csrf: true
+        default_target_path: project_index
+  access_control:
+    - { path: "^/(projects|data|about)(/|$)", roles: ROLE_USER }

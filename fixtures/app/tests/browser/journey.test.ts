@@ -1,0 +1,159 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+
+import { chromium } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const origin = "http://127.0.0.1:8137";
+const renderer = "http://127.0.0.1:13714";
+
+const ready = async (url: string) => {
+  await expect
+    .poll(
+      async () => {
+        try {
+          await fetch(url);
+
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      { timeout: 15_000 }
+    )
+    .toBe(true);
+};
+
+const render = async (locale: string, name: string) => {
+  const response = await fetch(`${renderer}/render`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      component: "Projects/Index",
+      url: "/projects",
+      version: "browser",
+      props: {
+        errors: {},
+        liaison: { locale, baseUrl: "" },
+        compact: false,
+        projects: [{ id: "42", name }],
+      },
+    }),
+  });
+
+  const result: { body: string } = await response.json();
+
+  return result.body;
+};
+
+describe("Mixed Symfony application", () => {
+  let node: ReturnType<typeof spawn>;
+
+  beforeAll(async () => {
+    node = spawn(process.execPath, ["var/ssr/ssr.js"], {
+      env: {
+        ...process.env,
+        LIAISON_SSR_HOST: "127.0.0.1",
+        LIAISON_SSR_PORT: "13714",
+      },
+      stdio: "inherit",
+    });
+    await ready(`${renderer}/health`);
+  }, 20_000);
+
+  afterAll(() => {
+    node.kill();
+  });
+
+  it("isolates concurrent renders by user and locale", async () => {
+    const [english, french] = await Promise.all([
+      render("en", "Orchard"),
+      render("fr", "Verger"),
+    ]);
+
+    expect(english).toContain(">Projects</h1>");
+    expect(english).not.toContain("Verger");
+    expect(french).toContain(">Projets</h1>");
+    expect(french).not.toContain("Orchard");
+  });
+
+  it("login, persistent layout, validation, JSON, SSR and CSR recovery", async ({
+    onTestFinished,
+  }) => {
+    const php = spawn("php", ["-S", "127.0.0.1:8137", "-t", "public"], {
+      env: {
+        ...process.env,
+        APP_ENV: "browser",
+        LIAISON_SSR: "1",
+        LIAISON_SSR_URL: renderer,
+      },
+      stdio: "inherit",
+    });
+
+    onTestFinished(() => {
+      php.kill();
+    });
+    await ready(`${origin}/login`);
+    const browser = await chromium.launch();
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage({ baseURL: origin });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (e) => {
+      if (/hydration.*mismatch/iu.test(e.text())) {
+        errors.push(e.text());
+      }
+    });
+    await page.goto("/login");
+    await page.getByLabel("Username").fill("alice");
+    await page.getByLabel("Password").fill("demo");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL("**/projects");
+    await page.locator("#app[data-server-rendered]").waitFor();
+    const nav = page.locator("[aria-controls=sections]");
+    await nav.click();
+    await page.locator("#sections").waitFor({ state: "hidden" });
+    const first = page.locator('a[href="/projects/42"]').first();
+    await first.click();
+    await page.waitForURL("**/projects/42");
+    await expect(nav.getAttribute("aria-expanded")).resolves.toBe("false");
+    await page.getByText("Created project 42").waitFor();
+    const name = page.getByLabel("Project name");
+    await name.fill("");
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText("Enter a project name.").waitFor();
+    await page.locator('input#name[aria-invalid="true"]').waitFor();
+    const title = `Test project ${Date.now()}`;
+    await name.fill(title);
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("heading", { name: title }).waitFor();
+    await page.goBack();
+    await page.waitForURL("**/projects");
+    const search = page.getByRole("searchbox");
+    await search.fill("x");
+    await page.getByText("Enter a longer search term.").waitFor();
+    await search.fill(title);
+    await page.locator(".results").getByText(title).waitFor();
+    const compact = page.getByLabel("Compact view");
+    const previous = await compact.isChecked();
+    await compact.click();
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText("Saved", { exact: true }).waitFor();
+    await page.reload();
+    await expect(compact.isChecked()).resolves.toBe(!previous);
+    const html = await page.goto("/projects/42");
+    await expect(html?.text()).resolves.toContain(`>${title}</h1>`);
+    await page.getByText("Created project 42").waitFor();
+    await page.goto("/about");
+    await page.locator("#app:not([data-server-rendered]) h1").waitFor();
+    const stopped = once(node, "exit");
+    node.kill();
+    await stopped;
+    const fallback = await page.goto("/projects/42");
+    await expect(fallback?.text()).resolves.not.toContain(
+      "data-server-rendered"
+    );
+    await page.getByRole("heading", { name: title }).waitFor();
+    expect(errors).toStrictEqual([]);
+  }, 75_000);
+});

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign in · Liaison</title>
+    <style>
+        body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f7f8f6; color: #172f2c; font: 1rem/1.5 system-ui, sans-serif; }
+        main { width: min(22rem, 85vw); }
+        h1 { margin: .5rem 0 1.5rem; letter-spacing: -.04em; }
+        strong { color: #006451; }
+        label, button { font-weight: 600; }
+        input, button { display: block; width: 100%; box-sizing: border-box; padding: .7rem; font: inherit; border: 1px solid #9faea8; border-radius: .5rem; margin: .35rem 0 1.25rem; }
+        button { cursor: pointer; color: white; background: #006451; border-color: transparent; }
+        p { color: #546962; font-size: .9rem; }
+        [role=alert] { color: #a42e1d; }
+    </style>
+</head>
+<body>
+    <main>
+        <strong>Liaison</strong>
+        <h1>Sign in</h1>
+        {% if failed %}<p role="alert">Sign-in failed. Check your username and password.</p>{% endif %}
+        <form action="{{ path('login') }}" method="post">
+            <label for="username">Username</label>
+            <input id="username" name="_username" autocomplete="username" required>
+            <label for="password">Password</label>
+            <input id="password" type="password" name="_password" autocomplete="current-password" required>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+            <button type="submit">Sign in</button>
+        </form>
+        <p>Use alice or viewer with the password demo.</p>
+    </main>
+</body>
+</html>

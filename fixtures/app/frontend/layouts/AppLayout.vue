@@ -1,0 +1,73 @@
+<script setup lang="ts">
+import { Link, router, usePage } from "@inertiajs/vue3";
+import { onMounted, onUnmounted, ref } from "vue";
+
+import { useLiaison } from "../generated/liaison";
+
+const { path, trans } = useLiaison();
+const page = usePage();
+const expanded = ref(true);
+const notice = ref("");
+const listeners: (() => void)[] = [];
+
+const report = (event: Event) => {
+  event.preventDefault();
+  notice.value = trans("ui.request_failed");
+};
+
+onMounted(() => {
+  listeners.push(
+    router.on("networkError", report),
+    router.on("httpException", report),
+    router.on("start", () => {
+      notice.value = "";
+    })
+  );
+});
+
+onUnmounted(() => {
+  for (const stop of listeners) {
+    stop();
+  }
+});
+</script>
+
+<template>
+  <div class="shell">
+    <aside>
+      <Link :href="path('project_index')" class="brand">
+        <span aria-hidden="true">L</span> Liaison
+      </Link>
+      <button
+        type="button"
+        class="nav-toggle"
+        aria-controls="sections"
+        :aria-expanded="expanded"
+        @click="expanded = !expanded"
+      >
+        {{ trans("ui.navigation") }}
+        <span aria-hidden="true">{{ expanded ? "−" : "+" }}</span>
+      </button>
+      <nav id="sections" v-show="expanded">
+        <Link
+          :href="path('project_index')"
+          :aria-current="
+            page.component.startsWith('Projects/') ? 'page' : undefined
+          "
+        >
+          {{ trans("ui.projects") }}
+        </Link>
+        <Link
+          :href="path('about')"
+          :aria-current="page.component === 'About' ? 'page' : undefined"
+        >
+          {{ trans("ui.about") }}
+        </Link>
+      </nav>
+    </aside>
+    <main>
+      <p v-if="notice" role="alert">{{ notice }}</p>
+      <slot />
+    </main>
+  </div>
+</template>

@@ -1,0 +1,4 @@
+services:
+  test.projects:
+    alias: App\Projects
+    public: true

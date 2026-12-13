@@ -1,0 +1,20 @@
+framework:
+  secret: "liaison-local-fixture-only"
+  default_locale: en
+  enabled_locales: [en, fr]
+  set_locale_from_accept_language: true
+  translator:
+    default_path: "%kernel.project_dir%/translations"
+    fallbacks: [en]
+  csrf_protection:
+    stateless_token_ids: [submit, authenticate]
+  session:
+    cookie_secure: auto
+    cookie_samesite: lax
+  serializer: true
+  validation: true
+  property_info: true
+
+twig:
+  default_path: "%kernel.project_dir%/templates"
+  strict_variables: true

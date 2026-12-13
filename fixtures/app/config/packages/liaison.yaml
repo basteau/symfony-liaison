@@ -1,0 +1,15 @@
+parameters:
+  env(LIAISON_SSR): "0"
+  env(LIAISON_SSR_URL): "http://127.0.0.1:13714"
+
+liaison:
+  ssr: "%env(bool:LIAISON_SSR)%"
+  ssr_url: "%env(LIAISON_SSR_URL)%"
+
+ux_router:
+  dump_directory: "%kernel.project_dir%/frontend/generated/routes"
+
+ux_translator:
+  dump_directory: "%kernel.project_dir%/frontend/generated/translations"
+  domains: [messages]
+  keys_patterns: ["ui.*"]

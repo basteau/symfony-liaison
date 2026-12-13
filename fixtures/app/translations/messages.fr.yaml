@@ -1,0 +1,24 @@
+ui.projects: Projets
+ui.project.name: Nom du projet
+ui.save: Enregistrer
+ui.saving: Enregistrement…
+ui.search: Rechercher
+ui.searching: Recherche…
+ui.search_failed: La recherche a échoué. Veuillez réessayer.
+ui.no_matches: Aucun résultat
+ui.try_again: Réessayer
+ui.compact: Affichage compact
+ui.activity: Activité
+ui.loading: Chargement…
+ui.greeting: Bonjour, %name% !
+ui.about: À propos
+ui.preferences: Préférences
+ui.save_failed: Impossible de confirmer les modifications.
+ui.updated: Enregistré
+ui.navigation: Navigation
+ui.hide: Masquer
+ui.show: Afficher
+ui.cancel: Annuler
+ui.empty: Aucun élément à afficher.
+ui.details: Détails
+ui.request_failed: La requête a échoué. Veuillez réessayer.

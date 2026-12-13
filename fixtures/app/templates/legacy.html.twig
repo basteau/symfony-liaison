@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Legacy page</title></head>
+<body>
+    <h1>Legacy page</h1>
+    {% for notice in app.flashes('notice') %}<p role="status">{{ notice }}</p>{% endfor %}
+    <form method="post" action="{{ path('legacy_notice') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('submit') }}">
+        <button type="submit">Add notice</button>
+    </form>
+    <a href="{{ path('project_index') }}">Projects</a>
+</body>
+</html>

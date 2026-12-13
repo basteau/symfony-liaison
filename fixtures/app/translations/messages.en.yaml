@@ -1,0 +1,24 @@
+ui.projects: Projects
+ui.project.name: Project name
+ui.save: Save
+ui.saving: Saving…
+ui.search: Search
+ui.searching: Searching…
+ui.search_failed: Search failed. Please try again.
+ui.no_matches: No matches
+ui.try_again: Try again
+ui.compact: Compact view
+ui.activity: Activity
+ui.loading: Loading…
+ui.greeting: Hello, %name%!
+ui.about: About
+ui.preferences: Preferences
+ui.save_failed: Changes could not be confirmed.
+ui.updated: Saved
+ui.navigation: Navigation
+ui.hide: Hide
+ui.show: Show
+ui.cancel: Cancel
+ui.empty: Nothing here yet.
+ui.details: Details
+ui.request_failed: Request failed. Please try again.
