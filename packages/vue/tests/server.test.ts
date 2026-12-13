@@ -1,0 +1,46 @@
+import type { Page } from "@inertiajs/core";
+import { usePage } from "@inertiajs/vue3";
+import { describe, expect, it } from "vitest";
+import { defineComponent, h } from "vue";
+import type { DefineComponent } from "vue";
+
+import { renderPage } from "../src/render.js";
+
+const page = (label: string): Page => ({
+  component: "Show",
+  props: { label, errors: {}, liaison: { locale: "en", baseUrl: "" } },
+  url: "/show",
+  version: "1",
+  rescuedProps: [],
+  rememberedState: {},
+  flash: {},
+});
+
+describe("Vue server rendering", () => {
+  it("keeps usePage scoped to its render across async setup", async () => {
+    // SAFETY: Model the default SFC export returned by the Vite page glob.
+    const view = defineComponent({
+      async setup() {
+        const current = usePage<{ label: string }>();
+
+        await Promise.resolve();
+
+        return () => h("p", current.props.label);
+      },
+    }) as DefineComponent;
+
+    const options = {
+      createContext: () =>
+        Promise.resolve({ path: undefined, trans: undefined }),
+      pages: { "./pages/Show.vue": () => Promise.resolve(view) },
+    };
+
+    const [first, second] = await Promise.all([
+      renderPage(options, page("One")),
+      renderPage(options, page("Two")),
+    ]);
+
+    expect(first.body).toContain("<p>One</p>");
+    expect(second.body).toContain("<p>Two</p>");
+  });
+});

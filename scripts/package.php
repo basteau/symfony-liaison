@@ -115,6 +115,7 @@ file_put_contents("$app/package.json", json_encode($js, JSON_THROW_ON_ERROR));
 run($app, 'composer', 'install', '--no-interaction');
 run($app, 'pnpm', 'install', '--no-frozen-lockfile');
 run($app, 'pnpm', 'run', 'build');
+run($app, 'pnpm', 'run', 'build:ssr');
 run($app, 'pnpm', 'run', 'typecheck');
 run($app, PHP_BINARY, 'vendor/bin/phpunit');
 run($app, 'composer', 'install', '--no-dev', '--no-interaction');

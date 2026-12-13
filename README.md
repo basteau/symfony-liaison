@@ -197,6 +197,8 @@ return $liaison->render('Landing', ssr: true);      // opt in on a CSR app
 
 Only initial document GETs call the renderer. Inertia visits get JSON. On timeout or renderer failure PHP serves the regular browser shell. Keep the optional override on the render call so PHP can skip the network request. For one browser-only widget, import its browser dependency inside Vue’s [onMounted](https://vuejs.org/guide/scaling-up/ssr.html). This leaves the rest of the page server-rendered. See [Inertia SSR](https://laravel.com/inertia/docs/server-side-rendering).
 
+Liaison loads page modules and translations in parallel. Each Node worker renders one page at a time because Inertia Vue shares page and head state across renders. Keep slow data fetching in Symfony or use deferred props. A slow async setup delays the next render on that worker. For more concurrency, run additional workers behind your existing service endpoint.
+
 ### Existing Docker deployments
 
 Keep your current images, proxy and process manager. The [Node entry](fixtures/app/frontend/ssr.ts) reads the bind address at runtime. PHP needs the address it can reach from its own network.
