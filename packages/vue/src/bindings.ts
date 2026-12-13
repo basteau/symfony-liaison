@@ -1,10 +1,11 @@
 import type {
+  FormDataErrors,
   FormDataType,
   UseFormSubmitOptions,
   UseHttpSubmitOptions,
 } from "@inertiajs/core";
 import { useForm, useHttp } from "@inertiajs/vue3";
-import { computed, shallowRef } from "vue";
+import { computed, getCurrentScope, onScopeDispose, shallowRef } from "vue";
 import type { ComputedRef, ShallowRef } from "vue";
 
 type WriteMethod = "post" | "put" | "patch" | "delete";
@@ -17,22 +18,41 @@ type Args<P, Options> = [P] extends [undefined]
 
 type WithFormError<T> = T & { errors: { _form?: string } };
 
+interface Failure {
+  status: number | null;
+}
+
+type Validation<T> = FormDataErrors<T> & { _form?: string };
+
+type SubmitOptions<T extends FormDataType<T>> = Omit<
+  UseFormSubmitOptions,
+  "onError"
+> & {
+  onError?: (errors: Validation<T>) => void | Promise<void>;
+};
+
+type RequestOptions<T extends FormDataType<T>, R> = Omit<
+  UseHttpSubmitOptions<R, T>,
+  "onError"
+> & {
+  onError?: (errors: Validation<T>) => void;
+};
+
 type Form<T extends FormDataType<T>> = ReturnType<typeof useForm<T>>;
 
 interface Action<T extends FormDataType<T>, P> {
   form: WithFormError<Form<T>>;
-  submit: (...args: Args<P, UseFormSubmitOptions>) => void;
+  failure: ShallowRef<Failure | undefined>;
+  submit: (...args: Args<P, SubmitOptions<T>>) => void;
 }
 
 interface RequestBinding<T extends FormDataType<T>, R, P> {
   http: WithFormError<ReturnType<typeof useHttp<T, R>>>;
   data: ComputedRef<R | undefined>;
-  failure: ShallowRef<{ status: number | null } | undefined>;
-  /** Clear data, validation errors and failure without changing inputs or cancelling a request. */
+  failure: ShallowRef<Failure | undefined>;
+  /** Clear data, validation errors and failure and cancel pending reads. Keep the inputs. */
   clearResult: () => void;
-  execute: (
-    ...args: Args<P, UseHttpSubmitOptions<R, T>>
-  ) => Promise<R | undefined>;
+  execute: (...args: Args<P, RequestOptions<T, R>>) => Promise<R | undefined>;
 }
 
 const withFormError = <T>(instance: T) =>
@@ -103,10 +123,11 @@ export const useAction = <
   method: WriteMethod,
   route: Route<Params>
 ): Action<Input, Params> => {
-  const form = useForm<Input>(initial);
+  const form = withFormError(useForm<Input>(initial));
+  const failure = shallowRef<Failure>();
 
-  const submit = (...args: Args<Params, UseFormSubmitOptions>) => {
-    const { url, options } = destination<Params, UseFormSubmitOptions>(
+  const submit = (...args: Args<Params, SubmitOptions<Input>>) => {
+    const { url, options } = destination<Params, SubmitOptions<Input>>(
       route,
       args
     );
@@ -116,6 +137,22 @@ export const useAction = <
     const visit: UseFormSubmitOptions = {
       ...options,
       headers: { ...options?.headers, ...proof.headers },
+      onError: () => options?.onError?.(form.errors),
+      onStart(started) {
+        failure.value = undefined;
+
+        return options?.onStart?.(started);
+      },
+      onHttpException(response) {
+        failure.value = { status: response.status };
+
+        return options?.onHttpException?.(response);
+      },
+      onNetworkError(error) {
+        failure.value = { status: null };
+
+        return options?.onNetworkError?.(error);
+      },
     };
 
     if (proof.clear) {
@@ -129,7 +166,7 @@ export const useAction = <
     form.submit({ method, url }, visit);
   };
 
-  return { form: withFormError(form), submit };
+  return { form, failure, submit };
 };
 
 export const useRequest = <
@@ -141,32 +178,29 @@ export const useRequest = <
   method: "get" | WriteMethod,
   route: Route<Params>
 ): RequestBinding<Input, Result, Params> => {
-  const http = useHttp<Input, Result>(initial);
+  const http = withFormError(useHttp<Input, Result>(initial));
   const data = computed(() => http.response ?? undefined);
-  const failure = shallowRef<{ status: number | null }>();
+  const failure = shallowRef<Failure>();
 
-  type Options = UseHttpSubmitOptions<Result, Input>;
+  type Options = RequestOptions<Input, Result>;
 
-  const clearResult = () => {
+  let pending: Promise<Result | undefined> | undefined;
+  let revision = 0;
+
+  const reset = () => {
     http.response = null;
     http.clearErrors();
     failure.value = undefined;
   };
 
-  const execute = async (
-    ...args: Args<Params, Options>
-  ): Promise<Result | undefined> => {
-    const { url, options } = destination<Params, Options>(route, args);
-
-    // Inertia rejects a cancelled onBefore without calling onCancel.
-    if (options?.onBefore?.() === false) {
-      return;
-    }
-
+  const send = async (url: string, options?: Options) => {
     const proof = method === "get" ? undefined : writeProof(url);
     const headers = { ...options?.headers, ...proof?.headers };
+    const current = revision;
+    // A custom HTTP client may finish even after receiving the abort signal.
+    const active = () => (current === revision ? options : undefined);
 
-    clearResult();
+    reset();
 
     let handled = false;
 
@@ -174,6 +208,8 @@ export const useRequest = <
       return await http[method](url, {
         ...options,
         onBefore: undefined,
+        onError: () => active()?.onError?.(http.errors),
+        onSuccess: (value, response) => active()?.onSuccess?.(value, response),
         onFinish: undefined,
         headers,
         onCancel() {
@@ -181,14 +217,14 @@ export const useRequest = <
           handled = true;
         },
         onHttpException(response) {
-          options?.onHttpException?.(response);
+          active()?.onHttpException?.(response);
           failure.value = { status: response.status };
           handled = true;
         },
         onNetworkError(error) {
           // A throwing success callback is an application error.
           if (!http.wasSuccessful) {
-            options?.onNetworkError?.(error);
+            active()?.onNetworkError?.(error);
             failure.value = { status: null };
             handled = true;
           }
@@ -204,5 +240,67 @@ export const useRequest = <
     }
   };
 
-  return { http: withFormError(http), data, failure, clearResult, execute };
+  const cancelRead = () => {
+    revision += 1;
+
+    if (pending) {
+      http.cancel();
+    }
+  };
+
+  if (method === "get" && getCurrentScope()) {
+    onScopeDispose(cancelRead);
+  }
+
+  const clearResult = () => {
+    if (method === "get") {
+      cancelRead();
+    }
+
+    reset();
+  };
+
+  const execute = async (...args: Args<Params, Options>) => {
+    const { url, options } = destination<Params, Options>(route, args);
+
+    // Inertia rejects a cancelled onBefore without calling onCancel.
+    if (options?.onBefore?.() === false) {
+      return;
+    }
+
+    if (method !== "get") {
+      return send(url, options);
+    }
+
+    // useHttp shares its processing flag, errors and response. Let cancellation
+    // finish before the newest read reuses them, even during a burst of edits.
+    cancelRead();
+    const current = revision;
+
+    if (pending) {
+      await pending;
+
+      if (current !== revision) {
+        return;
+      }
+    }
+
+    pending = send(url, options);
+
+    try {
+      const result = await pending;
+
+      if (current === revision) {
+        return result;
+      }
+    } finally {
+      pending = undefined;
+
+      if (current !== revision) {
+        reset();
+      }
+    }
+  };
+
+  return { http, data, failure, clearResult, execute };
 };

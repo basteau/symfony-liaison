@@ -9,7 +9,14 @@ const { project, activity } = defineProps<{
 }>();
 
 const { path, trans } = useLiaison();
-const { form, submit } = useProjectRenameForm({ name: project.name });
+const { form, failure, submit } = useProjectRenameForm({ name: project.name });
+
+// This form reports failed visits inline, so skip the layout's global notice.
+const save = () =>
+  submit(
+    { id: project.id },
+    { onHttpException: () => false, onNetworkError: () => false }
+  );
 </script>
 
 <template>
@@ -22,11 +29,9 @@ const { form, submit } = useProjectRenameForm({ name: project.name });
     <span class="number">#{{ project.id }}</span>
   </header>
   <section>
-    <form
-      :aria-busy="form.processing"
-      @submit.prevent="submit({ id: project.id })"
-    >
-      <p v-if="form.errors._form" role="alert">{{ form.errors._form }}</p>
+    <form :aria-busy="form.processing" @submit.prevent="save">
+      <p v-if="failure" role="alert">{{ trans("ui.save_failed") }}</p>
+      <p v-else-if="form.errors._form" role="alert">{{ form.errors._form }}</p>
       <label for="name">{{ trans("ui.project.name") }}</label>
       <div class="row">
         <input

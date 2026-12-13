@@ -1,6 +1,6 @@
-import { http as transport } from "@inertiajs/core";
+import { router, http as transport } from "@inertiajs/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSSRApp } from "vue";
+import { createSSRApp, effectScope } from "vue";
 
 import { useAction, useRequest } from "../src/bindings.js";
 import { installLiaison, useLiaison } from "../src/context.js";
@@ -62,14 +62,128 @@ describe("Vue bindings", () => {
 
     expect(visit).toHaveBeenCalledWith(
       { method: "post", url: "/projects/42/rename" },
-      {
+      expect.objectContaining({
         headers: { "X-CSRF-Token": "csrf-token" },
         onSuccess,
         preserveScroll: true,
-      }
+      })
     );
     form.setError("name", "Enter a name");
     expect(other.form.errors.name).toBeUndefined();
+  });
+
+  it("tracks failed form visits without suppressing the caller's error policy", () => {
+    const post = vi.spyOn(router, "post").mockReturnValue(undefined);
+    const { form, failure, submit } = rename();
+    const onNetworkError = vi.fn<() => boolean>(() => false);
+    submit({ id: "42" }, { onNetworkError });
+
+    const options = post.mock.calls[0]?.[2];
+    expect(options?.onNetworkError?.(new Error("Offline"))).toBeFalsy();
+    expect(failure.value?.status).toBeNull();
+    expect(form.hasErrors).toBeFalsy();
+
+    options?.onHttpException?.(response(403, {}));
+    expect(failure.value?.status).toBe(403);
+    options?.onStart?.(expect.anything());
+    expect(failure.value).toBeUndefined();
+  });
+
+  it("passes the same field and form errors to the callback", () => {
+    const post = vi.spyOn(router, "post").mockReturnValue(undefined);
+    const { form, failure, submit } = rename();
+    const onError = vi.fn<() => void>();
+    submit({ id: "42" }, { onError });
+
+    post.mock.calls[0]?.[2]?.onError?.({
+      name: "Required",
+      _form: "Check your changes",
+    });
+    expect(form.errors.name).toBe("Required");
+    expect(form.errors._form).toBe("Check your changes");
+    expect(onError).toHaveBeenCalledWith(form.errors);
+    expect(failure.value).toBeUndefined();
+  });
+
+  it("runs only the newest queued search after cancellation finishes", async () => {
+    const request = vi
+      .spyOn(transport.getClient(), "request")
+      .mockImplementationOnce(async ({ signal }) => {
+        await Promise.resolve();
+        signal?.throwIfAborted();
+
+        return response(200, { items: ["old"] });
+      })
+      .mockResolvedValueOnce(response(200, { items: ["Vue"] }));
+
+    const { http, data, failure, execute } = useRequest(
+      { q: "V" },
+      "get",
+      "/search"
+    );
+
+    const first = execute();
+    http.q = "Vu";
+    const middle = execute();
+    http.q = "Vue";
+    const last = execute();
+
+    await expect(Promise.all([first, middle, last])).resolves.toStrictEqual([
+      undefined,
+      undefined,
+      { items: ["Vue"] },
+    ]);
+    expect(request.mock.calls.map(([config]) => config.url)).toStrictEqual([
+      "/search?q=V",
+      "/search?q=Vue",
+    ]);
+    expect(data.value).toStrictEqual({ items: ["Vue"] });
+    expect(http.processing).toBeFalsy();
+    expect(failure.value).toBeUndefined();
+  });
+
+  it("discards late results when a search is cleared, even if the client ignores abort", async () => {
+    const request = vi
+      .spyOn(transport.getClient(), "request")
+      .mockResolvedValueOnce(response(200, { items: ["old"] }));
+
+    const { http, data, clearResult, execute } = useRequest(
+      { q: "old" },
+      "get",
+      "/search"
+    );
+
+    const onSuccess = vi.fn<() => void>();
+    const result = execute({ onSuccess });
+    http.q = "";
+    clearResult();
+    await expect(result).resolves.toBeUndefined();
+    expect(request.mock.calls[0]?.[0].signal?.aborted).toBeTruthy();
+    expect(data.value).toBeUndefined();
+    expect(http.q).toBe("");
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it("cancels scoped reads on disposal and lets writes finish", async () => {
+    const request = vi
+      .spyOn(transport.getClient(), "request")
+      .mockResolvedValue(response(200, {}));
+
+    const scope = effectScope();
+
+    const work = scope.run(() => [
+      useRequest({}, "get", "/search").execute(),
+      useRequest({}, "patch", "/preferences").execute(),
+    ]);
+
+    scope.stop();
+    await expect(Promise.all(work ?? [])).resolves.toStrictEqual([
+      undefined,
+      {},
+    ]);
+    expect(
+      request.mock.calls.map(([config]) => config.signal?.aborted)
+    ).toStrictEqual([true, false]);
   });
 
   it("distinguishes idle and loading from a successful empty search", async () => {

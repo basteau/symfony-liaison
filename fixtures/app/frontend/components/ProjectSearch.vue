@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, watch } from "vue";
+import { watch } from "vue";
 
 import { Link, useLiaison } from "#liaison";
 import { useProjectSearch } from "#liaison/api";
@@ -10,53 +10,25 @@ const { http, data, failure, clearResult, execute } = useProjectSearch({
   q: "",
 });
 
-let pending: ReturnType<typeof execute> | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
-let revision = 0;
 
-// Let cancellation settle before reusing the same Inertia request state.
-const search = async () => {
+const search = () => {
   clearTimeout(timer);
-  revision += 1;
-  const current = revision;
 
-  if (pending) {
-    http.cancel();
-    await pending;
-
-    if (current !== revision) {
-      return;
-    }
-  }
-
-  pending = execute();
-
-  try {
-    await pending;
-  } finally {
-    pending = undefined;
-  }
-};
-
-const stop = () => {
-  clearTimeout(timer);
-  revision += 1;
-  http.cancel();
+  return execute();
 };
 
 watch(
   () => http.q,
-  () => {
-    stop();
+  (query, _, onCleanup) => {
     clearResult();
 
-    if (http.q?.trim()) {
+    if (query?.trim()) {
       timer = setTimeout(search, 250);
+      onCleanup(() => clearTimeout(timer));
     }
   }
 );
-
-onUnmounted(stop);
 </script>
 
 <template>
