@@ -41,7 +41,11 @@ if (!file_exists("$root/.git") && is_dir("$root/.liaison-git")) {
 }
 
 // A checkout with pending changes would pair a different PHP revision with the JS build.
-if (run($root, ...[...$git, 'status', '--porcelain']) !== '') {
+$changes = run($root, ...[
+    ...$git, 'status', '--porcelain', '--', '.',
+    ':(exclude)composer.lock', ':(exclude)fixtures/app/composer.lock', ':(exclude)pnpm-lock.yaml',
+]);
+if ($changes !== '') {
     fwrite(STDERR, "Commit or set aside pending changes before packaging HEAD.\n");
     exit(1);
 }
@@ -53,8 +57,9 @@ echo "Local packages in $out\n";
 run($root, ...[...$git, 'archive', '--format=zip', "--output=$out/bundle.zip", 'HEAD']);
 run($root, 'pnpm', '--dir', 'packages/vue', 'pack', '--pack-destination', $out);
 
-$bundle = 'kuleuven/liaison-bundle';
-$vue = '@kuleuven/liaison-vue';
+$bundle = manifest("$root/composer.json")['name'];
+$frontend = manifest("$root/packages/vue/package.json");
+$vue = $frontend['name'];
 $tarballs = glob("$out/*.tgz") ?: [];
 if (count($tarballs) !== 1) {
     throw new RuntimeException('Expected exactly one frontend tarball.');
@@ -63,7 +68,7 @@ $tarball = $tarballs[0];
 $package = new PharData($tarball);
 $npm = manifest("phar://$tarball/package/package.json");
 $version = $npm['version'];
-if ($npm['name'] !== $vue || $version !== manifest("$root/packages/vue/package.json")['version']) {
+if ($npm['name'] !== $vue || $version !== $frontend['version']) {
     throw new RuntimeException('Unexpected npm package name or version.');
 }
 foreach ($npm['exports'] as $entry) {

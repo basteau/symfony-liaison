@@ -1,5 +1,5 @@
 {
-  "name": "liaison-workspace",
+  "name": "@kuleuven/liaison-workspace",
   "private": true,
   "type": "module",
   "scripts": {

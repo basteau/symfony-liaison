@@ -1,5 +1,5 @@
 {
-  "name": "liaison-fixture",
+  "name": "@kuleuven/liaison-fixture",
   "private": true,
   "type": "module",
   "scripts": {

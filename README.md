@@ -2,11 +2,11 @@
 
 A local Symfony bundle and Vue 3 package for Inertia v3. Symfony owns routes, authorization, input validation and DTOs. Vue pages live in `frontend/pages/`. The build writes the TypeScript contracts, UX Router data and translations to `frontend/generated/`.
 
-The temporary packages are `kuleuven/liaison-bundle` at the repository root and `@kuleuven/liaison-vue` in [packages/vue](packages/vue). Both are unpublished.
+Both local packages use the temporary vendor `kuleuven`. [Composer](https://getcomposer.org/doc/04-schema.md#name) uses `kuleuven/liaison-bundle` at the repository root. [npm](https://docs.npmjs.com/cli/v11/using-npm/scope/) prefixes scopes with `@`, giving [`@kuleuven/liaison-vue`](packages/vue). Both are unpublished.
 
 ## Run the example
 
-Use PHP 8.5 with PDO SQLite, Composer 2, Node 24 LTS and pnpm 12. The included `devenv shell` provides the development tools. From the repository root run
+Use PHP 8.5 with PDO SQLite and ZIP, Composer 2, Node 24.15+ LTS and pnpm 12. The included `devenv shell` provides the development tools. From the repository root run
 
 ```sh
 pnpm install
@@ -22,7 +22,7 @@ For hot reload, use `devenv up` after setup, or run `pnpm run serve` and `pnpm d
 ## Integrate a Symfony app
 
 1. Use a Composer path repository pointing at this checkout and depend on `kuleuven/liaison-bundle`. See the [fixture manifest](fixtures/app/composer.json). It assigns `dev-main` explicitly. Register `Kuleuven\Liaison\LiaisonBundle` alongside Twig, Reprise, UX Router and UX Translator as in [bundles.php](fixtures/app/config/bundles.php). Use Symfony 7.4 or 8.x, Serializer, Validator, a session for redirected errors, and a stateless CSRF ID. The default ID is `submit`.
-2. Run `pnpm run build:vue` in this checkout. From the consuming app install the built Vue package via `pnpm add /absolute/path/to/symfony-liaison/packages/vue`. Use the [fixture JS dependencies and scripts](fixtures/app/package.json) with Vue 3.5, Inertia v3.10+, Vite, the Vue plugin and the JS packages matching Symfony UX and Reprise.
+2. Run `pnpm install && pnpm run build:vue` in this checkout. From the consuming app run `pnpm add file:/absolute/path/to/symfony-liaison/packages/vue` so [pnpm resolves peers from the app](https://pnpm.io/cli/link). Use the [fixture JS dependencies and scripts](fixtures/app/package.json) with Vue 3.5, Inertia v3.10+, Vite, the Vue plugin and the JS packages matching Symfony UX and Reprise.
 3. Give Vue controllers one dedicated [route import](fixtures/app/config/routes.yaml). Move them out of any overlapping import. `_liaison` scopes request handling. `expose` makes the URLs available to the browser. Restrict this to routes intended for the frontend.
 4. Use the [UX dump paths](fixtures/app/config/packages/liaison.yaml), [Vite setup](fixtures/app/vite.config.ts), [app entry](fixtures/app/frontend/app.ts) and [request context](fixtures/app/frontend/context.ts) from the fixture. The default [Twig shell](templates/app.html.twig) uses Reprise’s `app` entry. Change `liaison.template` for a custom shell. Keep the bootstrap script, root element and CSRF meta tag. Build scripts run the UX warmers and `php bin/console liaison:generate` before Vite.
 
