@@ -22,7 +22,7 @@ For hot reload, use `devenv up` after setup, or run `pnpm run serve` and `pnpm d
 
 ## Add Liaison to a Symfony app with Flex
 
-Use an existing Symfony 7.4 or 8.x app with Flex, PHP 8.5 and a session for redirected form errors. Both packages are local. With this checkout next to your app, run these commands **from the app root**.
+Use an existing Symfony 7.4 or 8.x app with Flex, PHP 8.5 and a session for redirected form errors. Both packages are local. Existing frontends need Inertia core and Vue adapter 3.11 or newer within v3. With this checkout next to your app, run these commands **from the app root**.
 
 ```sh
 pnpm --dir ../symfony-liaison install --frozen-lockfile
@@ -76,7 +76,7 @@ If the command is missing, check that Flex is active and compare your bundle reg
 
 The installer sets up [package imports](https://nodejs.org/api/packages.html#subpath-imports) in `package.json` and [TypeScript bundler resolution](install/frontend/tsconfig.json).
 
-- `#liaison` exports `defineLiaison`, `useLiaison`, `Head`, `Link`, `Deferred`, `router` and `usePage`.
+- `#liaison` exports `defineLiaison`, `useLiaison`, `Head`, `Link`, `Deferred`, `router`, `usePage`, `useProp` and `usePoll`.
 - Import forms and requests from `#liaison/api` in the pages that use them. A layout importing the API would make those helpers part of startup.
 - Use `import type` from `#liaison/types` for DTOs. These imports disappear from the JavaScript build.
 
@@ -129,6 +129,63 @@ const { form, submit } = useProjectRenameForm({ name: project.name })
 The [full example](fixtures/app/frontend/pages/Projects/Show.vue) includes translations and navigation. Use `?` for props absent on the first visit and `| null` for present but nullable values. When migrating from generated page types, replace `ProjectsShowProps` with the local declaration above.
 
 **Debugging props.** TypeScript checks DTO fields. PHP prop names and Vue declarations are independent. In development, Liaison warns about missing required props with the page path and keys received. Vue checks runtime prop types where available. Neither checks the full nested payload at runtime. Cover important response shapes in [Symfony tests](fixtures/app/tests/MixedApplicationTest.php).
+
+### Keep page props current
+
+Use a partial reload when the data already belongs to the page. Return expensive props as closures so Symfony can skip work for unrequested keys. Keep authorization checks outside those closures.
+
+**Poll when there is no event source.** The [project list](fixtures/app/frontend/pages/Projects/Index.vue) refreshes in place, keeping local edits and scroll position.
+
+```ts
+import { usePoll, useProp } from "#liaison"
+import type { ProjectView } from "#liaison/types"
+
+interface Props {
+  projects: ProjectView[]
+  compact: boolean
+}
+
+const props = defineProps<Props>()
+const { loading } = useProp("projects")
+const { start, stop, polling } = usePoll<Props>(30_000, { only: ["projects"] })
+```
+
+`polling` tells you whether the timer is enabled. `loading` tells you when Inertia is fetching the prop. Keep rendering `props.projects` during refresh and bind `loading` to `aria-busy`. The generic checks top-level keys in `only` and `except`. Omit it for an unrestricted path.
+
+Liaison pauses polling in hidden tabs and waits the full interval after each response. The third argument accepts [Inertia poll options](https://laravel.com/inertia/docs/polling), including `{ autoStart: false }`. The poll stops on unmount and never registers in an SSR worker. Prefer `only` to avoid full visits that consume flash messages.
+
+**Use live props when an event already exists.** Inertia 3.11+ can refresh a prop after a broadcast. Choose one refresh mechanism per prop. For example, to refresh project activity with [Symfony Mercure](https://symfony.com/doc/current/mercure.html), use the same topic URL as the publisher and the default SSE event name.
+
+```php
+return $liaison->render('Projects/Show', [
+    'project' => $project,
+    'activity' => $liaison->live(
+        $liaison->defer(fn() => $projects->activity($id)),
+        channel: "https://example.org/projects/$id",
+        event: 'message',
+    ),
+]);
+```
+
+Pass a plain closure in place of `defer(...)` to include the initial value immediately. Configure the [Inertia transport](https://laravel.com/inertia/docs/live-props) once in `frontend/liaison.ts`. This small adapter assumes a same-origin Mercure hub and treats each message as a signal to reload through Symfony.
+
+```ts
+import { defineLiaison } from "#liaison"
+
+export default defineLiaison({
+  live: {
+    subscribe(channel, event, notify) {
+      const hub = new URL("/.well-known/mercure", window.location.origin)
+      hub.searchParams.set("topic", channel.name)
+      const stream = new EventSource(hub)
+      stream.addEventListener(event, () => notify(null))
+      return () => stream.close()
+    },
+  },
+})
+```
+
+The example opens one stream per subscribed topic and event. Use a shared transport for many subscriptions. The app supplies the hub, authorization and publisher. The channel type defaults to `private` and is metadata for the transport. Configure private updates and subscriber permissions on the hub. Without a transport the page still loads, with no automatic event updates.
 
 ### Shared props, sessions and flash
 
@@ -188,9 +245,39 @@ Add each locale under [translations/](fixtures/app/translations/) and run `pnpm 
 | Fetch without navigating | `const { http, data, failure, execute } = useProjectSearch({ q: '' })` | [Search with cancellation](fixtures/app/frontend/components/ProjectSearch.vue) |
 | Update in place | `const saved = await execute()` from `useUpdatePreferences` | [Preferences](fixtures/app/frontend/pages/Projects/Index.vue) |
 
-Forms use `MapRequestPayload` and a declared `RedirectResponse`. The app chooses the success redirect. Invalid Inertia submissions return to a same-origin participating GET page. With no valid return URL or session, Symfony keeps its original error. Each form exposes `processing`, `errors.name`, `clearErrors('name')`, `cancel()` and native visit options. A pathless validation message goes to `errors._form`. Indexed paths use `errors['members.0.email']`.
+### Validation, loading and retry
 
-JSON endpoints declare `format: 'json'` and a concrete DTO return type. Use `MapQueryString(validationFailedStatusCode: 422)` for queries or `MapRequestPayload` for writes. `execute()` reads current inputs on every call. It resolves with the successful DTO, or `undefined` for a handled failure or cancellation. Check `http.processing`, `http.errors` and `failure.value?.status`. A connection error has a null status. Only a successful empty list means no matches. When the user edits a search, call `clearResult()` to discard the previous data, field errors and failure while keeping the new input. Cancel an active request separately with `http.cancel()`. Keep replacement and debounce policy in the component. Never automatically replay writes.
+Use `#[MapRequestPayload]` with a declared `RedirectResponse` for saves that navigate. Symfony chooses the success redirect. Invalid submissions return to a same-origin Liaison GET page. Without a valid return URL or session, Symfony keeps its original error.
+
+For in-place requests declare `format: 'json'` and a concrete DTO return type. Use `#[MapQueryString]` for GET or `#[MapRequestPayload]` for writes. Liaison converts mapped validation failures to 422 field errors. The response DTO types both `data.value` and the successful result of `await execute()`.
+
+| State | Redirecting form | JSON request |
+| --- | --- | --- |
+| In progress | `form.processing` | `http.processing` |
+| Field invalid | `form.errors.name` | `http.errors.q` |
+| Whole input invalid | `form.errors._form` | `http.errors._form` |
+| HTTP or network failure | `failure.value?.status` | `failure.value?.status` |
+| Try again with the current input | `submit({ id })` | `await execute()` |
+
+Destructure `failure` alongside `form` or `http`. A failure carries the HTTP status, or `null` for a network failure. Validation uses the typed `onError(errors)` callback and field errors. Clear a corrected field with `form.clearErrors("name")`. For nested lists use `form.errors["members.0.email"]`. For inline form failures, return `false` from `onHttpException` and `onNetworkError` to avoid a second global notice. See [the rename form](fixtures/app/frontend/pages/Projects/Show.vue).
+
+**Search as the user types.** Each new GET on the same binding cancels its predecessor. Leaving the component or calling `clearResult()` cancels outstanding reads. Clearing also removes the data, field errors and failure while keeping the edited input. Use a Vue watcher for the timing.
+
+```ts
+import { watch } from "vue"
+import { useProjectSearch } from "#liaison/api"
+
+const { http, execute, clearResult, data, failure } = useProjectSearch({ q: "" })
+
+watch(() => http.q, (q, _, onCleanup) => {
+  clearResult()
+  if (!q?.trim()) return
+  const timer = setTimeout(() => execute(), 250)
+  onCleanup(() => clearTimeout(timer))
+})
+```
+
+`execute()` resolves to `undefined` for validation, handled failures or cancellation. Show “no matches” only for a successful empty list. See [ProjectSearch.vue](fixtures/app/frontend/components/ProjectSearch.vue) for immediate submission and retry. Writes are never automatically canceled or retried. Disable the submit button while processing. A lost connection can leave the outcome of a write unknown.
 
 Generated input types have an `Input` suffix, for example `RenameProjectInput`. Response types keep the PHP class name. Initialize each editable field, including optional ones. If a top-level name overlaps an Inertia property such as `data`, `errors`, `processing` or `response`, give it a different wire name with Symfony’s `#[SerializedName]`.
 
