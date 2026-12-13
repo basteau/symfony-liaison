@@ -1,0 +1,30 @@
+{
+  "name": "liaison-workspace",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "composer install && composer --working-dir=fixtures/app install && pnpm run build:vue && pnpm run generate",
+    "serve": "php -S 127.0.0.1:8000 -t fixtures/app/public",
+    "dev": "pnpm run build:vue && pnpm --dir fixtures/app run dev",
+    "generate": "pnpm --dir fixtures/app run generate",
+    "build:vue": "pnpm --dir packages/vue run build",
+    "build": "pnpm run build:vue && pnpm --dir fixtures/app run build",
+    "build:ssr": "pnpm run build && pnpm --dir fixtures/app run build:ssr",
+    "check:php": "vendor/bin/mago fmt --check && vendor/bin/mago lint && vendor/bin/mago analyze && vendor/bin/phpunit && cd fixtures/app && vendor/bin/phpunit",
+    "check:vue": "pnpm exec ultracite check && pnpm --dir fixtures/app run typecheck && pnpm --dir packages/vue run test",
+    "check": "pnpm run build && pnpm run check:php && pnpm run check:vue",
+    "test:browser": "pnpm run build:ssr && pnpm --dir fixtures/app run test:browser",
+    "fix": "vendor/bin/mago fmt && pnpm exec ultracite fix",
+    "pack:local": "pnpm run build:vue && php scripts/package.php",
+    "release:check": "pnpm run check && pnpm run test:browser && php scripts/package.php --test"
+  },
+  "devDependencies": {
+    "oxfmt": "0.80.0",
+    "oxlint": "1.97.0",
+    "ultracite": "8.3.2"
+  },
+  "engines": {
+    "node": "^24.15.0 || >=26"
+  },
+  "packageManager": "pnpm@12.5.1"
+}

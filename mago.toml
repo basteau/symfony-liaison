@@ -1,0 +1,13 @@
+php-version = "8.5"
+
+[source]
+paths = ["src", "tests", "scripts", "fixtures/app/src", "fixtures/app/tests"]
+# The fixture path repository links the entire root into its own vendor tree.
+# Include only the extra Symfony packages used by the app and functional tests.
+includes = [
+  "vendor",
+  "fixtures/app/vendor/symfony/browser-kit",
+  "fixtures/app/vendor/symfony/dom-crawler",
+  "fixtures/app/vendor/symfony/security-bundle",
+  "fixtures/app/vendor/symfony/security-http",
+]
