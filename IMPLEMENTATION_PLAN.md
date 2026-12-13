@@ -21,7 +21,7 @@
 
 **Decisions for 0.1.0**
 
-- Generate typed helpers from named Symfony routes and mapped DTOs. For page props, read the explicit render call at build time. Keep OpenAPI, Nelmio and Hey API out of the default dependency graph. Reconsider them if another client needs a portable API specification or a real existing schema becomes authoritative.
+- Generate typed helpers from named Symfony routes and mapped DTOs. Generate public DTO types from `src/Dto/Frontend/` and compose page props with Vue’s `defineProps`. Keep OpenAPI, Nelmio and Hey API out of the default dependency graph. Reconsider them if another client needs a portable API specification or a real existing schema becomes authoritative.
 - Use one v3 server implementation. Keep the official Vue client unchanged. Add a binding only where it connects a Symfony contract to a client API.
 - Choose client-side rendering (CSR) by default, a single app-wide switch for server-side rendering (SSR) of initial documents and full document navigation for locale changes, downloads, external hosts and Twig-only screens. Production CSR requires no Node server.
 - Liaison automatically applies Symfony’s stateless CSRF protection to writes in the opted-in browser routes. Redirect validation and flash can still use a session. Never turn on a global firewall, method override, route exposure rule or CSRF policy as an installation side effect.
@@ -90,21 +90,23 @@ A write declaring `RedirectResponse` is a form action. That signature lets Liais
 
 For search, `format: 'json'` and the declared `SearchResults` type give Liaison enough information to serialize and type the result. The query explicitly asks for 422 because [Symfony defaults to 404 for invalid query DTOs](https://symfony.com/doc/7.4/controller.html#mapping-the-whole-query-string). Ordinary `JsonResponse` controllers keep their existing behavior.
 
-### One import for pages and components
+### Vue imports
 
-Use `"#liaison": "./frontend/generated/liaison.ts"` in the app’s `package.json` imports. This follows the explicit [Nuxt import convention](https://nuxt.com/docs/4.x/guide/concepts/auto-imports#explicit-imports) with [standard package imports](https://nodejs.org/api/packages.html#subpath-imports) understood by [TypeScript](https://www.typescriptlang.org/docs/handbook/modules/reference.html#packagejson-imports). The package supplies the shared Vue components and functions. Generation adds each app’s named exports. This keeps IDE completion and ordinary module resolution without a custom resolver, globals or duplicate type declarations.
+Use the [fixture package imports](fixtures/app/package.json) for shared Vue helpers (`#liaison`), generated form and request functions (`#liaison/api`) and DTO types (`#liaison/types`). Import API helpers in the pages that need them so Vite can defer the module. Use type-only imports for DTOs.
 
 Set the default layout once with `defineLiaison({ layout: AppLayout })`. The client imports `mount` from the npm package and the renderer imports `serve` from its server subpath. The generated context uses [Vite’s glob base](https://vite.dev/guide/features.html#base-path) to resolve pages relative to `frontend/`. Create fresh UX functions for each app to prevent [cross-request state pollution](https://vuejs.org/guide/scaling-up/ssr.html#cross-request-state-pollution).
 
 ### Edit a project in Vue
 
-For the example above, the generator emits `export type ProjectsShowProps = { project: ProjectView }` alongside the generated `ProjectView`. Vue uses an ordinary [imported props type](https://vuejs.org/api/sfc-script-setup.html#type-only-props-emit-declarations). Omitting the entire PHP props argument requires no page-specific `defineProps`. A key provided on every render stays required.
+The generator emits `ProjectView`. Declare page-specific props in Vue. A page without data needs no `defineProps`.
 
 ```vue
 <script setup lang="ts">
-import { Head, Link, useLiaison, useProjectRenameForm, type ProjectsShowProps } from '#liaison'
+import { Head, Link, useLiaison } from '#liaison'
+import { useProjectRenameForm } from '#liaison/api'
+import type { ProjectView } from '#liaison/types'
 
-const props = defineProps<ProjectsShowProps>()
+const props = defineProps<{ project: ProjectView }>()
 const { path, trans } = useLiaison()
 const { form, submit } = useProjectRenameForm({ name: props.project.name })
 </script>
@@ -144,7 +146,8 @@ Use a page link when the filter belongs in the URL. For an independent search, c
 
 ```vue
 <script setup lang="ts">
-import { useLiaison, useProjectSearch } from '#liaison'
+import { useLiaison } from '#liaison'
+import { useProjectSearch } from '#liaison/api'
 
 const { trans } = useLiaison()
 const { http, data, failure, execute } = useProjectSearch({ q: '' })
@@ -186,7 +189,8 @@ const { http, data, failure, execute } = useProjectSearch({ q: '' })
 JSON writes also use `execute()`. Bind the checkbox to `http.compact` and call `save()` when the user confirms the change.
 
 ```ts
-import { useUpdatePreferences, type Preferences } from '#liaison'
+import { useUpdatePreferences } from '#liaison/api'
+import type { Preferences } from '#liaison/types'
 
 const props = defineProps<Preferences>()
 const { http, failure, execute } = useUpdatePreferences({ compact: props.compact })
@@ -205,7 +209,7 @@ Disable the checkbox while `http.processing` is true. Keep the draft editable af
 | --- | --- | --- | --- |
 | 01–02 | Package boundaries, checks and unchanged Symfony fixture | Empty project plus research | The fixture boots from a clean checkout. |
 | 03–05 | Protocol decision, two working pages, rename protected by stateless CSRF | 01–02 | First milestone demonstrated in a browser. |
-| 06–07 | Generated Vue types, routes, translations, forms and JSON | 04–05 | The app uses inferred props, forms and requests. |
+| 06–07 | Generated Vue types, routes, translations, forms and JSON | 04–05 | Pages compose typed DTOs and use generated forms and requests. |
 | 08–09 | Partial and deferred props, app-wide SSR with page overrides and lazy loading | 04, 06 | Correct cold load, navigation, fallback and worker isolation. |
 | 10–11 | Independent consumer, docs, paired release | All implementation checks | Both exact artifacts work without workspace links. |
 
@@ -268,7 +272,9 @@ Prefer [`atPath()`](https://symfony.com/doc/7.4/validation/custom_constraint.htm
 
 Create one Symfony Console command, `liaison:generate`. Keep it independent of the dev server and never execute a controller to discover its contract.
 
-**Page typing.** [PHP reflection](https://www.php.net/manual/en/reflectionfunctionabstract.getreturntype.php) sees `Response`. The generator uses [PHP-Parser](https://github.com/nikic/PHP-Parser) to read direct `render()` calls without running the controller. It resolves literal component names, associative props, typed parameters, DTO constructors and service method returns. Give opaque expressions a declared return type at their source. When multiple calls render one component, merge compatible shapes and mark a key optional if a branch omits it.
+**Page typing.** Discover public classes and backed enums in `src/Dto/Frontend/` and traverse DTOs used by exposed endpoints. Keep controller bodies independent of generation. Vue owns prop names and optionality. Warn about missing required keys in development and cover PHP payloads with functional tests.
+
+**Shared data.** Autoconfigure `SharedProps` services and apply partial selection before invoking lazy values. Send the shared keys in Inertia’s `sharedProps` metadata. Publish only explicitly selected session values. Read the Symfony `liaison` flash bag once on a full visit. Type shared and flash data via the app's `InertiaConfig`.
 
 1. **Read Symfony metadata.** Inspect the final route collection for the selected group. Reuse the same action and JSON classification as the request listeners. Read variables, defaults, mapped inputs and return types. Generate URL-dependent bindings only for exposed routes.
 2. **Describe the wire types.** Traverse only reachable DTOs with reflection, PHPDoc for typed lists and Serializer attributes. Start with readonly objects, primitives, lists, nullable values and backed enums. Keep identifiers and decimal amounts as strings in the fixture. A key that can be omitted differs from a required key that accepts `null`.
@@ -278,12 +284,12 @@ Create one Symfony Console command, `liaison:generate`. Keep it independent of t
 
 | Application file | Contents |
 | --- | --- |
-| `contracts.ts` | Page props and reusable DTO types, including `ProjectsShowProps` and `RenameProjectInput`. Input types use an `Input` suffix. Output types keep the PHP class name. |
+| `contracts.ts` | Reusable DTO types under `#liaison/types`, including `ProjectView` and `RenameProjectInput`. Input types use an `Input` suffix. Output types keep the PHP class name. |
 | `liaison.ts` | The public `#liaison` exports and typed `useLiaison()` function. |
 | `context.ts` | Shared page imports, default layout configuration and request-scoped UX setup. |
-| `api.ts` | Named form and JSON bindings. Show the method, path, route and controller in editor hover information. |
+| `api.ts` | Named form and JSON bindings under `#liaison/api`. Show the method, path, route and controller in editor hover information. |
 
-**Done when** the temporary types and URLs are gone. Compile the fixture with strict `vue-tsc` and Vite. Verify a PHP rename points to the affected Vue usage, the form accepts its mapped input, and a localized URL and parameterized translation come from Symfony sources.
+**Done when** the temporary types and URLs are gone. Compile the fixture with strict `vue-tsc` and Vite. Verify a DTO field rename points to the affected Vue usage, the form accepts its mapped input, and a localized URL and parameterized translation come from Symfony sources.
 
 ### Step 07 — Add one typed JSON read and write
 
@@ -298,7 +304,7 @@ Create one Symfony Console command, `liaison:generate`. Keep it independent of t
 
 ### Step 08 — Keep the initial page small
 
-- [x] Defer only the detail page’s activity list with the adapter’s own deferred prop. Infer the value from the callback return type and mark `activity` optional. Use Inertia’s [`<Deferred data="activity">`](https://laravel.com/inertia/docs/deferred-props) with a fallback slot. The title and rename form should be usable immediately.
+- [x] Defer only the detail page’s activity list with the adapter’s own deferred prop. Type the deferred value as `activity?: ActivityList` in Vue. Use Inertia’s [`<Deferred data="activity">`](https://laravel.com/inertia/docs/deferred-props) with a fallback slot. The title and rename form should be usable immediately.
 - [x] Select requested props before invoking callbacks or normalizing the DTO. Apply partial filters only on a matching component. Preserve errors. Count calls to the expensive provider in the fixture.
 - [ ] Inspect a production load of the list and detail pages in the browser. Confirm page-specific code, CSS and locale files load where needed. Record the initial bytes and time to the first successful interaction as a baseline. Add preload logic only if a measured waterfall warrants it.
 

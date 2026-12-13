@@ -6,7 +6,7 @@ Both local packages use the temporary vendor `kuleuven`. [Composer](https://getc
 
 ## Run the example
 
-Use PHP 8.5 with PDO SQLite and ZIP, Composer 2, Node 24.15+ LTS and pnpm 12. The included `devenv shell` provides the development tools. From the repository root run
+Use PHP 8.5 with PDO SQLite, Intl and ZIP, Composer 2, Node 24.15+ LTS and pnpm 12. The included `devenv shell` provides the development tools. From the repository root run
 
 ```sh
 pnpm install --frozen-lockfile
@@ -36,58 +36,122 @@ frontend:
   options: { expose: true }
 ```
 
-### One import for Vue components
+### Vue imports
 
-Add this [package import](https://nodejs.org/api/packages.html#subpath-imports) to the consuming app’s `package.json`. Use TypeScript’s `moduleResolution: "Bundler"` as in the [fixture](fixtures/app/tsconfig.json).
+Use [package imports](https://nodejs.org/api/packages.html#subpath-imports) in the app’s `package.json` with [TypeScript bundler resolution](fixtures/app/tsconfig.json).
 
 ```json
 {
   "imports": {
-    "#liaison": "./frontend/generated/liaison.ts"
+    "#liaison": "./frontend/generated/liaison.ts",
+    "#liaison/api": "./frontend/generated/api.ts",
+    "#liaison/types": "./frontend/generated/contracts.ts"
   }
 }
 ```
 
-Every page, layout and component uses `#liaison`. It combines the npm package’s `Head`, `Link`, `Deferred`, `router` and `usePage` with the app’s types, forms, requests and typed `useLiaison()`. Keep Vue primitives like `ref` and `watch` in `vue`. Hover over a generated helper or a `path()` call to see its HTTP method, route and PHP controller.
+- `#liaison` exports `defineLiaison`, `useLiaison`, `Head`, `Link`, `Deferred`, `router` and `usePage`.
+- Import forms and requests from `#liaison/api` in the pages that use them. A layout importing the API would make those helpers part of startup.
+- Use `import type` from `#liaison/types` for DTOs. These imports disappear from the JavaScript build.
+
+Set the default layout once in [frontend/liaison.ts](fixtures/app/frontend/liaison.ts) with `defineLiaison({ layout: AppLayout })`. The [browser](fixtures/app/frontend/app.ts) and [SSR](fixtures/app/frontend/ssr.ts) entries share lazy page imports. Each app gets its own router and translator.
+
+### Render a page
+
+`return $liaison->render('About');` loads [frontend/pages/About.vue](fixtures/app/frontend/pages/About.vue). For a page with data, pass named props as an ordinary PHP array.
+
+```php
+$project = $projects->visibleProject($id);
+
+return $liaison->render('Projects/Show', [
+    'project' => $project,
+    'activity' => $liaison->defer(fn() => $projects->activity($id)),
+]);
+```
+
+Put public page DTOs in [src/Dto/Frontend/](fixtures/app/src/Dto/Frontend/), including subdirectories. Mapped inputs, JSON results and their nested DTOs are discovered automatically from exposed routes. Run `pnpm generate` after adding types. In Vue, describe the props the page actually reads.
 
 ```vue
 <script setup lang="ts">
-import { Head, Link, useLiaison, useProjectRenameForm, type ProjectsShowProps } from "#liaison"
+import { Deferred, Head } from "#liaison"
+import { useProjectRenameForm } from "#liaison/api"
+import type { ActivityList, ProjectView } from "#liaison/types"
 
-const { project } = defineProps<ProjectsShowProps>()
-const { path, trans } = useLiaison()
+const { project, activity } = defineProps<{
+  project: ProjectView
+  activity?: ActivityList
+}>()
+
 const { form, submit } = useProjectRenameForm({ name: project.name })
 </script>
 
 <template>
   <Head :title="project.name" />
-  <Link :href="path('project_index')">{{ trans('ui.projects') }}</Link>
   <form @submit.prevent="submit({ id: project.id })">
-    <label for="name">{{ trans('ui.project.name') }}</label>
+    <label for="name">Project name</label>
     <input id="name" v-model="form.name" @input="form.clearErrors('name')" />
     <p v-if="form.errors.name" role="alert">{{ form.errors.name }}</p>
-    <button :disabled="form.processing">{{ trans('ui.save') }}</button>
+    <button :disabled="form.processing">Save</button>
   </form>
+  <Deferred data="activity">
+    <template #fallback>Loading…</template>
+    <p v-for="item in activity?.items" :key="item">{{ item }}</p>
+  </Deferred>
 </template>
 ```
 
-In `frontend/liaison.ts`, export `defineLiaison({ layout: AppLayout })` or `defineLiaison()` for pages without a default layout. The [browser entry](fixtures/app/frontend/app.ts) calls `mount(liaison)`. The optional [server entry](fixtures/app/frontend/ssr.ts) calls `serve(liaison)` from `@kuleuven/liaison-vue/server`. Both use the same lazy page imports and create a fresh UX router and translator for each app.
+The [full example](fixtures/app/frontend/pages/Projects/Show.vue) includes translations and navigation. Use `?` for props absent on the first visit and `| null` for present but nullable values. When migrating from generated page types, replace `ProjectsShowProps` with the local declaration above.
 
-When migrating, regenerate once, replace direct Inertia and relative generated imports in components with `#liaison`, and retire the old hand-written `frontend/context.ts`. Keep Inertia installed as a peer dependency.
+**Debugging props.** TypeScript checks DTO fields. PHP prop names and Vue declarations are independent. In development, Liaison warns about missing required props with the page path and keys received. Vue checks runtime prop types where available. Neither checks the full nested payload at runtime. Cover important response shapes in [Symfony tests](fixtures/app/tests/MixedApplicationTest.php).
 
-### Render a page
+### Shared props, sessions and flash
+
+Implement [SharedProps](src/SharedProps.php) on an autoconfigured Symfony service. If your app disables autoconfiguration, tag the service `liaison.shared_props`. It runs for each Liaison page. Return closures to skip work on partial reloads. Read only the session fields intended for the browser.
 
 ```php
-#[Route('/about', name: 'about', methods: ['GET'])]
-public function about(Liaison $liaison): Response
+use Kuleuven\Liaison\SharedProps;
+use Symfony\Component\HttpFoundation\Request;
+
+final class SharedPageProps implements SharedProps
 {
-    return $liaison->render('About');
+    public function share(Request $request): array
+    {
+        return [
+            'theme' => static fn() => !$request->attributes->get('_stateless') && $request->hasPreviousSession()
+                ? $request->getSession()->get('theme', 'light')
+                : 'light',
+        ];
+    }
 }
 ```
 
-This resolves [frontend/pages/About.vue](fixtures/app/frontend/pages/About.vue). Use normal anchors for full document visits such as Twig pages, downloads and locale changes.
+Read `usePage().props.theme` from any page or layout. Keep shared keys unique. Liaison reserves `errors` and `liaison`. Avoid session reads on stateless routes.
 
-For data, pass an associative array of public props. The [project controller](fixtures/app/src/Controller/Projects/ProjectsController.php) shows typed DTOs and deferred activity. A literal `render('Projects/Show', ['project' => $projects->visibleProject($id)])` generates `ProjectsShowProps`. Import that type in `defineProps<ProjectsShowProps>()`. Use `$liaison->defer(fn(): ActivityList => …)` and Inertia’s `Deferred` for expensive optional props.
+For a one-time notice, call `$this->addFlash('liaison', ['saved' => true]);` before redirecting. Read `usePage().flash.saved` on the next full visit. A string becomes `flash.message`. Later values replace earlier ones with the same key. Prefetches and partial reloads leave flash untouched. Other Symfony flash keys remain available to Twig.
+
+See [the shared viewer](fixtures/app/src/SharedPageProps.php), [typed Inertia declarations](fixtures/app/frontend/inertia.d.ts) and [layout](fixtures/app/frontend/layouts/AppLayout.vue) for the complete flow.
+
+### Translations and plurals
+
+Use the same Symfony catalogs on both sides. The [fixture](fixtures/app/config/packages/liaison.yaml) exports `ui.*` in the `messages` domain and loads the active locale with UX Translator. Keep ordinary placeholders exactly as written. ICU variables use bare names.
+
+```yaml
+# translations/messages.en.yaml
+ui.greeting: "Hello, %name%!"
+
+# translations/messages+intl-icu.en.yaml
+ui.project_count: "{count, plural, =0 {No projects} one {# project} other {# projects}}"
+```
+
+```ts
+import { useLiaison } from "#liaison"
+
+const { trans } = useLiaison()
+trans("ui.greeting", { "%name%": "Ada" })
+trans("ui.project_count", { count: 2 })
+```
+
+Add each locale under [translations/](fixtures/app/translations/) and run `pnpm generate`. The generated types check keys, required parameters and numeric counts. Use a normal link for a locale change so the new document loads the correct catalog. Use PHP’s Intl extension for server-side ICU formatting.
 
 ### Navigate, submit or fetch
 
@@ -151,5 +215,5 @@ Ship `public/build/` to the web tier and `var/ssr/`, the ESM package manifest an
 - `pnpm run check` builds the packages and fixture, runs Mago and PHPUnit, checks Ultracite and Vue types, and runs Vitest. Mago downloads its native executable from GitHub on first use.
 - Install Chromium with `pnpm --dir fixtures/app exec playwright install chromium`. Run `pnpm run test:browser` with ports 8137 and 13714 free. It owns its PHP and Node processes and uses a separate SQLite database.
 - `pnpm run pack:local` inspects the PHP ZIP and npm tarball from committed package and fixture sources. `pnpm run release:check` adds the isolated consumer install. Neither command publishes.
-- The generator uses PHP-Parser and reflection. Use a named controller, one explicit method per route and `expose: true`. The first version supports literal render names, named prop arrays, typed service calls, simple public DTOs, backed enums and PHPDoc `list<T>`. Dynamic component names, arbitrary local expressions and custom normalization shapes need explicit typed values. Generated files stay out of Git.
+- Use one HTTP method per exposed route. DTOs support public typed properties, nullable values, backed enums, Serializer `Ignore` and `SerializedName`, and PHPDoc `list<T>`. Custom serializer output may need a dedicated DTO. Generated files stay out of Git.
 - The protocol implementation covers the flows above. This is a local development version. The full browser journey and Symfony version matrix remain pending.
