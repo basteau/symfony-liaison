@@ -6,39 +6,58 @@ Build one working Symfony application in small increments. Use it to prove the P
 
 **First milestone.** Open a project list, follow a link to a lazy-loaded detail page without resetting the shared layout, submit an invalid name and correct it. The saved name should survive a refresh. Existing Twig and JSON routes must continue to behave as before. Reach this milestone before investing in code generation or a production SSR service.
 
-[RESEARCH.md](RESEARCH.md) contains the evidence, alternatives and numbered acceptance cases. This plan chooses a path through them. The first adapter experiment determines whether to reuse the existing Symfony integration. Section 2 supersedes the earlier controller examples in the research.
+[RESEARCH.md](RESEARCH.md) contains the evidence, alternatives and numbered acceptance cases. This plan chooses a path through them. The first adapter experiment determines whether to reuse the existing Symfony integration. Where the research explores several APIs, use section 2 as the contract for the fixture.
 
 ## 1. Scope and ownership
 
 | Owner | Responsibility in the first release |
 | --- | --- |
 | Root Composer package, provisionally `<vendor>/liaison-bundle` | Symfony bundle, scoped controller integration, Inertia protocol binding, Twig shell, typed contract generation and optional SSR dispatch. Packagist reads the root Git tag. |
-| npm package, provisionally `@<scope>/liaison-vue` | Small ESM TypeScript runtime and declarations. Vue helpers for page resolution, per-app context, endpoint-bound forms and typed JSON requests. A separate server entry only if needed. Pack and publish using pnpm. |
+| npm package, provisionally `@<scope>/liaison-vue` | Small ESM TypeScript runtime and declarations. Provide the per-app Vue context and bind typed endpoints to Inertia’s form and HTTP helpers. Pack and publish using pnpm. |
 | Consuming app | Routes, DTOs, security and validation policy, translations, Vue pages and layouts, Vite entries, generated TypeScript and deployment configuration. |
-| Existing libraries | Symfony resolves requests and serializes data. UX Router builds URLs. UX Translator builds catalogs. Reprise supplies Vite assets. Inertia owns navigation, history, form state, layout persistence and hydration behavior. |
+| Existing libraries | Symfony resolves requests and serializes data. UX Router builds URLs. UX Translator builds catalogs. Reprise supplies Vite assets. Inertia owns navigation, history, form state, HTTP request state, layout persistence and hydration. |
 
 **Keep it small.** Test the behavior Liaison owns once, at the lowest level that gives confidence. Trust the installed tools to do their jobs. Add extra checks only for a concrete integration risk or a regression.
 
 **Decisions for 0.1.0**
 
 - Generate typed helpers from named Symfony routes and mapped DTOs. For page props, read the explicit render call at build time. Keep OpenAPI, Nelmio and Hey API out of the default dependency graph. Reconsider them if another client needs a portable API specification or a real existing schema becomes authoritative.
-- Use one v3 server implementation. Evaluate the existing Symfony adapter first. Keep the official Vue client unchanged.
+- Use one v3 server implementation. Evaluate the existing Symfony adapter first. Keep the official Vue client unchanged. Add a binding only where it connects a Symfony contract to a client API.
 - Choose client-side rendering (CSR) by default, server-side rendering (SSR) for opted-in initial documents and full document navigation for locale changes, downloads, external hosts and Twig-only screens. Production CSR requires no Node server.
 - Liaison automatically applies Symfony’s stateless CSRF protection to writes in the opted-in browser routes. Redirect validation and flash can still use a session. Never turn on a global firewall, method override, route exposure rule or CSRF policy as an installation side effect.
 - Limit product surface to page navigation, redirecting actions and JSON data. No client router, generic RPC dispatcher, automatic entity export, FormType compiler, independent cache, additional rendering modes or selectable generators. Use ordinary Symfony or Inertia APIs for behavior they already provide.
 
 ## 2. Target developer experience
 
-Opt in the browser routes once in their existing Symfony route import with `defaults: { _liaison: true }`. Keep unrelated Twig and API routes outside that group. Within the group, a write returning `RedirectResponse` is a form action. Its input comes from `MapRequestPayload`. The app chooses the success destination. Liaison handles validation redirects and CSRF automatically.
+### Set up one group of routes
+
+Use an existing [Symfony route import](https://symfony.com/doc/7.4/reference/configuration/routing.html) for the controllers that serve the Vue app. In the fixture, every route in this directory is intended for the browser. Import it only once.
+
+```yaml
+# config/routes.yaml
+projects:
+    resource: ../src/Controller/Projects/
+    type: attribute
+    defaults: { _liaison: true }
+    options: { expose: true }
+```
+
+`_liaison` scopes the bundle’s request handling, including CSRF on writes. `expose` makes these URLs available to UX Router. Group options override individual options, so use this shortcut only for a dedicated group. Apps with an existing UX Router exposure policy can keep it and add just the default. Keep the Twig login and unrelated API outside the group.
+
+| What the user wants | Symfony controller | Vue component |
+| --- | --- | --- |
+| Open a page or share a filtered URL | GET and `$liaison->render(...)` | Inertia `Link` with a Symfony `path(...)` |
+| Save and navigate | Mapped input and `redirectToRoute(...)` | Generated form binding with Inertia `useForm` |
+| Update part of the screen without navigating | JSON route with a declared result DTO | Generated request binding with Inertia `useHttp` |
 
 ### Render a page
 
 Inject `Liaison` as a normal Symfony service. Its one page API is `render(string $component, array $props = [], bool $ssr = false): Response`. A page without data needs only `return $liaison->render('About');`. The string maps directly to `assets/pages/About.vue`.
 
-The following methods live on a Symfony controller extending `AbstractController`. In this example `Projects::visibleProject()` returns a typed `ProjectView` with public `id` and `name` fields.
+These methods live on a Symfony controller extending `AbstractController`. The fixture has a list route named `project_index`. The service returns a `ProjectView` with public `id` and `name` fields for the detail page and a `SearchResults` with a list of those views in `items` for search.
 
 ```php
-#[Route('/projects/{id}', name: 'ui_project_show', methods: ['GET'])]
+#[Route('/projects/{id}', name: 'project_show', methods: ['GET'])]
 public function show(string $id, Projects $projects, Liaison $liaison): Response
 {
     return $liaison->render('Projects/Show', [
@@ -46,17 +65,17 @@ public function show(string $id, Projects $projects, Liaison $liaison): Response
     ], ssr: true);
 }
 
-#[Route('/projects/{id}/rename', name: 'ui_project_rename', methods: ['POST'])]
+#[Route('/projects/{id}/rename', name: 'project_rename', methods: ['POST'])]
 public function rename(
     string $id,
     #[MapRequestPayload] RenameProject $input,
     Projects $projects,
 ): RedirectResponse {
     $projects->renameIfAllowed($id, $input->name);
-    return $this->redirectToRoute('ui_project_show', ['id' => $id]);
+    return $this->redirectToRoute('project_show', ['id' => $id]);
 }
 
-#[Route('/data/projects', name: 'data_search_projects', methods: ['GET'], format: 'json')]
+#[Route('/data/projects', name: 'project_search', methods: ['GET'], format: 'json')]
 public function search(
     Projects $projects,
     #[MapQueryString(validationFailedStatusCode: 422)] SearchProjects $query = new SearchProjects(),
@@ -65,9 +84,11 @@ public function search(
 }
 ```
 
-This follows [Symfony controller rendering](https://symfony.com/doc/7.4/controller.html), [Inertia responses](https://laravel.com/inertia/docs/responses) and the [Symfony adapter](https://github.com/nytodev/inertia-bundle/blob/3.x/docs/rendering.md). The controller owns the component, public props and SSR choice. It returns a real HttpFoundation response. There is no page attribute, mandatory page DTO or controller base class supplied by Liaison.
+The page follows [Symfony controller rendering](https://symfony.com/doc/7.4/controller.html), [Inertia responses](https://laravel.com/inertia/docs/responses) and the [Symfony adapter](https://github.com/nytodev/inertia-bundle/blob/3.x/docs/rendering.md). It returns a real HttpFoundation response. The controller explicitly chooses the component, public props and SSR mode.
 
-Routes declaring `format: 'json'` and returning a DTO generate typed data calls. The fixture’s PATCH preference endpoint uses the same automatic CSRF protection.
+A write declaring `RedirectResponse` is a form action. That signature lets Liaison handle validation failures before the method runs. Symfony maps and validates `RenameProject`. Application code decides who can rename a project and where to go next.
+
+For search, `format: 'json'` and the declared `SearchResults` type give Liaison enough information to serialize and type the result. The query explicitly asks for 422 because [Symfony defaults to 404 for invalid query DTOs](https://symfony.com/doc/7.4/controller.html#mapping-the-whole-query-string). Ordinary `JsonResponse` controllers keep their existing behavior.
 
 ### Consume the props in Vue
 
@@ -76,33 +97,46 @@ For the example above, the generator emits `export type ProjectsShowProps = { pr
 ```vue
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3'
-import AppLayout from '../../layouts/AppLayout.vue'
-import { useLiaison } from '../../generated/liaison'
+import { useLiaison, useProjectRenameForm } from '../../generated/liaison'
 import type { ProjectsShowProps } from '../../generated/contracts'
 
-defineOptions({ layout: AppLayout })
-
 const props = defineProps<ProjectsShowProps>()
-const { routes, trans } = useLiaison()
-const rename = routes.projectRename.useForm(
-  () => ({ id: props.project.id }),
-  { name: props.project.name },
-)
+const { path, trans } = useLiaison()
+const { form, submit } = useProjectRenameForm({ name: props.project.name })
 </script>
 
 <template>
   <Head :title="project.name" />
-  <Link :href="routes.projectIndex()">{{ trans('projects', {}, 'ui') }}</Link>
-  <form @submit.prevent="rename.submit()">
-    <label for="name">{{ trans('project.name', {}, 'ui') }}</label>
-    <input id="name" v-model="rename.form.name" aria-describedby="name-error" />
-    <p id="name-error" role="alert">{{ rename.form.errors.name }}</p>
-    <button :disabled="rename.form.processing">{{ trans('save', {}, 'ui') }}</button>
+  <Link :href="path('project_index')">{{ trans('ui.projects') }}</Link>
+  <form @submit.prevent="submit({ id: project.id })">
+    <label for="name">{{ trans('ui.project.name') }}</label>
+    <input id="name" v-model="form.name" aria-describedby="name-error" />
+    <p id="name-error" role="alert">{{ form.errors.name }}</p>
+    <button :disabled="form.processing">{{ trans('ui.save') }}</button>
   </form>
 </template>
 ```
 
-For auxiliary JSON calls use a named composable from the application's generated `api.ts`. Call `const search = useSearchProjects()` during setup. In an event handler call `await search({ query: { q }, signal })`. Capturing the current router in setup keeps Vue injection out of asynchronous event handlers and prevents sharing request state across SSR users. Components that only need page props never import the JSON client.
+`path` and `trans` are the typed Symfony UX functions for this app. Keep Symfony route names intact. Set the [default persistent layout](https://laravel.com/inertia/docs/layouts#default-layouts) once with `layout: () => AppLayout` in `createInertiaApp`. Only pages with a different layout need `defineOptions({ layout: … })`.
+
+`form` is the real [Inertia form](https://laravel.com/inertia/docs/forms). The generated `submit` pairs its mapped fields with the correct route and method, supplies CSRF and forwards Inertia options. Pass the current ID at submit time. That keeps the URL current without a callback or a watcher. The initial name stays an explicit choice so a prop refresh cannot silently replace an edit.
+
+### Fetch suggestions only when needed
+
+Call the generated binding in the search component’s `<script setup>`. Bind the input to `http.q` and call `submit()` from the search handler.
+
+```ts
+import { useProjectSearch } from '../../generated/api'
+
+const { http, submit } = useProjectSearch({ q: '' })
+
+async function search() {
+  const results = await submit() // SearchResults
+  return results.items
+}
+```
+
+The binding uses [Inertia’s `useHttp`](https://laravel.com/inertia/docs/http-requests). The component can read `http.processing` and `http.errors.q` or call `http.cancel()`. No request runs at setup and the page URL stays put. For a bookmarkable list filter, use the page link instead.
 
 ## 3. Execution order
 
@@ -135,7 +169,7 @@ Complete the first browser journey before starting the generator. Once step 06 p
 
 ### Step 03 — Choose the Inertia v3 server implementation
 
-- [ ] Try [nytodev/inertia-bundle](https://packagist.org/packages/nytodev/inertia-bundle) 3.3.x alongside the official Vue v3 client. Use a single test page. Exercise a document request, a visit and the existing Twig/API examples. Disable overlapping validation interception.
+- [ ] Try [nytodev/inertia-bundle](https://packagist.org/packages/nytodev/inertia-bundle) 3.3.x alongside the official Vue v3 client. Use a single test page. Exercise a document request, a visit and the existing Twig/API examples. Identify which validation hooks apply outside the selected routes and disable any overlapping interception.
 - [ ] Check whether a supported hook can select SSR per page. If the adapter only offers global SSR, try disabling its renderer and using its public page object in the Twig shell. Keep one encoder and one owner for redirects.
 - [ ] Reuse the adapter if the host routes remain untouched and SSR can be selected cleanly. If that requires private patches, identify the blocker and implement only the needed [v3 protocol](https://laravel.com/inertia/docs/the-protocol) behavior using HttpFoundation. Reuse the same tests. Discard the unused approach.
 
@@ -145,53 +179,54 @@ Complete the first browser journey before starting the generator. Once step 06 p
 
 - [ ] Implement `Liaison::render()` as a small service delegating to the chosen adapter. Pass the explicit component and props through its page pipeline. Keep SSR selection local to the render. Symfony returns the response directly. Reserve `kernel.view` for JSON DTO results in step 07.
 - [ ] Build a single page object with component, normalized props, URL and asset version. Preserve an empty errors object. Render the v3 JSON script, app root and Reprise tags for documents. Return page JSON and `X-Inertia: true` for visits. Merge `X-Inertia` into Vary and keep personalized responses private.
-- [ ] In the app, resolve `import.meta.glob('./pages/**/*.vue')` lazily. Use `createInertiaApp`, `Link`, `Head` and `defineOptions({ layout: AppLayout })`. Give the list and detail pages a shared sidebar. Use temporary explicit types and server URLs until step 06.
+- [ ] Keep `import.meta.glob('./pages/**/*.vue')` lazy in the app entry. Resolve the component name directly to its file. Use `createInertiaApp` with one default `AppLayout`, `Link` and `Head`. Let [Reprise](https://symfony.com/bundles/reprise) own entry tags and hot reload. Start with server URLs and explicit types until step 06.
 - [ ] Handle stale assets on GET with the v3 location response. Never replay a mutation. Let Symfony's firewall handle expired sessions and document how to send a visit to a Twig-only login using a full document navigation.
 
 **Done when** a browser opens a deep link, navigates without a reload, keeps sidebar state and restores the expected URL on Back. A stale asset version recovers through a document load.
 
 ### Step 05 — Submit a protected rename
 
-- [ ] Use the rename method in section 2 with Symfony validation and authorization. Let the Inertia adapter normalize the successful redirect to 303 for the write.
-- [ ] In [`kernel.controller`](https://symfony.com/doc/7.4/components/http_kernel.html), before argument mapping, validate unsafe requests in the opted-in group through Symfony’s `CsrfTokenManagerInterface`, even without an Inertia header. Reject invalid proof with 403. Reuse the host’s stateless `submit` ID where configured, otherwise configure a stateless ID once at installation.
-- [ ] The Twig shell and shared Vue request helper handle Symfony’s token for same-origin forms and JSON writes. Preserve the host’s [double-submit policy](https://symfony.com/doc/7.4/security/csrf.html#stateless-csrf-tokens). Symfony handles [Sec-Fetch-Site](https://github.com/symfony/symfony/pull/62077) and its fallback checks.
-- [ ] For an Inertia action's mapped validation errors, use the adapter’s safe return to the submitting page with `props.errors`. Preserve the original validation failure if there is no safe local return target. Leave JSON validation and unrelated Twig flash alone.
+- [ ] Use the rename method in section 2 with Symfony validation and authorization. Start with Inertia’s `useForm` and the server URL. Step 06 generates the binding. Keep the ordinary Symfony redirect for POST. The adapter handles [303 redirects](https://laravel.com/inertia/docs/redirects) after PUT, PATCH and DELETE when the next request must be a GET.
+- [ ] In [`kernel.controller`](https://symfony.com/doc/7.4/components/http_kernel.html), before argument mapping, validate unsafe requests in the opted-in group through Symfony’s `CsrfTokenManagerInterface`, even without an Inertia header. Return 403 if validation fails. Reuse the host’s stateless `submit` ID where configured, otherwise configure a stateless ID once at installation.
+- [ ] Render the Symfony token once in the Twig shell. Use one internal function for same-origin write headers in both bindings. Preserve the host’s [double-submit policy](https://symfony.com/doc/7.4/security/csrf.html#stateless-csrf-tokens), including after Twig login. Let Symfony evaluate [Sec-Fetch-Site](https://github.com/symfony/symfony/pull/62077) and fallback evidence. Keep tokens out of props and DTOs.
+- [ ] For an Inertia action, map validation violations to the first message per field, [redirect back with errors](https://laravel.com/inertia/docs/validation) and expose them once in `props.errors`. Preserve the validation failure if there is no safe local return target. Keep the entered value in Inertia’s form state. Leave unrelated flash and other exceptions alone.
 
 **Done when** a user can log in, submit an invalid name, see a field error, correct the name and refresh the updated page. Rejected CSRF and denied access leave the record unchanged. This completes the first milestone.
 
-### Step 06 — Generate the actual Vue contracts
+### Step 06 — Generate the Vue contracts
 
 Create one Symfony Console command, `liaison:generate`. Keep it independent of the dev server and never execute a controller to discover its contract.
 
 **First prove page typing on the example in section 2.** [PHP reflection](https://www.php.net/manual/en/reflectionfunctionabstract.getreturntype.php) sees `Response`. It cannot see the keys inside `render()`. Prototype a build-only [PHPStan collector](https://phpstan.org/developing-extensions/collectors) for direct calls to the injected Liaison service. Use [Scope::getType()](https://phpstan.org/developing-extensions/scope) to read the literal component and the inferred array shape. This is a feasibility experiment inside generation. Keep Mago as the project checker and avoid a second lint workflow.
 
-Support literal page names, named prop keys and statically known values first. Reuse Symfony’s serializer metadata for the DTO fields. A sample response cannot prove all possible keys. For an opaque array, ask for a typed value or a PHPDoc array shape at its source. Keep errors local to the render call. Avoid custom PHP inference, runtime sampling or guessing a component from the route name.
+Support literal page names, named prop keys and statically known values first. Reuse Symfony’s serializer metadata for the DTO fields. A sample response cannot prove all possible keys. For an opaque array, ask for a typed value or a PHPDoc array shape at its source. If several calls render one component, merge compatible shapes and mark a key optional when a branch omits it. Report incompatible shapes at the render calls. Avoid custom PHP inference, runtime sampling or guessing a component from the route name.
 
-1. **Discover.** Read the final Symfony route collection. Inspect opted-in routes, compiled variables, defaults, mapped inputs and declared return types. Derive action and JSON helpers using section 2. Page URLs come from GET routes. Page props come from the component passed to `render()`, even when multiple routes render that component.
-2. **Project.** Use [Symfony TypeInfo](https://symfony.com/doc/7.4/components/type_info.html), reflection, PHPDoc for typed lists and Symfony Serializer metadata. Traverse only reachable DTOs. Support simple readonly objects, primitives, lists, nullable values and backed enums. Keep identifiers and decimal amounts as strings. Separate optional input from nullable output.
-3. **Diagnose.** For an ambiguous array, conflicting export or unsupported wire shape, name the route, class, field and likely fix. Avoid implicit `any`. Prefer explicit transport DTOs over guessing what a custom normalizer emits.
-4. **Emit.** Use fixed output paths in `assets/generated/`. Sort exports, construct output before writing and use Symfony Filesystem to replace changed files. Regeneration naturally removes obsolete exports. Exclude these files from version control.
-5. **Connect.** Use [UX Router](https://symfony.com/bundles/ux-router) for URL construction and [UX Translator 3.9+](https://symfony.com/bundles/ux-translator) for typed messages and per-locale loading. Expose only selected routes and the `ui` domain. Preserve inferred types, explicit locale and base path. Create a fresh context per app.
+1. **Read Symfony metadata.** Inspect the final route collection for the selected group. Reuse the same action and JSON classification as the request listeners. Read variables, defaults, mapped inputs and return types. Generate URL-dependent bindings only for exposed routes.
+2. **Describe the wire types.** Traverse only reachable DTOs with [Symfony TypeInfo](https://symfony.com/doc/7.4/components/type_info.html), reflection, PHPDoc for typed lists and Serializer metadata. Start with readonly objects, primitives, lists, nullable values and backed enums. Keep identifiers and decimal amounts as strings in the fixture. A key that can be omitted differs from a required key that accepts `null`.
+3. **Reuse UX.** Provide the router and translator once in the Vue entry. Keep [UX Router](https://symfony.com/bundles/ux-router) in charge of route parameters, locale and base path. Narrow `path` at the type level to page GETs and their mapped `_query` filters. Endpoint bindings use the same router internally. Use [UX Translator 3.9+](https://symfony.com/bundles/ux-translator) for message keys, placeholders and locale loading. The fixture selects `domains: [messages]` and `keys_patterns: ['ui.*']`. Preserve existing app catalogs.
+4. **Bind the form.** Generate `useProjectRenameForm` from `project_rename` and `RenameProject`. Call `useForm<RenameProject>(initial)`. Its companion `submit(params, options?)` builds the URL with `path` and calls `form.submit({ method, url }, options)` with the write headers. Use the native form object and callbacks.
+5. **Write the files.** Emit sorted exports in `assets/generated/`. Replace changed files with Symfony Filesystem and ignore this directory in Git. For an unsupported shape or export collision, identify the source location and suggest a fix. Avoid implicit `any`.
 
 | Application file | Contents |
 | --- | --- |
-| `contracts.ts` | Named page props and reusable DTO types consumed by Vue and the generated functions. |
-| `liaison.ts` | Typed `useLiaison()` binding. Page functions return literal method and URL values. Action factories bind params and input to the real form. Convert `ui_project_rename` to `projectRename` consistently. |
-| `api.ts` | Named JSON composables added in step 07. Keep the module independent of the navigation entry so page-only views need no Fetch helper. |
+| `contracts.ts` | Page props and reusable DTO types, including `ProjectsShowProps` and `RenameProject`. |
+| `liaison.ts` | `useLiaison()` for the typed UX functions and named form bindings such as `useProjectRenameForm()`. |
+| `api.ts` | Named JSON bindings from step 07. Import only in components that need them. |
 
-**Done when** the temporary types and URLs are gone. Compile the fixture with strict `vue-tsc` and Vite. Confirm the generated `ProjectsShowProps` matches the serialized project and that renaming a prop in PHP points to the affected Vue usage. Verify the form accepts its mapped input. Render a localized URL and a parameterized translation from Symfony sources.
+**Done when** the temporary types and URLs are gone. Compile the fixture with strict `vue-tsc` and Vite. Verify a PHP rename points to the affected Vue usage, the form accepts its mapped input, and a localized URL and parameterized translation come from Symfony sources.
 
 ### Step 07 — Add one typed JSON read and write
 
-- [ ] Use JSON-format routes for search and preferences. Use native query and payload mapping, an explicit 422 for invalid queries, DTO serialization and the same CSRF policy for mutations as in step 05.
-- [ ] Generate named composables backed by one small Fetch helper. Resolve URLs with UX Router. Preserve status and typed success or validation results. Treat unexpected HTML, HTTP failures and cancellation distinctly. No Inertia visit headers, history changes or automatic retries.
-- [ ] Cancel earlier searches and ignore late completions. A preference write updates local state from its result. Keep bookmarkable filters on an Inertia GET.
+- [ ] Use the search route from section 2 and a PATCH preference route with `MapRequestPayload`. For opted-in JSON routes that return their declared DTO, use [`kernel.view`](https://symfony.com/doc/7.4/components/http_kernel.html#the-kernel-view-event) and Symfony Serializer. Let native responses pass through untouched.
+- [ ] Generate `useProjectSearch` around [`useHttp<SearchProjects, SearchResults>`](https://laravel.com/inertia/docs/typescript) and return `{ http, submit }`. Resolve the URL with UX Router. Let `http.get` encode the query once. The preference binding calls `http.patch` with the same write headers as the form. Confirm the installed client supports the headers and expected response shape before generalizing.
+- [ ] Reuse the field names from step 05 for validation failures on these JSON endpoints. Return 422 with `{ "errors": { "q": ["…"] } }` and verify `http.errors.q`. Keep other HTTP errors and cancellation on the native request lifecycle. No separate Fetch client, retries or navigation.
+- [ ] Use `http.cancel()` when the user replaces a pending search. Only display the latest result. Keep this policy in the search component. Update the preference from the saved result.
 
 **Done when** search suggestions reflect the latest term, the saved preference survives refresh and a rejected write leaves the preference unchanged. Both calls infer their inputs and outputs without manual TS interfaces.
 
 ### Step 08 — Keep the initial page small
 
-- [ ] Put an activity list behind the adapter's deferred primitive. Only add a typed descriptor if necessary to preserve the value type. Generate an optional prop until it resolves.
+- [ ] Defer only the detail page’s activity list with the adapter’s own deferred prop. Infer the value from the callback return type and mark `activity` optional. Use Inertia’s [`<Deferred data="activity">`](https://laravel.com/inertia/docs/deferred-props) with a fallback slot. The title and rename form should be usable immediately.
 - [ ] Select requested props before invoking callbacks or normalizing the DTO. Apply partial filters only on a matching component. Preserve errors. Count calls to the expensive provider in the fixture.
 - [ ] Inspect a production load of the list and detail pages in the browser. Confirm page-specific code, CSS and locale files load where needed. Record the initial bytes and time to the first successful interaction as a baseline. Add preload logic only if a measured waterfall warrants it.
 
@@ -200,8 +235,8 @@ Support literal page names, named prop keys and statically known values first. R
 ### Step 09 — Enable SSR per page
 
 - [ ] Pass `ssr: true` to the detail render call. Dispatch only for an opted-in main document GET with a configured renderer. Client visits and the list page stay on the ordinary path.
-- [ ] Build a separate Vite SSR entry outside the public directory. Share page resolution and layouts with the client. Use [Inertia's Vue server API](https://laravel.com/inertia/docs/server-side-rendering), `createSSRApp` and `renderToString`.
-- [ ] Load the locale and page concurrently. In the browser finish async initialization before the synchronous `withApp` hook. Let Inertia choose hydration from the markup. On the server use the [explicit setup path](https://github.com/inertiajs/inertia/blob/3.x/packages/vue3/src/createInertiaApp.ts) with fresh per-request context.
+- [ ] Build a separate Vite SSR entry outside the public directory. Use [Inertia's Vue server API](https://laravel.com/inertia/docs/server-side-rendering), `createSSRApp` and `renderToString`.
+- [ ] Share the default layout, page resolver and UX setup across entries. Start the page import and locale load together. Finish asynchronous setup before the browser’s `withApp` hook. Let Inertia select hydration from the markup. Use its [explicit server setup](https://github.com/inertiajs/inertia/blob/3.x/packages/vue3/src/createInertiaApp.ts) to create a fresh Vue app, router and translator for each request.
 - [ ] Send the authorized page object to the internal renderer with a bounded timeout. Log failures and return the normal client-rendered shell. Exercise two users with different locales in overlapping renders to catch state leaks.
 - [ ] Compare first useful content and interaction time on the same page with and without SSR. Keep PHP, client assets and the renderer on the same deployment version.
 
@@ -209,7 +244,7 @@ Support literal page names, named prop keys and statically known values first. R
 
 ### Step 10 — Install the packages outside the workspace
 
-- [ ] Document manual setup in a mixed Symfony app, including dependencies, UX exposure, Twig and Vite entries, generated files, CSRF, SSR and deployment order. List the tested v3 features. Defer automation until the install instructions are stable.
+- [ ] Write a short “first page” guide from the fixture. Install the packages, select routes, connect the Twig shell and Vite entry, then render `About.vue`. Follow with the protected rename. Keep JSON, deferred props and SSR in separate recipes. Document the tested v3 features and deployment order.
 - [ ] Set the agreed names, license and repositories. Limit the PHP archive with `.gitattributes` and the npm package with `files`, ESM exports and type declarations.
 - [ ] Build the PHP ZIP from tracked release files with `git archive`. Build the frontend and run `pnpm --dir packages/vue pack --pack-destination "$ARTIFACTS"` with an external artifact directory.
 - [ ] In a clean consumer install the extracted ZIP via a Composer path repository with symlinking disabled and an explicit candidate version. Install the exact npm tarball via `file:`. Generate, typecheck, build and run the first milestone. Verify production CSR with no Node server or dev dependencies.
@@ -234,12 +269,14 @@ pnpm publish "$TARBALL" --access public --tag latest
 
 ## 4. Quality and development commands
 
-Use plain pnpm scripts. Let PHP handle Symfony discovery and file generation. Run the same scripts locally and in CI. Add a wrapper only when it removes repeated work.
+**In a consuming app**, `pnpm dev` runs generation once before Vite starts. Use one small Vite dev hook to rerun that script when route imports, controllers, DTOs, serializer configuration or translations change. Ignore generated output. Keep Vue edits on the normal HMR path. `pnpm build` runs the same generation before compiling. The PHP command stays callable without a dev server.
+
+**In the package repository**, have the workspace scripts call the fixture’s own scripts. Run the same checks locally and in CI.
 
 | Command | Responsibility |
 | --- | --- |
 | `devenv shell` | Load pinned [PHP](https://devenv.sh/languages/php/) and [JavaScript tooling](https://devenv.sh/languages/javascript/). Install dependencies with Composer in the root and fixture and `pnpm install --frozen-lockfile` at the root. |
-| `devenv up` | Start Symfony and Vite. Regenerate contracts automatically when routes, DTOs or translation sources change. |
+| `devenv up` | Start the Symfony fixture and its `pnpm dev` script. |
 | `pnpm run generate` | In the app run `php bin/console ux:router:warm-cache`, `php bin/console ux:translator:warm-cache` and `php bin/console liaison:generate` in order. |
 | `pnpm run check:php` | `mago fmt --check`, `mago lint`, `mago analyze` and `vendor/bin/phpunit`. |
 | `pnpm run check:vue` | `pnpm exec ultracite check`, strict `vue-tsc --noEmit` for the fixture and `pnpm exec vitest run`. |
@@ -288,7 +325,7 @@ export default defineConfig({
 
 | Where | What belongs there |
 | --- | --- |
-| Every change | Run `pnpm run check`. Use [Mago](https://mago.carthage.software/latest/en/recipes/github-actions/) and [PHPUnit](https://phpunit.de/supported-versions.html) for the PHP bundle, including [Symfony HTTP tests](https://symfony.com/doc/7.4/testing.html). Use Vitest for Vue helpers and asynchronous state. Use strict Vue templates and TS for application contracts. |
+| Every change | Run `pnpm run check`. Use [Mago](https://mago.carthage.software/latest/en/recipes/github-actions/) and [PHPUnit](https://phpunit.de/supported-versions.html) for the PHP bundle, including [Symfony HTTP tests](https://symfony.com/doc/7.4/testing.html). Use Vitest for Vue bindings. Use strict Vue templates and TS for application contracts. |
 | Browser integration | Keep one primary journey through Twig login, list, detail, failed and successful rename, then Back. Add focused coverage for SSR hydration and fallback when step 09 lands. Use [Vitest Browser Mode](https://vitest.dev/guide/browser/) with Playwright for browser-dependent behavior. |
 | Release candidates | Run the fixture on PHP 8.5 with Symfony 7.4 and supported 8.x. Inspect the real production load and run the independent install in step 10. |
 | Later regressions | Add the smallest test reproducing the user-visible bug. Avoid repeating the same assertion across PHP, TypeScript and browser suites. |
