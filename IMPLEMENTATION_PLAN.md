@@ -136,7 +136,7 @@ The app entry sets the [default layout](https://laravel.com/inertia/docs/layouts
 
 ### Search without navigating
 
-Use a page link when the filter belongs in the URL. For an independent search, the generated binding makes a request only when called. Here `search` is a local name for `submit`.
+Use a page link when the filter belongs in the URL. For an independent search, call `execute()` when the user submits the query. “Try again” calls the same function with the current input.
 
 ```vue
 <script setup lang="ts">
@@ -144,11 +144,11 @@ import { useProjectSearch } from '../../generated/api'
 import { useLiaison } from '../../generated/liaison'
 
 const { trans } = useLiaison()
-const { http, data, failure, submit: search } = useProjectSearch({ q: '' })
+const { http, data, failure, execute } = useProjectSearch({ q: '' })
 </script>
 
 <template>
-  <form role="search" :aria-busy="http.processing" @submit.prevent="search()">
+  <form role="search" :aria-busy="http.processing" @submit.prevent="execute()">
     <label for="q">{{ trans('ui.projects') }}</label>
     <input
       id="q"
@@ -180,17 +180,17 @@ const { http, data, failure, submit: search } = useProjectSearch({ q: '' })
 | `data` | The successful response, typed as `SearchResults` here. Starts as `undefined`. Only a successful empty list means “no matches”. |
 | `failure` | A request failure with `status` set to the HTTP code or `null` for a connection failure. Otherwise `undefined`. Validation belongs to `http.errors`. |
 
-For a JSON write, the same binding accepts the current preference as its initial value. Bind the checkbox to `http.compact` and call `save` on submit.
+JSON writes also use `execute()`. Bind the checkbox to `http.compact` and call `save()` when the user confirms the change.
 
 ```ts
 import { useUpdatePreferences } from '../../generated/api'
 import type { Preferences } from '../../generated/contracts'
 
 const props = defineProps<Preferences>()
-const { http, failure, submit } = useUpdatePreferences({ compact: props.compact })
+const { http, failure, execute } = useUpdatePreferences({ compact: props.compact })
 
 async function save() {
-  const saved = await submit()
+  const saved = await execute()
   if (saved) http.compact = saved.compact
 }
 ```
@@ -290,11 +290,11 @@ Support literal page names, named prop keys and statically known values first. R
 - [ ] Use the search route and a PATCH route named `update_preferences` with `MapRequestPayload` and a `Preferences` result DTO. For opted-in JSON routes that return their declared DTO, use [`kernel.view`](https://symfony.com/doc/7.4/components/http_kernel.html#the-kernel-view-event) and Symfony Serializer. Let native responses pass through untouched.
 - [ ] Reuse step 05’s field mapping for JSON validation. Return 422 with `{ "errors": { "q": ["Enter a longer search term."] } }`. Check that the Vue client exposes the string at `http.errors.q`. Keep the existing API’s error format unchanged.
 - [ ] Generate thin named functions around one shared binding for [`useHttp<Input, Result>`](https://laravel.com/inertia/docs/typescript). Resolve the URL with UX Router. Let `http.get` encode the query once. Call `http.patch` with the same write headers as the form. Accept native request options and compose callbacks once. Omit the params argument on routes without path variables.
-- [ ] Return `{ http, data, failure, submit }`. Clear `data`, `failure` and previous validation errors when a new request starts. Populate `data` only on success. Use `onHttpException` and `onNetworkError` for `failure`. Leave 422 errors on the instance. Cancellation stays quiet. Keep a single source for loading, field errors and upload progress.
-- [ ] Give JSON `submit` one predictable return type, `Promise<Result | undefined>`. Resolve with the DTO on success and `undefined` for handled validation, request failure or cancellation. Verify the installed client’s callback and rejection behavior. Handle expected rejections once inside the binding so a template can call `search()` directly. Let programming errors surface.
+- [ ] Return `{ http, data, failure, execute }`. Each call reads the current inputs. Clear `data`, `failure` and previous validation errors when a new request starts. Populate `data` only on success. Use `onHttpException` and `onNetworkError` for `failure`. Leave 422 errors on the instance. Cancellation stays quiet. Keep a single source for loading, field errors and upload progress.
+- [ ] Use `Promise<Result | undefined>` as the return type of `execute()`. Resolve with the DTO on success and `undefined` for handled validation, request failure or cancellation. Verify the installed client’s callback and rejection behavior. Handle expected rejections once inside the binding so a template can call `execute()` directly. Let programming errors surface.
 - [ ] For live suggestions, cancel the pending read with `http.cancel()`, let it settle, then run only the newest pending term. Keep this in the search example. Exercise replacement with [Inertia v3.10 or later](https://github.com/inertiajs/inertia/releases/tag/v3.10.0), which includes the [cancellation fix](https://github.com/inertiajs/inertia/pull/3346). Keep writes explicit.
 
-**Done when** the first search starts idle, a slow search shows progress and a failed search offers retry. Only a successful empty response shows “no matches”. Replacing a search cannot overwrite newer results or errors. A failed preference change preserves the last saved value.
+**Done when** the first search starts idle, a slow search shows progress and retrying a failed search uses the current term. Only a successful empty response shows “no matches”. Replacing a search cannot overwrite newer results or errors. A failed preference change preserves the last saved value.
 
 ### Step 08 — Keep the initial page small
 
