@@ -30,6 +30,7 @@ const render = async (locale: string, name: string) => {
       props: {
         errors: {},
         liaison: { locale, baseUrl: "" },
+        viewer: name,
         compact: false,
         projects: [{ id: "42", name }],
       },
@@ -66,9 +67,9 @@ describe("Mixed Symfony application", () => {
       render("fr", "Verger"),
     ]);
 
-    expect(english).toContain(">Projects</h1>");
+    expect(english).toMatch(/Hello, Orchard!.*1 project<\/span>/su);
     expect(english).not.toContain("Verger");
-    expect(french).toContain(">Projets</h1>");
+    expect(french).toMatch(/Bonjour, Verger !.*1 projet<\/span>/su);
     expect(french).not.toContain("Orchard");
   });
 
@@ -105,6 +106,8 @@ describe("Mixed Symfony application", () => {
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL("**/projects");
     await page.locator("#app[data-server-rendered]").waitFor();
+    await page.getByText("Hello, alice!").waitFor();
+    await page.getByText("2 projects", { exact: true }).waitFor();
     const nav = page.locator("[aria-controls=sections]");
     await nav.click();
     await page.locator("#sections").waitFor({ state: "hidden" });
@@ -122,6 +125,7 @@ describe("Mixed Symfony application", () => {
     await name.fill(title);
     await page.getByRole("button", { name: "Save" }).click();
     await page.getByRole("heading", { name: title }).waitFor();
+    await page.getByText("Saved", { exact: true }).waitFor();
     await page.goBack();
     await page.waitForURL("**/projects");
     const search = page.getByRole("searchbox");

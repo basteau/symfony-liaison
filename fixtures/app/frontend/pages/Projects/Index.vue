@@ -32,7 +32,9 @@ const save = async () => {
   <Head :title="trans('ui.projects')" />
   <header>
     <h1>{{ trans("ui.projects") }}</h1>
-    <span class="count">{{ projects.length }}</span>
+    <span class="count">{{
+      trans("ui.project_count", { count: projects.length })
+    }}</span>
   </header>
   <ul class="projects" :class="{ compact }">
     <li v-for="project in projects" :key="project.id">

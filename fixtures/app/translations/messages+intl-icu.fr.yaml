@@ -1,0 +1,1 @@
+ui.project_count: "{count, plural, =0 {Aucun projet} one {# projet} other {# projets}}"
