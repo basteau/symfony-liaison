@@ -2,7 +2,7 @@
 
 **13 December 2026 · Proposed first paired release 0.1.0 · PHP 8.5+ · Symfony 7.4 and 8.x · Inertia v3 · Vue 3 SFCs**
 
-**Local implementation.** The checkout contains both packages and a mixed application in `fixtures/app`. The [README](README.md) covers setup, the optional renderer and Docker networking. Checked items have code in the local repository. Acceptance criteria still require a run with the real dependencies. Distribution is out of scope for the local version.
+**Local implementation.** The checkout contains both packages and a mixed application in `fixtures/app`. The [README](README.md) covers setup, the optional renderer and Docker networking. Checked items have code in the local repository. The full browser journey and PHP version matrix remain pending. Distribution is out of scope for the local version.
 
 **First milestone.** Open a project list, follow a link to a lazy-loaded detail page without resetting the shared layout, submit an invalid name and correct it. The saved name should survive a refresh. Existing Twig and JSON routes must continue to behave as before. Reach this milestone before investing in code generation or a production SSR service.
 
@@ -90,15 +90,19 @@ A write declaring `RedirectResponse` is a form action. That signature lets Liais
 
 For search, `format: 'json'` and the declared `SearchResults` type give Liaison enough information to serialize and type the result. The query explicitly asks for 422 because [Symfony defaults to 404 for invalid query DTOs](https://symfony.com/doc/7.4/controller.html#mapping-the-whole-query-string). Ordinary `JsonResponse` controllers keep their existing behavior.
 
+### One import for pages and components
+
+Use `"#liaison": "./frontend/generated/liaison.ts"` in the app’s `package.json` imports. This follows the explicit [Nuxt import convention](https://nuxt.com/docs/4.x/guide/concepts/auto-imports#explicit-imports) with [standard package imports](https://nodejs.org/api/packages.html#subpath-imports) understood by [TypeScript](https://www.typescriptlang.org/docs/handbook/modules/reference.html#packagejson-imports). The package supplies the shared Vue components and functions. Generation adds each app’s named exports. This keeps IDE completion and ordinary module resolution without a custom resolver, globals or duplicate type declarations.
+
+Set the default layout once with `defineLiaison({ layout: AppLayout })`. The client imports `mount` from the npm package and the renderer imports `serve` from its server subpath. The generated context uses [Vite’s glob base](https://vite.dev/guide/features.html#base-path) to resolve pages relative to `frontend/`. Create fresh UX functions for each app to prevent [cross-request state pollution](https://vuejs.org/guide/scaling-up/ssr.html#cross-request-state-pollution).
+
 ### Edit a project in Vue
 
 For the example above, the generator emits `export type ProjectsShowProps = { project: ProjectView }` alongside the generated `ProjectView`. Vue uses an ordinary [imported props type](https://vuejs.org/api/sfc-script-setup.html#type-only-props-emit-declarations). Omitting the entire PHP props argument requires no page-specific `defineProps`. A key provided on every render stays required.
 
 ```vue
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3'
-import { useLiaison, useProjectRenameForm } from '../../generated/liaison'
-import type { ProjectsShowProps } from '../../generated/contracts'
+import { Head, Link, useLiaison, useProjectRenameForm, type ProjectsShowProps } from '#liaison'
 
 const props = defineProps<ProjectsShowProps>()
 const { path, trans } = useLiaison()
@@ -132,16 +136,15 @@ const { form, submit } = useProjectRenameForm({ name: props.project.name })
 
 Each form owns its draft, pending state and errors. Two forms can both have a `name` input without configuring [error bags](https://laravel.com/inertia/docs/validation#error-bags). Clear just the edited field. Use `form.reset()` for an explicit discard and `form.cancel()` to stop waiting for a visit. Cancelling a request cannot undo a write the server already received.
 
-The app entry sets the [default layout](https://laravel.com/inertia/docs/layouts#default-layouts), provides Symfony UX functions and handles connection failures and unexpected non-Inertia responses via [Inertia events](https://laravel.com/inertia/docs/events). Keep the draft and tell the user when a save could not be confirmed. A form can supply its own [visit callbacks](https://laravel.com/inertia/docs/manual-visits) for local recovery.
+The [default layout](https://laravel.com/inertia/docs/layouts#default-layouts) handles connection failures and unexpected non-Inertia responses via [Inertia events](https://laravel.com/inertia/docs/events). Keep the draft and tell the user when a save could not be confirmed. A form can supply its own [visit callbacks](https://laravel.com/inertia/docs/manual-visits) for local recovery.
 
 ### Search without navigating
 
-Use a page link when the filter belongs in the URL. For an independent search, call `execute()` when the user submits the query. “Try again” calls the same function with the current input.
+Use a page link when the filter belongs in the URL. For an independent search, call `execute()` when the user submits the query. “Try again” calls the same function with the current input. Use `clearResult()` on edits to clear the previous result, field errors and failure without clearing the input. Cancellation stays explicit.
 
 ```vue
 <script setup lang="ts">
-import { useProjectSearch } from '../../generated/api'
-import { useLiaison } from '../../generated/liaison'
+import { useLiaison, useProjectSearch } from '#liaison'
 
 const { trans } = useLiaison()
 const { http, data, failure, execute } = useProjectSearch({ q: '' })
@@ -183,8 +186,7 @@ const { http, data, failure, execute } = useProjectSearch({ q: '' })
 JSON writes also use `execute()`. Bind the checkbox to `http.compact` and call `save()` when the user confirms the change.
 
 ```ts
-import { useUpdatePreferences } from '../../generated/api'
-import type { Preferences } from '../../generated/contracts'
+import { useUpdatePreferences, type Preferences } from '#liaison'
 
 const props = defineProps<Preferences>()
 const { http, failure, execute } = useUpdatePreferences({ compact: props.compact })
@@ -237,7 +239,7 @@ Complete the first browser journey before starting the generator. Once step 06 p
 
 - [x] Implement `Liaison::render()` as a small service using HttpFoundation. Pass the explicit component and props through its page pipeline. Keep SSR selection local to the render. Symfony returns the response directly. Reserve `kernel.view` for JSON DTO results in step 07.
 - [x] Build a single page object with component, normalized props, URL and asset version. Preserve an empty errors object. Render the v3 JSON script, app root and Reprise tags for documents. Return page JSON and `X-Inertia: true` for visits. Merge `X-Inertia` into Vary and keep personalized responses private.
-- [x] Keep `import.meta.glob('./pages/**/*.vue')` lazy in the app entry. Resolve the component name directly to its file. Set `layout: () => AppLayout` in `createInertiaApp` and use `Link` and `Head`. Let [Reprise](https://symfony.com/bundles/reprise) own entry tags and hot reload. Start with server URLs and explicit types until step 06.
+- [x] Generate lazy page imports in the shared context. Resolve the component name directly to its file. Set the layout in `frontend/liaison.ts` and use `Link` and `Head`. Let [Reprise](https://symfony.com/bundles/reprise) own entry tags and hot reload. Start with server URLs and explicit types until step 06.
 - [x] Handle stale assets on GET with the v3 location response. Never replay a mutation. Let Symfony's firewall handle expired sessions and document how to send a visit to a Twig-only login using a full document navigation.
 
 **Done when** a browser opens a deep link, navigates without a reload, keeps sidebar state and restores the expected URL on Back. A stale asset version recovers through a document load.
@@ -270,15 +272,16 @@ Create one Symfony Console command, `liaison:generate`. Keep it independent of t
 
 1. **Read Symfony metadata.** Inspect the final route collection for the selected group. Reuse the same action and JSON classification as the request listeners. Read variables, defaults, mapped inputs and return types. Generate URL-dependent bindings only for exposed routes.
 2. **Describe the wire types.** Traverse only reachable DTOs with reflection, PHPDoc for typed lists and Serializer attributes. Start with readonly objects, primitives, lists, nullable values and backed enums. Keep identifiers and decimal amounts as strings in the fixture. A key that can be omitted differs from a required key that accepts `null`.
-3. **Reuse UX.** Provide the router and translator once in the Vue entry. Keep [UX Router](https://symfony.com/bundles/ux-router) in charge of route parameters, locale and base path. Narrow `path` at the type level to page GETs and their mapped `_query` filters. Endpoint bindings use the same router internally. Use [UX Translator 3.9+](https://symfony.com/bundles/ux-translator) for message keys, placeholders and locale loading. The fixture selects `domains: [messages]` and `keys_patterns: ['ui.*']`. Preserve existing app catalogs.
+3. **Reuse UX.** Create the router and translator in the generated context, once per Vue app. Keep [UX Router](https://symfony.com/bundles/ux-router) in charge of route parameters, locale and base path. Narrow `path` at the type level to page GETs and their mapped `_query` filters. Endpoint bindings use the same router internally. Use [UX Translator 3.9+](https://symfony.com/bundles/ux-translator) for message keys, placeholders and locale loading. The fixture selects `domains: [messages]` and `keys_patterns: ['ui.*']`. Preserve existing app catalogs.
 4. **Bind the form.** Generate `useProjectRenameForm` from `project_rename` and `RenameProject`. Call `useForm<RenameProjectInput>(initial)`. Its companion `submit(params, options?)` builds the URL with `path` and calls `form.submit({ method, url }, options)` with the write headers. Pass through native visit options, including `preserveScroll` and `onSuccess`. Preserve [typed dotted error keys](https://laravel.com/inertia/docs/typescript) and the original form instance.
 5. **Write the files.** Emit sorted exports in `frontend/generated/`. Replace changed files with Symfony Filesystem and ignore this directory in Git. For an unsupported shape or export collision, identify the source location and suggest a fix. Avoid implicit `any`.
 
 | Application file | Contents |
 | --- | --- |
 | `contracts.ts` | Page props and reusable DTO types, including `ProjectsShowProps` and `RenameProjectInput`. Input types use an `Input` suffix. Output types keep the PHP class name. |
-| `liaison.ts` | `useLiaison()` for the typed UX functions and named form bindings such as `useProjectRenameForm()`. |
-| `api.ts` | Named JSON bindings from step 07. Import only in components that need them. |
+| `liaison.ts` | The public `#liaison` exports and typed `useLiaison()` function. |
+| `context.ts` | Shared page imports, default layout configuration and request-scoped UX setup. |
+| `api.ts` | Named form and JSON bindings. Show the method, path, route and controller in editor hover information. |
 
 **Done when** the temporary types and URLs are gone. Compile the fixture with strict `vue-tsc` and Vite. Verify a PHP rename points to the affected Vue usage, the form accepts its mapped input, and a localized URL and parameterized translation come from Symfony sources.
 
@@ -348,7 +351,7 @@ pnpm publish "$TARBALL" --access public --tag latest
 | --- | --- |
 | `devenv shell` | Load pinned [PHP](https://devenv.sh/languages/php/) and [JavaScript tooling](https://devenv.sh/languages/javascript/). Install dependencies with Composer in the root and fixture and `pnpm install --frozen-lockfile` at the root. |
 | `devenv up` | Start the Symfony fixture and its `pnpm dev` script. |
-| `pnpm run generate` | In the app run `php bin/console ux:router:warm-cache`, `php bin/console ux:translator:warm-cache` and `php bin/console liaison:generate` in order. |
+| `pnpm run generate` | Install fixture dependencies when the Composer autoloader is absent. In the app run `php bin/console ux:router:warm-cache`, `php bin/console ux:translator:warm-cache` and `php bin/console liaison:generate` in order. |
 | `pnpm run check:php` | `mago fmt --check`, `mago lint`, `mago analyze` and `vendor/bin/phpunit`. |
 | `pnpm run check:vue` | `pnpm exec ultracite check`, strict `vue-tsc --noEmit` for the fixture and `pnpm exec vitest run`. |
 | `pnpm run check` | Compose the PHP checks, TS package build, app generation and Vue checks. |
