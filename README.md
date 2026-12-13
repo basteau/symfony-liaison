@@ -20,35 +20,61 @@ Open [the Twig login](http://127.0.0.1:8000/login) and use `alice` with password
 
 For hot reload, use `devenv up` after setup, or run `pnpm run serve` and `pnpm dev` in separate terminals. Vite watches PHP and translation sources. Use `pnpm run generate` for a standalone refresh.
 
-## Integrate a Symfony app
+## Add Liaison to a Symfony app with Flex
 
-1. Use a Composer path repository pointing at this checkout and depend on `kuleuven/liaison-bundle`. See the [fixture manifest](fixtures/app/composer.json). It assigns `dev-main` explicitly. Register `Kuleuven\Liaison\LiaisonBundle` alongside Twig, Reprise, UX Router and UX Translator as in [bundles.php](fixtures/app/config/bundles.php). Use Symfony 7.4 or 8.x, Serializer, Validator, a session for redirected errors, and a stateless CSRF ID. The default ID is `submit`.
-2. Run `pnpm install && pnpm run build:vue` in this checkout. From the consuming app run `pnpm add file:/absolute/path/to/symfony-liaison/packages/vue` so [pnpm resolves peers from the app](https://pnpm.io/cli/link). Use the [fixture JS dependencies and scripts](fixtures/app/package.json) with Vue 3.5, Inertia v3.10+, Vite, the Vue plugin and the JS packages matching Symfony UX and Reprise.
-3. Give Vue controllers one dedicated [route import](fixtures/app/config/routes.yaml). Move them out of any overlapping import. `_liaison` scopes request handling. `expose` makes the URLs available to the browser. Restrict this to routes intended for the frontend.
-4. Use the [UX dump paths](fixtures/app/config/packages/liaison.yaml), [Vite setup](fixtures/app/vite.config.ts), [app entry](fixtures/app/frontend/app.ts) and [shared layout configuration](fixtures/app/frontend/liaison.ts) from the fixture. The default [Twig shell](templates/app.html.twig) uses Reprise’s `app` entry. Change `liaison.template` for a custom shell. Keep the bootstrap script, root element and CSRF meta tag. Build scripts run the UX warmers and `php bin/console liaison:generate` before Vite.
+Use an existing Symfony 7.4 or 8.x app with Flex, PHP 8.5 and a session for redirected form errors. Both packages are local. With this checkout next to your app, run these commands **from the app root**.
 
-```yaml
-# config/routes.yaml
-frontend:
-  resource: ../src/Controller/Frontend/
-  type: attribute
-  defaults: { _liaison: true }
-  options: { expose: true }
+```sh
+pnpm --dir ../symfony-liaison install --frozen-lockfile
+pnpm --dir ../symfony-liaison run build:vue
+composer config repositories.liaison path ../symfony-liaison
+composer require 'kuleuven/liaison-bundle:*@dev'
+php bin/console liaison:install
+pnpm install
+pnpm build
 ```
+
+Composer brings in Reprise, UX Router, UX Translator and Twig. Flex handles bundle registration. The installer connects the local Vue package, adds missing npm scripts and imports, and creates the [frontend starter](install/frontend), [Vite config](install/vite.config.mts) and [Symfony settings](install/config/packages/liaison.yaml). The starter uses its own stateless CSRF ID `liaison`. It exports only `ui.*` messages by default.
+
+Run `php bin/console liaison:install` again to fill in missing files. Existing pages, settings, scripts, imports and dependency versions are preserved. If the command reports conflicts, merge the relevant parts of the [npm defaults](install/package.json) or Vite config before building. Keep existing entry points for other parts of your app. The default [Twig shell](templates/app.html.twig) expects the Reprise entry `app` to load `frontend/app.ts`. Use `liaison.template` for a custom shell.
+
+### Try the first page
+
+Setup leaves your routes alone. With Symfony’s usual attribute route import, save this as `src/Controller/AboutController.php` and open `/about`.
+
+```php
+<?php
+
+namespace App\Controller;
+
+use Kuleuven\Liaison\Liaison;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+#[Route(defaults: ['_liaison' => true], options: ['expose' => true])]
+final class AboutController
+{
+    #[Route('/about', name: 'about', methods: ['GET'])]
+    public function __invoke(Liaison $liaison): Response
+    {
+        return $liaison->render('About');
+    }
+}
+```
+
+Run `pnpm dev` during development or `pnpm generate` to refresh types once. In Vue, `useLiaison().path("about")` now resolves the named route. Use `pnpm typecheck` to check your pages.
+
+`_liaison` enables Liaison request handling. `expose` makes a route available in JavaScript. For a whole controller directory, set those two options once on a [dedicated route import](fixtures/app/config/routes.yaml) instead of each class. Exclude that directory from overlapping imports.
+
+### How local Flex installs work
+
+The [Flex recipe](recipes/kuleuven/liaison-bundle/0.1) is source for a [recipe repository](https://symfony.com/doc/current/setup/flex_private_recipes.html). It is unpublished. A Composer path repository alone does not distribute recipes. Local installs use Flex’s bundle discovery and the console command copies the same starter files. Ignore `/node_modules/` and `/public/build/` in the host app if needed. The starter ignores `frontend/generated/`.
+
+If the command is missing, check that Flex is active and compare your bundle registrations with [the example](fixtures/app/config/bundles.php). In an app without Flex, register Liaison, Reprise, UX Router, UX Translator and Twig there before running the installer.
 
 ### Vue imports
 
-Use [package imports](https://nodejs.org/api/packages.html#subpath-imports) in the app’s `package.json` with [TypeScript bundler resolution](fixtures/app/tsconfig.json).
-
-```json
-{
-  "imports": {
-    "#liaison": "./frontend/generated/liaison.ts",
-    "#liaison/api": "./frontend/generated/api.ts",
-    "#liaison/types": "./frontend/generated/contracts.ts"
-  }
-}
-```
+The installer sets up [package imports](https://nodejs.org/api/packages.html#subpath-imports) in `package.json` and [TypeScript bundler resolution](install/frontend/tsconfig.json).
 
 - `#liaison` exports `defineLiaison`, `useLiaison`, `Head`, `Link`, `Deferred`, `router` and `usePage`.
 - Import forms and requests from `#liaison/api` in the pages that use them. A layout importing the API would make those helpers part of startup.

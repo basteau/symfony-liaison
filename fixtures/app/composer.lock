@@ -12,7 +12,7 @@
             "dist": {
                 "type": "path",
                 "url": "../..",
-                "reference": "ee36418947758f608daae751186a0e8deb86d319"
+                "reference": "000ea5ca5d0357cb162050f50a922f19cd0b32ff"
             },
             "require": {
                 "nikic/php-parser": "^5.4",
@@ -23,16 +23,21 @@
                 "symfony/dependency-injection": "^7.4 || ^8.0",
                 "symfony/event-dispatcher": "^7.4 || ^8.0",
                 "symfony/filesystem": "^7.4 || ^8.0",
+                "symfony/finder": "^7.4 || ^8.0",
                 "symfony/framework-bundle": "^7.4 || ^8.0",
                 "symfony/http-client-contracts": "^3.6",
                 "symfony/http-foundation": "^7.4 || ^8.0",
                 "symfony/http-kernel": "^7.4 || ^8.0",
                 "symfony/property-access": "^7.4 || ^8.0",
+                "symfony/reprise": "^1.5",
                 "symfony/routing": "^7.4 || ^8.0",
                 "symfony/security-csrf": "^7.4 || ^8.0",
                 "symfony/serializer": "^7.4 || ^8.0",
                 "symfony/twig-bundle": "^7.4 || ^8.0",
+                "symfony/ux-router": "^3.9",
+                "symfony/ux-translator": "^3.9",
                 "symfony/validator": "^7.4 || ^8.0",
+                "symfony/yaml": "^7.4 || ^8.0",
                 "twig/twig": "^3.15"
             },
             "require-dev": {
@@ -42,10 +47,8 @@
                 "symfony/http-client": "^7.4 || ^8.0"
             },
             "suggest": {
-                "symfony/http-client": "To render selected pages through the Inertia SSR server",
-                "symfony/reprise": "To use the default Twig shell with Vite",
-                "symfony/ux-router": "To generate typed URLs in the Vue app",
-                "symfony/ux-translator": "To share translation catalogs with the Vue app"
+                "symfony/flex": "Register the bundles automatically in a Symfony application",
+                "symfony/http-client": "To render selected pages through the Inertia SSR server"
             },
             "type": "symfony-bundle",
             "autoload": {

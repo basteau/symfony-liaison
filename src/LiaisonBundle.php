@@ -70,6 +70,10 @@ final class LiaisonBundle extends AbstractBundle
             ])
             ->tag('kernel.event_subscriber');
 
+        $services->set(InstallCommand::class)
+            ->args(['%kernel.project_dir%'])
+            ->tag('console.command');
+
         $services->set(GenerateCommand::class)
             ->args([service('router'), '%kernel.project_dir%'])
             ->tag('console.command');

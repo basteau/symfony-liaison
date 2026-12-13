@@ -1,0 +1,2 @@
+  * Run <info>php bin/console liaison:install</> to connect Vue and Vite.
+  * Run <info>pnpm install && pnpm build</> to generate types and build the frontend.
