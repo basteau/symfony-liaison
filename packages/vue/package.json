@@ -1,0 +1,45 @@
+{
+  "name": "@kuleuven/liaison-vue",
+  "version": "0.1.0",
+  "description": "Typed Symfony routes, forms and JSON requests for Inertia Vue applications",
+  "license": "UNLICENSED",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "import": "./dist/vite.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@inertiajs/core": "^3.10.0",
+    "@inertiajs/vue3": "^3.10.0",
+    "@types/node": "^24.0.0",
+    "typescript": "^6.0.0",
+    "vite": "^8.0.0",
+    "vitest": "^5.0.0",
+    "vue": "^3.5.0"
+  },
+  "peerDependencies": {
+    "@inertiajs/core": "^3.10.0",
+    "@inertiajs/vue3": "^3.10.0",
+    "vite": "^8.0.0",
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  }
+}
