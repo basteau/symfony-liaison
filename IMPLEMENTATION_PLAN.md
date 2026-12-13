@@ -90,7 +90,7 @@ A write declaring `RedirectResponse` is a form action. That signature lets Liais
 
 For search, `format: 'json'` and the declared `SearchResults` type give Liaison enough information to serialize and type the result. The query explicitly asks for 422 because [Symfony defaults to 404 for invalid query DTOs](https://symfony.com/doc/7.4/controller.html#mapping-the-whole-query-string). Ordinary `JsonResponse` controllers keep their existing behavior.
 
-### Consume the props in Vue
+### Edit a project in Vue
 
 For the example above, the generator emits `export type ProjectsShowProps = { project: ProjectView }` alongside the generated `ProjectView`. Vue uses an ordinary [imported props type](https://vuejs.org/api/sfc-script-setup.html#type-only-props-emit-declarations). Omitting the entire PHP props argument requires no page-specific `defineProps`. A key provided on every render stays required.
 
@@ -107,36 +107,95 @@ const { form, submit } = useProjectRenameForm({ name: props.project.name })
 
 <template>
   <Head :title="project.name" />
+  <h1 aria-live="polite">{{ project.name }}</h1>
   <Link :href="path('project_index')">{{ trans('ui.projects') }}</Link>
-  <form @submit.prevent="submit({ id: project.id })">
+  <form :aria-busy="form.processing" @submit.prevent="submit({ id: project.id })">
+    <p v-if="form.errors._form" role="alert">{{ form.errors._form }}</p>
     <label for="name">{{ trans('ui.project.name') }}</label>
-    <input id="name" v-model="form.name" aria-describedby="name-error" />
+    <input
+      id="name"
+      v-model="form.name"
+      :readonly="form.processing"
+      :aria-invalid="!!form.errors.name"
+      aria-describedby="name-error"
+      @input="form.clearErrors('name')"
+    />
     <p id="name-error" role="alert">{{ form.errors.name }}</p>
-    <button :disabled="form.processing">{{ trans('ui.save') }}</button>
+    <button :disabled="form.processing">
+      {{ form.processing ? trans('ui.saving') : trans('ui.save') }}
+    </button>
   </form>
 </template>
 ```
 
-`path` and `trans` are the typed Symfony UX functions for this app. Keep Symfony route names intact. Set the [default persistent layout](https://laravel.com/inertia/docs/layouts#default-layouts) once with `layout: () => AppLayout` in `createInertiaApp`. Only pages with a different layout need `defineOptions({ layout: … })`.
+`form` is the real [Inertia form](https://laravel.com/inertia/docs/forms). Initialize the editable fields once. Pass the current route parameters when submitting. The generated `submit` handles the URL, method and CSRF. The redirect refreshes `project.name`, so the heading confirms the save. For extra feedback, use a native `onSuccess` callback or show a short “Saved” message while `form.recentlySuccessful && !form.isDirty`. No timer is needed.
 
-`form` is the real [Inertia form](https://laravel.com/inertia/docs/forms). The generated `submit` pairs its mapped fields with the correct route and method, supplies CSRF and forwards Inertia options. Pass the current ID at submit time. That keeps the URL current without a callback or a watcher. The initial name stays an explicit choice so a prop refresh cannot silently replace an edit.
+Each form owns its draft, pending state and errors. Two forms can both have a `name` input without configuring [error bags](https://laravel.com/inertia/docs/validation#error-bags). Clear just the edited field. Use `form.reset()` for an explicit discard and `form.cancel()` to stop waiting for a visit. Cancelling a request cannot undo a write the server already received.
 
-### Fetch suggestions only when needed
+The app entry sets the [default layout](https://laravel.com/inertia/docs/layouts#default-layouts), provides Symfony UX functions and handles connection failures and unexpected non-Inertia responses via [Inertia events](https://laravel.com/inertia/docs/events). Keep the draft and tell the user when a save could not be confirmed. A form can supply its own [visit callbacks](https://laravel.com/inertia/docs/manual-visits) for local recovery.
 
-Call the generated binding in the search component’s `<script setup>`. Bind the input to `http.q` and call `submit()` from the search handler.
+### Search without navigating
+
+Use a page link when the filter belongs in the URL. For an independent search, the generated binding makes a request only when called. Here `search` is a local name for `submit`.
+
+```vue
+<script setup lang="ts">
+import { useProjectSearch } from '../../generated/api'
+import { useLiaison } from '../../generated/liaison'
+
+const { trans } = useLiaison()
+const { http, data, failure, submit: search } = useProjectSearch({ q: '' })
+</script>
+
+<template>
+  <form role="search" :aria-busy="http.processing" @submit.prevent="search()">
+    <label for="q">{{ trans('ui.projects') }}</label>
+    <input
+      id="q"
+      v-model="http.q"
+      type="search"
+      :aria-invalid="!!http.errors.q"
+      aria-describedby="query-error"
+    />
+    <p id="query-error" role="alert">{{ http.errors.q }}</p>
+    <p v-if="http.errors._form" role="alert">{{ http.errors._form }}</p>
+    <button :disabled="http.processing">
+      {{ failure ? trans('ui.try_again') : trans('ui.search') }}
+    </button>
+  </form>
+
+  <p v-if="http.processing" role="status">{{ trans('ui.searching') }}</p>
+  <p v-else-if="failure" role="alert">{{ trans('ui.search_failed') }}</p>
+  <p v-else-if="data?.items.length === 0" role="status">{{ trans('ui.no_matches') }}</p>
+  <ul v-else-if="data">
+    <li v-for="project in data.items" :key="project.id">{{ project.name }}</li>
+  </ul>
+</template>
+```
+
+`http` is Inertia’s [`useHttp`](https://laravel.com/inertia/docs/http-requests) instance. It already tracks the input, processing, field errors and cancellation. The binding adds two Vue refs that templates unwrap automatically.
+
+| Value | Meaning |
+| --- | --- |
+| `data` | The successful response, typed as `SearchResults` here. Starts as `undefined`. Only a successful empty list means “no matches”. |
+| `failure` | A request failure with `status` set to the HTTP code or `null` for a connection failure. Otherwise `undefined`. Validation belongs to `http.errors`. |
+
+For a JSON write, the same binding accepts the current preference as its initial value. Bind the checkbox to `http.compact` and call `save` on submit.
 
 ```ts
-import { useProjectSearch } from '../../generated/api'
+import { useUpdatePreferences } from '../../generated/api'
+import type { Preferences } from '../../generated/contracts'
 
-const { http, submit } = useProjectSearch({ q: '' })
+const props = defineProps<Preferences>()
+const { http, failure, submit } = useUpdatePreferences({ compact: props.compact })
 
-async function search() {
-  const results = await submit() // SearchResults
-  return results.items
+async function save() {
+  const saved = await submit()
+  if (saved) http.compact = saved.compact
 }
 ```
 
-The binding uses [Inertia’s `useHttp`](https://laravel.com/inertia/docs/http-requests). The component can read `http.processing` and `http.errors.q` or call `http.cancel()`. No request runs at setup and the page URL stays put. For a bookmarkable list filter, use the page link instead.
+Disable the checkbox while `http.processing` is true. Keep the draft editable after a failed save. Show `http.errors.compact` beside the checkbox and a separate message for `failure`. A lost connection can leave the outcome unknown. Never retry a write automatically.
 
 ## 3. Execution order
 
@@ -169,7 +228,7 @@ Complete the first browser journey before starting the generator. Once step 06 p
 
 ### Step 03 — Choose the Inertia v3 server implementation
 
-- [ ] Try [nytodev/inertia-bundle](https://packagist.org/packages/nytodev/inertia-bundle) 3.3.x alongside the official Vue v3 client. Use a single test page. Exercise a document request, a visit and the existing Twig/API examples. Identify which validation hooks apply outside the selected routes and disable any overlapping interception.
+- [ ] Try [nytodev/inertia-bundle](https://packagist.org/packages/nytodev/inertia-bundle) 3.3.x alongside the official Vue v3 client. Use a single test page. Exercise a document request, a visit and the existing Twig/API examples. In this fixture disable the adapter’s [automatic validation interception](https://github.com/nytodev/inertia-bundle/blob/3.x/docs/flash-errors.md) with `inertia.intercept_validation_errors: false`. Its fallback can redirect to a POST-only route. Keep one owner for validation and preserve existing host settings.
 - [ ] Check whether a supported hook can select SSR per page. If the adapter only offers global SSR, try disabling its renderer and using its public page object in the Twig shell. Keep one encoder and one owner for redirects.
 - [ ] Reuse the adapter if the host routes remain untouched and SSR can be selected cleanly. If that requires private patches, identify the blocker and implement only the needed [v3 protocol](https://laravel.com/inertia/docs/the-protocol) behavior using HttpFoundation. Reuse the same tests. Discard the unused approach.
 
@@ -179,7 +238,7 @@ Complete the first browser journey before starting the generator. Once step 06 p
 
 - [ ] Implement `Liaison::render()` as a small service delegating to the chosen adapter. Pass the explicit component and props through its page pipeline. Keep SSR selection local to the render. Symfony returns the response directly. Reserve `kernel.view` for JSON DTO results in step 07.
 - [ ] Build a single page object with component, normalized props, URL and asset version. Preserve an empty errors object. Render the v3 JSON script, app root and Reprise tags for documents. Return page JSON and `X-Inertia: true` for visits. Merge `X-Inertia` into Vary and keep personalized responses private.
-- [ ] Keep `import.meta.glob('./pages/**/*.vue')` lazy in the app entry. Resolve the component name directly to its file. Use `createInertiaApp` with one default `AppLayout`, `Link` and `Head`. Let [Reprise](https://symfony.com/bundles/reprise) own entry tags and hot reload. Start with server URLs and explicit types until step 06.
+- [ ] Keep `import.meta.glob('./pages/**/*.vue')` lazy in the app entry. Resolve the component name directly to its file. Set `layout: () => AppLayout` in `createInertiaApp` and use `Link` and `Head`. Let [Reprise](https://symfony.com/bundles/reprise) own entry tags and hot reload. Start with server URLs and explicit types until step 06.
 - [ ] Handle stale assets on GET with the v3 location response. Never replay a mutation. Let Symfony's firewall handle expired sessions and document how to send a visit to a Twig-only login using a full document navigation.
 
 **Done when** a browser opens a deep link, navigates without a reload, keeps sidebar state and restores the expected URL on Back. A stale asset version recovers through a document load.
@@ -189,9 +248,20 @@ Complete the first browser journey before starting the generator. Once step 06 p
 - [ ] Use the rename method in section 2 with Symfony validation and authorization. Start with Inertia’s `useForm` and the server URL. Step 06 generates the binding. Keep the ordinary Symfony redirect for POST. The adapter handles [303 redirects](https://laravel.com/inertia/docs/redirects) after PUT, PATCH and DELETE when the next request must be a GET.
 - [ ] In [`kernel.controller`](https://symfony.com/doc/7.4/components/http_kernel.html), before argument mapping, validate unsafe requests in the opted-in group through Symfony’s `CsrfTokenManagerInterface`, even without an Inertia header. Return 403 if validation fails. Reuse the host’s stateless `submit` ID where configured, otherwise configure a stateless ID once at installation.
 - [ ] Render the Symfony token once in the Twig shell. Use one internal function for same-origin write headers in both bindings. Preserve the host’s [double-submit policy](https://symfony.com/doc/7.4/security/csrf.html#stateless-csrf-tokens), including after Twig login. Let Symfony evaluate [Sec-Fetch-Site](https://github.com/symfony/symfony/pull/62077) and fallback evidence. Keep tokens out of props and DTOs.
-- [ ] For an Inertia action, map validation violations to the first message per field, [redirect back with errors](https://laravel.com/inertia/docs/validation) and expose them once in `props.errors`. Preserve the validation failure if there is no safe local return target. Keep the entered value in Inertia’s form state. Leave unrelated flash and other exceptions alone.
+- [ ] In one scoped `kernel.exception` listener, handle validation failures from mapped inputs, including a wrapped `ValidationFailedException`. On an Inertia action with a session and a safe same-origin GET destination, use the adapter’s `errors()` and a [303 redirect](https://laravel.com/inertia/docs/validation). Consume `props.errors` once. Without that return path, preserve Symfony’s original failure. Leave unrelated flash and other exceptions alone.
 
-**Done when** a user can log in, submit an invalid name, see a field error, correct the name and refresh the updated page. Rejected CSRF and denied access leave the record unchanged. This completes the first milestone.
+**One field mapping for both transports.** Keep the first translated violation per public input path. Honor serialized names. The redirected page carries strings and the JSON 422 response carries message arrays. Both display one message per field by default.
+
+| Symfony violation | Vue access on the submitting instance |
+| --- | --- |
+| `name` | `form.errors.name` |
+| `members[0].email` | `form.errors['members.0.email']` |
+| Class constraint with no property path | `form.errors._form` or `http.errors._form` above the inputs |
+| Invalid search term | `http.errors.q` |
+
+Prefer [`atPath()`](https://symfony.com/doc/7.4/validation/custom_constraint.html) when a class constraint belongs to a field. Reserve `_form` for a genuinely unassigned message. Type it as an optional error key only. Keep it out of the input DTO. A 403, server failure or lost connection must never appear as an invalid field.
+
+**Done when** an invalid rename preserves the draft and points to the input. Editing it clears only that error. Correcting it updates the heading and survives refresh. Rejected CSRF and denied access leave the record unchanged. This completes the first milestone.
 
 ### Step 06 — Generate the Vue contracts
 
@@ -204,7 +274,7 @@ Support literal page names, named prop keys and statically known values first. R
 1. **Read Symfony metadata.** Inspect the final route collection for the selected group. Reuse the same action and JSON classification as the request listeners. Read variables, defaults, mapped inputs and return types. Generate URL-dependent bindings only for exposed routes.
 2. **Describe the wire types.** Traverse only reachable DTOs with [Symfony TypeInfo](https://symfony.com/doc/7.4/components/type_info.html), reflection, PHPDoc for typed lists and Serializer metadata. Start with readonly objects, primitives, lists, nullable values and backed enums. Keep identifiers and decimal amounts as strings in the fixture. A key that can be omitted differs from a required key that accepts `null`.
 3. **Reuse UX.** Provide the router and translator once in the Vue entry. Keep [UX Router](https://symfony.com/bundles/ux-router) in charge of route parameters, locale and base path. Narrow `path` at the type level to page GETs and their mapped `_query` filters. Endpoint bindings use the same router internally. Use [UX Translator 3.9+](https://symfony.com/bundles/ux-translator) for message keys, placeholders and locale loading. The fixture selects `domains: [messages]` and `keys_patterns: ['ui.*']`. Preserve existing app catalogs.
-4. **Bind the form.** Generate `useProjectRenameForm` from `project_rename` and `RenameProject`. Call `useForm<RenameProject>(initial)`. Its companion `submit(params, options?)` builds the URL with `path` and calls `form.submit({ method, url }, options)` with the write headers. Use the native form object and callbacks.
+4. **Bind the form.** Generate `useProjectRenameForm` from `project_rename` and `RenameProject`. Call `useForm<RenameProject>(initial)`. Its companion `submit(params, options?)` builds the URL with `path` and calls `form.submit({ method, url }, options)` with the write headers. Pass through native visit options, including `preserveScroll` and `onSuccess`. Preserve [typed dotted error keys](https://laravel.com/inertia/docs/typescript) and the original form instance.
 5. **Write the files.** Emit sorted exports in `assets/generated/`. Replace changed files with Symfony Filesystem and ignore this directory in Git. For an unsupported shape or export collision, identify the source location and suggest a fix. Avoid implicit `any`.
 
 | Application file | Contents |
@@ -217,12 +287,14 @@ Support literal page names, named prop keys and statically known values first. R
 
 ### Step 07 — Add one typed JSON read and write
 
-- [ ] Use the search route from section 2 and a PATCH preference route with `MapRequestPayload`. For opted-in JSON routes that return their declared DTO, use [`kernel.view`](https://symfony.com/doc/7.4/components/http_kernel.html#the-kernel-view-event) and Symfony Serializer. Let native responses pass through untouched.
-- [ ] Generate `useProjectSearch` around [`useHttp<SearchProjects, SearchResults>`](https://laravel.com/inertia/docs/typescript) and return `{ http, submit }`. Resolve the URL with UX Router. Let `http.get` encode the query once. The preference binding calls `http.patch` with the same write headers as the form. Confirm the installed client supports the headers and expected response shape before generalizing.
-- [ ] Reuse the field names from step 05 for validation failures on these JSON endpoints. Return 422 with `{ "errors": { "q": ["…"] } }` and verify `http.errors.q`. Keep other HTTP errors and cancellation on the native request lifecycle. No separate Fetch client, retries or navigation.
-- [ ] Use `http.cancel()` when the user replaces a pending search. Only display the latest result. Keep this policy in the search component. Update the preference from the saved result.
+- [ ] Use the search route and a PATCH route named `update_preferences` with `MapRequestPayload` and a `Preferences` result DTO. For opted-in JSON routes that return their declared DTO, use [`kernel.view`](https://symfony.com/doc/7.4/components/http_kernel.html#the-kernel-view-event) and Symfony Serializer. Let native responses pass through untouched.
+- [ ] Reuse step 05’s field mapping for JSON validation. Return 422 with `{ "errors": { "q": ["Enter a longer search term."] } }`. Check that the Vue client exposes the string at `http.errors.q`. Keep the existing API’s error format unchanged.
+- [ ] Generate thin named functions around one shared binding for [`useHttp<Input, Result>`](https://laravel.com/inertia/docs/typescript). Resolve the URL with UX Router. Let `http.get` encode the query once. Call `http.patch` with the same write headers as the form. Accept native request options and compose callbacks once. Omit the params argument on routes without path variables.
+- [ ] Return `{ http, data, failure, submit }`. Clear `data`, `failure` and previous validation errors when a new request starts. Populate `data` only on success. Use `onHttpException` and `onNetworkError` for `failure`. Leave 422 errors on the instance. Cancellation stays quiet. Keep a single source for loading, field errors and upload progress.
+- [ ] Give JSON `submit` one predictable return type, `Promise<Result | undefined>`. Resolve with the DTO on success and `undefined` for handled validation, request failure or cancellation. Verify the installed client’s callback and rejection behavior. Handle expected rejections once inside the binding so a template can call `search()` directly. Let programming errors surface.
+- [ ] For live suggestions, cancel the pending read with `http.cancel()`, let it settle, then run only the newest pending term. Keep this in the search example. Exercise replacement with [Inertia v3.10 or later](https://github.com/inertiajs/inertia/releases/tag/v3.10.0), which includes the [cancellation fix](https://github.com/inertiajs/inertia/pull/3346). Keep writes explicit.
 
-**Done when** search suggestions reflect the latest term, the saved preference survives refresh and a rejected write leaves the preference unchanged. Both calls infer their inputs and outputs without manual TS interfaces.
+**Done when** the first search starts idle, a slow search shows progress and a failed search offers retry. Only a successful empty response shows “no matches”. Replacing a search cannot overwrite newer results or errors. A failed preference change preserves the last saved value.
 
 ### Step 08 — Keep the initial page small
 
