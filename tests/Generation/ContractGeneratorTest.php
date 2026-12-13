@@ -43,11 +43,11 @@ final class ContractGeneratorTest extends TestCase
         $routes->add('search_posts', $this->route('search', 'GET', '/search')->setDefault('_format', 'json'));
         $files = (new ContractGenerator())->generate($routes);
 
-        self::assertStringContainsString('export type Rename = { newTitle: string }', $files['contracts.ts']);
-        self::assertStringContainsString('export type Filter = { q?: string }', $files['contracts.ts']);
-        self::assertStringContainsString('useRenamePostForm(initial: Contracts.Rename)', $files['liaison.ts']);
+        self::assertStringContainsString('export type RenameInput = { newTitle: string }', $files['contracts.ts']);
+        self::assertStringContainsString('export type FilterInput = { q?: string }', $files['contracts.ts']);
+        self::assertStringContainsString('useRenamePostForm(initial: Contracts.RenameInput)', $files['liaison.ts']);
         self::assertStringContainsString('path("rename_post", params)', $files['liaison.ts']);
-        self::assertStringContainsString('bindRequest<Contracts.Filter, Contracts.History>', $files['api.ts']);
+        self::assertStringContainsString('bindRequest<Contracts.FilterInput, Contracts.History>', $files['api.ts']);
         self::assertStringContainsString('path("search_posts")', $files['api.ts']);
     }
 
@@ -57,9 +57,24 @@ final class ContractGeneratorTest extends TestCase
         $routes->add('filter', $this->route('filter', 'GET', '/filter')->setDefault('_format', 'json'));
         $files = (new ContractGenerator())->generate($routes);
 
-        self::assertStringContainsString('export type Filter = { q?: string }', $files['contracts.ts']);
-        self::assertStringContainsString('export type FilterOutput = { q: string }', $files['contracts.ts']);
-        self::assertStringContainsString('bindRequest<Contracts.Filter, Contracts.FilterOutput>', $files['api.ts']);
+        self::assertStringContainsString('export type FilterInput = { q?: string }', $files['contracts.ts']);
+        self::assertStringContainsString('export type Filter = { q: string }', $files['contracts.ts']);
+        self::assertStringContainsString('bindRequest<Contracts.FilterInput, Contracts.Filter>', $files['api.ts']);
+    }
+
+    public function testKeyedQueriesUseTheWireShapeAndRequireOnlyMandatoryPageQueries(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('lookup', $this->route('lookup', 'GET', '/lookup')->setDefault('_format', 'json'));
+        $routes->add('browse', $this->route('browse', 'GET', '/browse'));
+        $routes->add('archive', $this->route('archive', 'GET', '/archive'));
+        $files = (new ContractGenerator())->generate($routes);
+
+        self::assertStringContainsString('useLookup(initial: { filter: Contracts.FilterInput })', $files['api.ts']);
+        self::assertStringContainsString('name: "browse", params: {', $files['liaison.ts']);
+        self::assertStringContainsString('_query: { filter: Contracts.FilterInput }', $files['liaison.ts']);
+        self::assertStringContainsString('name: "archive", params?: {', $files['liaison.ts']);
+        self::assertStringContainsString('_query?: Contracts.FilterInput', $files['liaison.ts']);
     }
 
     public function testReportsTheLocationOfDynamicPropsRatherThanGuessing(): void
@@ -145,6 +160,21 @@ final class Blog
     public function search(#[MapQueryString] Filter $filter): History
     {
         throw new LogicException('Controllers must not run during generation.');
+    }
+
+    public function lookup(#[MapQueryString(key: 'filter')] ?Filter $filter): History
+    {
+        throw new LogicException();
+    }
+
+    public function browse(#[MapQueryString(key: 'filter')] Filter $filter): Response
+    {
+        throw new LogicException();
+    }
+
+    public function archive(#[MapQueryString] Filter $filter = new Filter()): Response
+    {
+        throw new LogicException();
     }
 
     public function filter(#[MapQueryString] Filter $filter): Filter

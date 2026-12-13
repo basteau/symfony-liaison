@@ -23,9 +23,6 @@ final class TypeScript
     /** @var array<string, string> */
     private array $owners = [];
 
-    /** @var array<class-string, bool> */
-    private array $firstUseAsInput = [];
-
     public function __construct(private readonly Source $source) {}
 
     public static function identifier(string $value): string
@@ -122,9 +119,8 @@ final class TypeScript
         $class = new ReflectionClass($name);
         $alias = $class->getShortName();
         // An omitted request field can still be required on the normalized response.
-        $this->firstUseAsInput[$name] ??= $input;
-        if (!$class->isEnum() && $this->firstUseAsInput[$name] !== $input) {
-            $alias .= $input ? 'Input' : 'Output';
+        if ($input && !$class->isEnum()) {
+            $alias .= 'Input';
         }
         if (($this->owners[$alias] ?? null) === $name) {
             return $alias;

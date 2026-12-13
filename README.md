@@ -62,6 +62,10 @@ Forms use `MapRequestPayload` and a declared `RedirectResponse`. The app chooses
 
 JSON endpoints declare `format: 'json'` and a concrete DTO return type. Use `MapQueryString(validationFailedStatusCode: 422)` for queries or `MapRequestPayload` for writes. `execute()` reads current inputs on every call. It resolves with the successful DTO, or `undefined` for a handled failure or cancellation. Check `http.processing`, `http.errors` and `failure.value?.status`. A connection error has a null status. Only a successful empty list means no matches. Keep replacement and debounce policy in the component. Never automatically replay writes.
 
+Generated input types have an `Input` suffix, for example `RenameProjectInput`. Response types keep the PHP class name. Initialize each editable field, including optional ones. If a top-level name overlaps an Inertia property such as `data`, `errors`, `processing` or `response`, give it a different wire name with Symfony’s `#[SerializedName]`.
+
+Use one mapped DTO per endpoint. With `#[MapQueryString(key: 'filter')]`, pass `{ filter: { q: 'Vue' } }` and read `http.errors['filter.q']`. For page links, put that object under `_query`. Make the controller argument nullable or supply a default if callers can omit the query.
+
 ### CSRF and host behavior
 
 Liaison checks unsafe main requests in the selected group with Symfony’s CSRF manager before payload mapping. The Twig shell supplies the token once. Generated bindings attach it only to same-origin writes. Symfony evaluates browser-supplied Fetch Metadata and fallback evidence. Configure the correct origin, HTTPS and trusted proxies in the host app. Keep authorization in Symfony.

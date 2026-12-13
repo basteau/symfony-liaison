@@ -12,11 +12,14 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
 final class ValidationErrors
 {
     /** @return array<string, string> */
-    public static function messages(ValidationFailedException $failure, ?NameConverterInterface $names): array
+    public static function messages(ValidationFailedException $failure, ?NameConverterInterface $names, ?string $key = null): array
     {
         $messages = [];
         foreach ($failure->getViolations() as $violation) {
             $field = self::field($violation->getPropertyPath(), $failure->getValue(), $names);
+            if ($key !== null && $field !== '_form') {
+                $field = $key.'.'.$field;
+            }
             $messages[$field] ??= (string) $violation->getMessage();
         }
 

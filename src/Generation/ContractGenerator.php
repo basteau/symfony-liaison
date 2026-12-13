@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Generation;
 
+use Kuleuven\Liaison\Runtime\MappedInput;
 use Kuleuven\Liaison\Runtime\RouteKind;
 use LogicException;
 use ReflectionMethod;
 use ReflectionNamedType;
-use Symfony\Component\HttpKernel\Attribute\MapQueryString;
-use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 
@@ -50,14 +49,17 @@ final class ContractGenerator
                 continue;
             }
 
-            $input = $this->input($controller, $types, $verb);
+            $mapping = MappedInput::forController($controller, $verb);
+            $input = $mapping ? $this->input($mapping, $types) : null;
             [$params, $required] = $this->parameters($route, $controller);
             $routeName = json_encode($name, JSON_THROW_ON_ERROR);
             if ($kind === RouteKind::Page) {
                 $params[] = '_locale?: string';
                 $params[] = '_fragment?: string';
-                if ($input !== null) {
-                    $params[] = "_query?: $input";
+                if ($mapping && $input !== null) {
+                    $optional = $mapping->parameter->allowsNull() || $mapping->parameter->isDefaultValueAvailable();
+                    $params[] = TypeScript::field('_query', $input, $optional);
+                    $required = $required || !$optional;
                 }
                 $optional = $required ? '' : '?';
                 $paths[$name] = "(name: $routeName, params$optional: { " . implode('; ', $params) . ' }): string';
@@ -117,16 +119,17 @@ final class ContractGenerator
         return new ReflectionMethod($controller[0], $controller[1] ?? '__invoke');
     }
 
-    private function input(ReflectionMethod $method, TypeScript $types, string $verb): ?string
+    private function input(MappedInput $mapping, TypeScript $types): string
     {
-        $attribute = $verb === 'get' ? MapQueryString::class : MapRequestPayload::class;
-        foreach ($method->getParameters() as $parameter) {
-            if ($parameter->getAttributes($attribute)) {
-                return 'Contracts.' . $types->reflected($parameter, true);
-            }
+        $type = $mapping->parameter->getType();
+        if (!$type instanceof ReflectionNamedType || $type->isBuiltin()) {
+            throw new LogicException("Give {$mapping->parameter->name} a concrete input DTO.");
         }
 
-        return null;
+        // Even when Symfony accepts an absent DTO, Inertia needs an object to edit.
+        $dto = 'Contracts.' . $types->named($type->getName(), true);
+
+        return $mapping->key === null ? $dto : '{ ' . TypeScript::field($mapping->key, $dto) . ' }';
     }
 
     /** @return array{list<string>, bool} */

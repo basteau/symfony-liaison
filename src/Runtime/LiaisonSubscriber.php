@@ -4,14 +4,10 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Runtime;
 
-use ReflectionFunction;
-use ReflectionParameter;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Attribute\MapQueryString;
-use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
@@ -61,18 +57,15 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
             }
         }
 
-        $controller = $event->getController();
-        $reflection = new ReflectionFunction($controller(...));
+        $reflection = $event->getControllerReflector();
         $kind = RouteKind::classify($request->getMethod(), $request->getRequestFormat(), $reflection);
         $request->attributes->set(RouteKind::class, $kind);
 
         if ($kind === RouteKind::Action || $kind === RouteKind::Json) {
-            $mapped = array_any(
-                $reflection->getParameters(),
-                static fn(ReflectionParameter $parameter): bool =>
-                    $parameter->getAttributes(MapRequestPayload::class) || $parameter->getAttributes(MapQueryString::class),
-            );
-            $request->attributes->set('_liaison.mapped', $mapped);
+            $input = MappedInput::forController($reflection, $request->getMethod());
+            if ($input !== null) {
+                $request->attributes->set('_liaison.input', $input->key);
+            }
         }
     }
 
@@ -89,7 +82,7 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
     public function onException(ExceptionEvent $event): void
     {
         $request = $event->getRequest();
-        if (!$event->isMainRequest() || !$request->attributes->get('_liaison.mapped')) {
+        if (!$event->isMainRequest() || !$request->attributes->has('_liaison.input')) {
             return;
         }
 
@@ -104,7 +97,7 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $messages = ValidationErrors::messages($failure, $this->names);
+        $messages = ValidationErrors::messages($failure, $this->names, $request->attributes->get('_liaison.input'));
         if ($request->attributes->get(RouteKind::class) === RouteKind::Json) {
             $errors = array_map(static fn(string $message): array => [$message], $messages);
             $event->setResponse(new JsonResponse(['errors' => $errors], 422));
