@@ -12,6 +12,10 @@ final class GeneratedFiles
 {
     private const MANIFEST = '.liaison-manifest.json';
 
+    public function __construct(
+        private readonly Filesystem $filesystem = new Filesystem(),
+    ) {}
+
     /** @param array<string, string> $files */
     public function write(string $directory, array $files): void
     {
@@ -36,14 +40,17 @@ final class GeneratedFiles
             }
             $this->checkPath($directory . '/' . $name);
         }
-        $filesystem = new Filesystem();
+        $filesystem = $this->filesystem;
         // Complete all writes before any pruning or manifest advancement.
         foreach ($files as $name => $source) {
             $this->writeChanged($filesystem, $directory . '/' . $name, $source);
         }
         foreach ($previous as $name) {
-            if (!array_key_exists($name, $files)) {
-                $filesystem->remove($directory . '/' . $name);
+            if (is_string($name) && !array_key_exists($name, $files)) {
+                $stale = $directory . '/' . $name;
+                if (is_file($stale) && !unlink($stale)) {
+                    throw new LogicException("Cannot prune generated file: $stale.");
+                }
             }
         }
         $this->writeChanged(
