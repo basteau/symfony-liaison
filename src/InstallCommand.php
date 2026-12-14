@@ -32,7 +32,7 @@ final class InstallCommand extends Command
         $fs = new Filesystem();
         $this->configurePackage($fs, $io);
 
-        // Flex installs these files when the app has a recipe endpoint. Local checkouts use the same starter.
+        // Flex can supply the Symfony configuration. Only the installer knows the selected UI layout.
         $files = new Finder()
             ->files()
             ->ignoreDotFiles(false)

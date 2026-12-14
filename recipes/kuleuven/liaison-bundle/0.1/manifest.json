@@ -3,8 +3,7 @@
     "Kuleuven\\Liaison\\LiaisonBundle": ["all"]
   },
   "copy-from-package": {
-    "install/config/": "%CONFIG_DIR%/",
-    "install/frontend/": "frontend/"
+    "install/config/": "%CONFIG_DIR%/"
   },
   "gitignore": ["/node_modules/", "/public/build/"]
 }
