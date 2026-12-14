@@ -133,6 +133,20 @@ describe("Mixed Symfony application", () => {
     await page.getByText("Enter a longer search term.").waitFor();
     await search.fill(title);
     await page.locator(".results").getByText(title).waitFor();
+    await search.fill("");
+    await page.locator(".results").waitFor({ state: "hidden" });
+    await page.route("**/data/projects**", (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: '{"error":"temporary"}',
+      })
+    );
+    await search.fill(title);
+    await page.getByText("Search failed. Please try again.").waitFor();
+    await page.unroute("**/data/projects**");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.locator(".results").getByText(title).waitFor();
     const compact = page.getByLabel("Compact view");
     const previous = await compact.isChecked();
     await compact.click();

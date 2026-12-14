@@ -52,7 +52,7 @@ describe("Symfony routing parity", () => {
       routing: { ...context.routing, host: "second.test", httpPort: 9000 },
     });
 
-    const { endpoint } = cases[0];
+    const [{ endpoint }] = cases;
     expect(first.url(endpoint, {})).toBe("http://origin.test:8080/sub/items");
     expect(second.url(endpoint, {})).toBe("http://second.test:9000/sub/items");
     expect(first.url(endpoint, {})).toBe("http://origin.test:8080/sub/items");

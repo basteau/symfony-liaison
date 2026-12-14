@@ -8,6 +8,8 @@ import { useForm, useHttp } from "@inertiajs/vue3";
 import { computed, getCurrentScope, onScopeDispose, shallowRef } from "vue";
 import type { ComputedRef, ShallowRef } from "vue";
 
+import { writeProof } from "./write-proof.js";
+
 type WriteMethod = "post" | "put" | "patch" | "delete";
 
 type Route<P> = string | ((params: P) => string);
@@ -70,49 +72,6 @@ const destination = <P, Options>(route: Route<P>, args: Args<P, Options>) => {
 
   // SAFETY: Generated URL callbacks always take path parameters first.
   return { url: route(args[0] as P), options: args[1] };
-};
-
-const writeProof = (url: string) => {
-  if (new URL(url, document.baseURI).origin !== window.location.origin) {
-    throw new Error("Liaison writes require a same-origin URL.");
-  }
-
-  const marker = document.querySelector<HTMLMetaElement>(
-    'meta[name="liaison-csrf"]'
-  );
-
-  if (!marker?.content) {
-    throw new Error("The Twig shell is missing the liaison-csrf meta tag.");
-  }
-
-  const name = marker.content;
-
-  if (marker.dataset?.doubleSubmit === undefined) {
-    return { headers: { "X-CSRF-Token": name } };
-  }
-
-  // Symfony's stateless CSRF recipe uses a distinct cookie per concurrent write.
-  const nonce = btoa(
-    String.fromCodePoint(...crypto.getRandomValues(new Uint8Array(18)))
-  );
-
-  const secure = window.location.protocol === "https:";
-  const cookie = `${(secure ? "__Host-" : "") + name}_${nonce}`;
-  const attributes = `Path=/; SameSite=Strict${secure ? "; Secure" : ""}`;
-
-  const setCookie = (value: string, seconds: number) => {
-    // oxlint-disable-next-line unicorn/no-document-cookie -- Symfony needs the cookie synchronously before the Inertia visit.
-    document.cookie = `${cookie}=${value}; ${attributes}; Max-Age=${seconds}`;
-  };
-
-  setCookie(name, 120);
-
-  return {
-    headers: { "X-CSRF-Token": nonce, [name]: nonce },
-    clear() {
-      setCookie("", 0);
-    },
-  };
 };
 
 export const useAction = <
