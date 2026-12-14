@@ -1,0 +1,7 @@
+when@dev:
+  liaison_unused_probe:
+    path: /liaison-unused-route-marker
+    controller: App\Controller\MigrationProbe::__invoke
+    methods: [GET]
+    defaults: { _liaison: true }
+    options: { expose: true }
