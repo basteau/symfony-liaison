@@ -9,5 +9,7 @@ use App\Dto\Frontend\ProjectView;
 final readonly class SearchResults
 {
     /** @param list<ProjectView> $items */
-    public function __construct(public array $items) {}
+    public function __construct(
+        public array $items,
+    ) {}
 }

@@ -6,5 +6,7 @@ namespace App\Dto;
 
 final readonly class UpdatePreferences
 {
-    public function __construct(public bool $compact) {}
+    public function __construct(
+        public bool $compact,
+    ) {}
 }

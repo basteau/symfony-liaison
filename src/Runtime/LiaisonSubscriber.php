@@ -105,7 +105,11 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
             return;
         }
 
-        if ($request->headers->get('X-Inertia') !== 'true' || !$request->hasSession() || $request->attributes->get('_stateless')) {
+        if (
+            $request->headers->get('X-Inertia') !== 'true'
+            || !$request->hasSession()
+            || $request->attributes->get('_stateless')
+        ) {
             return;
         }
 
@@ -125,9 +129,13 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
     {
         $request = $event->getRequest();
         $response = $event->getResponse();
-        if (!$event->isMainRequest() || !$response instanceof RedirectResponse
+        if (
+            !$event->isMainRequest()
+            || !$response instanceof RedirectResponse
             || !in_array($request->attributes->get(RouteKind::class), [RouteKind::Action, RouteKind::Page], true)
-            || $request->headers->get('X-Inertia') !== 'true' || $request->headers->get('Purpose') === 'prefetch') {
+            || $request->headers->get('X-Inertia') !== 'true'
+            || $request->headers->get('Purpose') === 'prefetch'
+        ) {
             return;
         }
 
@@ -137,7 +145,10 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
             $response->setContent('');
             $response->headers->remove('Location');
             $response->headers->set('X-Inertia-Redirect', $target);
-        } elseif ($response->getStatusCode() === 302 && in_array($request->getMethod(), ['PUT', 'PATCH', 'DELETE'], true)) {
+        } elseif (
+            $response->getStatusCode() === 302
+            && in_array($request->getMethod(), ['PUT', 'PATCH', 'DELETE'], true)
+        ) {
             $response->setStatusCode(Response::HTTP_SEE_OTHER);
         }
 

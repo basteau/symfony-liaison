@@ -42,7 +42,12 @@ final class RedirectTest extends TestCase
     private function redirect(Request $request, string $url): RedirectResponse
     {
         $response = new RedirectResponse($url);
-        $event = new ResponseEvent($this->createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST, $response);
+        $event = new ResponseEvent(
+            $this->createStub(HttpKernelInterface::class),
+            $request,
+            HttpKernelInterface::MAIN_REQUEST,
+            $response,
+        );
         LiaisonSubscriber::onResponse($event);
 
         return $response;

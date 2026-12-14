@@ -35,7 +35,7 @@ final readonly class SsrRenderer
         }
 
         try {
-            $rendered = $this->http->request('POST', rtrim($this->url, '/').'/render', [
+            $rendered = $this->http->request('POST', rtrim($this->url, '/') . '/render', [
                 'json' => $page,
                 'max_duration' => $this->timeout,
                 'max_redirects' => 0,

@@ -13,5 +13,8 @@ use Closure;
 final readonly class Deferred
 {
     /** @param Closure(): T $provider */
-    public function __construct(public Closure $provider, public string $group) {}
+    public function __construct(
+        public Closure $provider,
+        public string $group,
+    ) {}
 }

@@ -17,7 +17,7 @@ final class PageUrl
         // getBaseUrl includes the trusted proxy prefix. Keep the browser's original query order.
         $query = strstr($request->getRequestUri(), '?') ?: '';
 
-        return $request->getBaseUrl().$request->getPathInfo().$query;
+        return $request->getBaseUrl() . $request->getPathInfo() . $query;
     }
 
     /** Only send invalid submissions back to a local, participating GET page. */
@@ -25,13 +25,13 @@ final class PageUrl
     {
         $target = $request->headers->get('Referer') ?? '';
         $origin = $request->getSchemeAndHttpHost();
-        if (str_starts_with($target, $origin.'/')) {
+        if (str_starts_with($target, $origin . '/')) {
             $target = substr($target, strlen($origin));
         }
         $target = explode('#', $target, 2)[0];
 
         $base = $request->getBaseUrl();
-        if (!str_starts_with($target, $base.'/') || str_starts_with($target, '//') || str_contains($target, '\\')) {
+        if (!str_starts_with($target, $base . '/') || str_starts_with($target, '//') || str_contains($target, '\\')) {
             return null;
         }
 

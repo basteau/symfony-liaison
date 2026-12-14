@@ -12,13 +12,16 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
 final class ValidationErrors
 {
     /** @return array<string, string> */
-    public static function messages(ValidationFailedException $failure, ?NameConverterInterface $names, ?string $key = null): array
-    {
+    public static function messages(
+        ValidationFailedException $failure,
+        ?NameConverterInterface $names,
+        ?string $key = null,
+    ): array {
         $messages = [];
         foreach ($failure->getViolations() as $violation) {
             $field = self::field($violation->getPropertyPath(), $failure->getValue(), $names);
             if ($key !== null && $field !== '_form') {
-                $field = $key.'.'.$field;
+                $field = $key . '.' . $field;
             }
             $messages[$field] ??= (string) $violation->getMessage();
         }
@@ -34,13 +37,13 @@ final class ValidationErrors
 
         // Walk only public DTO fields. Keep list offsets as separate dot segments.
         $segments = [];
-        foreach ((new PropertyPath($path))->getElements() as $segment) {
+        foreach (new PropertyPath($path)->getElements() as $segment) {
             if (is_object($value)) {
                 $segments[] = $names?->normalize($segment, $value::class, 'json') ?? $segment;
                 $value = get_object_vars($value)[$segment] ?? null;
             } else {
                 $segments[] = $segment;
-                $value = is_array($value) ? ($value[$segment] ?? null) : null;
+                $value = is_array($value) ? $value[$segment] ?? null : null;
             }
         }
 

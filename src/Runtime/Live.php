@@ -28,9 +28,11 @@ final readonly class Live
     /** @return array{listeners: list<array{channel: array{name: string, type: string}, events: list<string>}>} */
     public function metadata(): array
     {
-        return ['listeners' => [[
-            'channel' => ['name' => $this->channel, 'type' => $this->type],
-            'events' => [$this->event],
-        ]]];
+        return [
+            'listeners' => [[
+                'channel' => ['name' => $this->channel, 'type' => $this->type],
+                'events' => [$this->event],
+            ]],
+        ];
     }
 }

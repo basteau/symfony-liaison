@@ -31,10 +31,16 @@ final class LiaisonTest extends TestCase
     }
 
     #[DataProvider('modes')]
-    public function testDocumentUsesOneBootstrapAndHonorsRenderMode(bool $default, ?bool $override, bool $expected): void
-    {
+    public function testDocumentUsesOneBootstrapAndHonorsRenderMode(
+        bool $default,
+        ?bool $override,
+        bool $expected,
+    ): void {
         $body = '<script data-page="app" type="application/json">{}</script><div id="app">Rendered</div>';
-        $http = new MockHttpClient(new MockResponse(json_encode(['head' => ['<title>Page</title>'], 'body' => $body], JSON_THROW_ON_ERROR)));
+        $http = new MockHttpClient(new MockResponse(json_encode([
+            'head' => ['<title>Page</title>'],
+            'body' => $body,
+        ], JSON_THROW_ON_ERROR)));
         $liaison = $this->liaison(Request::create('/about'), $http, $default);
         $html = $liaison->render('About', ssr: $override)->getContent();
 
@@ -78,14 +84,21 @@ final class LiaisonTest extends TestCase
             'activity' => $liaison->live($activity, 'projects.42', 'renamed'),
             'count' => $liaison->live(static fn(): int => 3, 'projects', 'added', type: 'public'),
         ];
-        $render = static fn(): array => json_decode((string) $liaison->render('Show', $props)->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        $render = static fn(): array => json_decode(
+            (string) $liaison->render('Show', $props)->getContent(),
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        );
         $page = $render();
         self::assertSame(0, $loads);
         self::assertSame(3, $page['props']['count']);
         self::assertSame(['default' => ['activity']], $page['deferredProps']);
-        self::assertSame([
-            'listeners' => [['channel' => ['name' => 'projects.42', 'type' => 'private'], 'events' => ['renamed']]],
-        ], $page['liveProps']['activity']);
+        self::assertSame(
+            [
+                'listeners' => [['channel' => ['name' => 'projects.42', 'type' => 'private'], 'events' => ['renamed']]],
+            ],
+            $page['liveProps']['activity'],
+        );
         self::assertSame('public', $page['liveProps']['count']['listeners'][0]['channel']['type']);
 
         $request->headers->set('X-Inertia-Partial-Component', 'Show');
@@ -115,7 +128,7 @@ final class LiaisonTest extends TestCase
         $requests = new RequestStack();
         $requests->push($request);
         $loader = new FilesystemLoader();
-        $loader->addPath(dirname(__DIR__, 2).'/templates', 'Liaison');
+        $loader->addPath(dirname(__DIR__, 2) . '/templates', 'Liaison');
         $twig = new Environment($loader, ['strict_variables' => true]);
         $twig->addFunction(new TwigFunction('reprise_entry_link_tags', static fn(string $entry) => ''));
         $twig->addFunction(new TwigFunction('reprise_entry_script_tags', static fn(string $entry) => ''));
