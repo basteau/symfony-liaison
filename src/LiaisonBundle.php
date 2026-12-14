@@ -87,11 +87,11 @@ final class LiaisonBundle extends AbstractBundle
             ->end();
     }
 
-    public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
+    public function loadExtension(array $config, ContainerConfigurator $configurator, ContainerBuilder $container): void
     {
-        $builder->registerForAutoconfiguration(SharedProps::class)->addTag('liaison.shared_props');
+        $container->registerForAutoconfiguration(SharedProps::class)->addTag('liaison.shared_props');
 
-        $services = $container->services();
+        $services = $configurator->services();
         $services->set(SsrRenderer::class)->args([
             service('http_client')->nullOnInvalid(),
             service('logger')->nullOnInvalid(),

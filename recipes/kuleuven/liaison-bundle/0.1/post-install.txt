@@ -1,3 +1,4 @@
-  * Run <info>php bin/console liaison:install</> to connect Vue and Vite.
+  * For a custom layout, set <info>frontend_dir</>, <info>page_dirs</>, <info>dto_dirs</> and <info>namespaces</> under <info>liaison</> before installing the frontend.
+  * Run <info>php bin/console liaison:install</> to create the starter in your chosen folders and connect Vue and Vite.
   * Run <info>pnpm install && pnpm build</> to generate types and build the frontend.
   * Import controller methods and DTOs through <info>#liaison/Controller/…</> and <info>#liaison/Dto/…</>. Import native components from <info>@inertiajs/vue3</>.
