@@ -36,9 +36,6 @@ function manifest(string $path): array
 
 $root = dirname(__DIR__);
 $git = ['git', '--no-optional-locks'];
-if (!file_exists("$root/.git") && is_dir("$root/.liaison-git")) {
-    $git[] = '--git-dir=.liaison-git';
-}
 
 // Check the files shipped by git archive, the Vue package and the smoke-test app.
 $changes = run($root, ...[
