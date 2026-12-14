@@ -4,8 +4,6 @@
 /packages export-ignore
 /tests export-ignore
 /scripts export-ignore
-/IMPLEMENTATION_PLAN.md export-ignore
-/RESEARCH.md export-ignore
 /composer.lock export-ignore
 /devenv.* export-ignore
 /mago.toml export-ignore
