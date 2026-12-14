@@ -12,6 +12,29 @@ use Symfony\Component\Routing\RouteCollection;
 /** @internal Discover the final collection without invoking application code. */
 final class Discovery
 {
+    /** @return list<string> */
+    public static function verbs(Route $route): array
+    {
+        $verbs = $route->getMethods();
+        if (in_array('GET', $verbs, true)) {
+            $verbs = array_diff($verbs, ['HEAD']);
+        }
+        sort($verbs);
+        return $verbs;
+    }
+
+    /** @return array<string, bool> */
+    private function signature(Route $route): array
+    {
+        $variables = [];
+        foreach ($route->compile()->getVariables() as $variable) {
+            if ($variable !== '_locale')
+                $variables[$variable] = $route->hasDefault($variable);
+        }
+        ksort($variables);
+        return $variables;
+    }
+
     /** @return array<string, array{class: string, controller: ReflectionMethod, variants: array<string, Route>}> */
     public function discover(RouteCollection $routes): array
     {
@@ -32,23 +55,18 @@ final class Discovery
             $controller = new ReflectionMethod($class, $target[1] ?? '__invoke');
             if (isset($families[$name])) {
                 $previous = $families[$name];
-                $first = array_first($previous['variants']);
-                $variables = static fn(Route $r): array => array_values(array_diff($r->compile()->getVariables(), [
-                    '_locale',
-                ]));
+                $first = array_first($previous['variants']) ?? throw new LogicException("Missing variants for $name.");
                 if (
                     $previous['class'] !== $class
                     || $previous['controller']->name !== $controller->name
-                    || $first->getMethods() !== $route->getMethods()
-                    || $variables($first) !== $variables($route)
+                    || self::verbs($first) !== self::verbs($route)
+                    || $this->signature($first) !== $this->signature($route)
                     || $first->getDefault('_format') !== $route->getDefault('_format')
-                    || array_map($first->hasDefault(...), $variables($first)) !== array_map(
-                        $route->hasDefault(...),
-                        $variables($route),
-                    )
                 ) {
                     throw new LogicException(
-                        "Incompatible localized signature for $name: {$previous['class']}::{$previous['controller']->name} and $class::{$controller->name}.",
+                        "Incompatible localized signature for $name: "
+                        . array_key_first($previous['variants'])
+                        . " ({$previous['class']}::{$previous['controller']->name}) and $key ($class::{$controller->name}).",
                     );
                 }
             } else {

@@ -5,6 +5,7 @@ import { camelize } from "vue";
 import type { App, Component, DefineComponent } from "vue";
 
 import { installLiaison } from "./context.js";
+import type { AppContext } from "./context.js";
 
 export interface PageContext {
   locale: string;
@@ -19,9 +20,7 @@ export interface LiaisonOptions {
   pages: Record<string, () => Promise<DefineComponent>>;
   layout?: Component;
   live?: LiveOption;
-  createContext: (
-    page: PageContext
-  ) => Promise<{ path: unknown; trans: unknown }>;
+  createContext: (page: PageContext) => Promise<AppContext>;
 }
 
 type PageData = Pick<Page, "props" | "deferredProps" | "sharedProps">;
@@ -53,9 +52,7 @@ const warnMissingProps = (
       ? `This prop is deferred. Mark it optional (${key}?) in defineProps() and use <Deferred>.`
       : `render('${name}', …) sent ${sent.join(", ") || "no page props"}. Check the key in render() and defineProps().`;
 
-    console.warn(
-      `[Liaison] frontend/pages/${name}.vue requires the prop "${key}". ${hint}`
-    );
+    console.warn(`[Liaison] ${name}.vue requires the prop "${key}". ${hint}`);
   }
 };
 
@@ -64,11 +61,11 @@ export const preparePage = async (
   { component, props }: Pick<Page, "component" | "props">
 ) => {
   const loadPage = (name: string) => {
-    const load = pages[`./pages/${name}.vue`];
+    const load = pages[name];
 
-    if (!load) {
+    if (!Object.hasOwn(pages, name)) {
       throw new Error(
-        `[Liaison] Cannot find frontend/pages/${name}.vue. Check the name and capitalization in render('${name}').`
+        `[Liaison] Cannot find ${name}.vue. Check liaison.page_dirs and the name and capitalization in render('${name}').`
       );
     }
 
@@ -78,7 +75,7 @@ export const preparePage = async (
   const initial = loadPage(component);
 
   const [context] = await Promise.all([
-    // SAFETY: Liaison::render includes these two strings on every page.
+    // SAFETY: Liaison::render supplies the request context on every page.
     createContext(props.liaison as PageContext),
     initial,
   ]);

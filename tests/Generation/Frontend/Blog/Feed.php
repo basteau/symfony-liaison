@@ -9,5 +9,7 @@ use Kuleuven\Liaison\Tests\Generation\Post as Article;
 final readonly class Feed
 {
     /** @param list<Article> $posts */
-    public function __construct(public array $posts) {}
+    public function __construct(
+        public array $posts,
+    ) {}
 }

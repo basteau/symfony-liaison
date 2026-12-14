@@ -1,11 +1,10 @@
 {
   "imports": {
     "#liaison": "./frontend/generated/liaison.ts",
-    "#liaison/api": "./frontend/generated/api.ts",
-    "#liaison/types": "./frontend/generated/contracts.ts"
+    "#liaison/*": "./frontend/generated/App/*.ts"
   },
   "scripts": {
-    "generate": "php bin/console ux:router:warm-cache && php bin/console ux:translator:warm-cache && php bin/console liaison:generate",
+    "generate": "php bin/console ux:translator:warm-cache && php bin/console liaison:generate",
     "dev": "pnpm run generate && vite",
     "build": "pnpm run generate && vite build",
     "build:ssr": "vite build --ssr frontend/ssr.ts --outDir var/ssr",

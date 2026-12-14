@@ -4,7 +4,7 @@ import type { DefineComponent } from "vue";
 
 import { preparePage } from "../src/app.js";
 import type { LiaisonOptions } from "../src/app.js";
-import { useLiaison } from "../src/context.js";
+import { readContext } from "../src/context.js";
 
 // SAFETY: Model the default SFC export returned by Vite's typed glob.
 const pageComponent = () => defineComponent({}) as DefineComponent;
@@ -24,12 +24,13 @@ describe("Liaison startup", () => {
 
     const options: LiaisonOptions = {
       pages: {
-        "./pages/About.vue": loadAbout,
-        "./pages/Projects/Show.vue": loadShow,
+        About: loadAbout,
+        "Projects/Show": loadShow,
       },
       createContext: ({ locale, baseUrl }) =>
         Promise.resolve({
-          path: () => baseUrl,
+          routing: { baseUrl },
+          defaultLocale: locale,
           trans: () => locale,
         }),
     };
@@ -43,7 +44,7 @@ describe("Liaison startup", () => {
     page.install(app);
 
     const context = app.runWithContext(() =>
-      useLiaison<{ trans: () => string }>()
+      readContext<{ trans: () => string }>()
     );
 
     expect(context.trans()).toBe("fr");
@@ -72,10 +73,14 @@ describe("page prop diagnostics", () => {
     const page = await preparePage(
       {
         pages: {
-          "./pages/Projects/Show.vue": () => Promise.resolve(component),
+          "Projects/Show": () => Promise.resolve(component),
         },
         createContext: () =>
-          Promise.resolve({ path: undefined, trans: undefined }),
+          Promise.resolve({
+            routing: {},
+            defaultLocale: "en",
+            trans: undefined,
+          }),
       },
       { component: "Projects/Show", props: { errors: {} } }
     );

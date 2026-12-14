@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kuleuven\Liaison\Tests;
 
 use Kuleuven\Liaison\InstallCommand;
+use Kuleuven\Liaison\ProjectLayout;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
@@ -23,14 +24,20 @@ final class InstallCommandTest extends TestCase
 
     protected function tearDown(): void
     {
-        (new Filesystem())->remove($this->dir);
+        new Filesystem()->remove($this->dir);
     }
 
     public function testLocalInstallIsRepeatableWithoutARecipeServer(): void
     {
         $this->installer->execute([]);
         $this->installer->assertCommandIsSuccessful();
-        foreach (['config/packages/liaison.yaml', 'frontend/app.ts', 'frontend/.gitignore', 'frontend/pages/About.vue', 'vite.config.mts'] as $path) {
+        foreach ([
+            'config/packages/liaison.yaml',
+            'frontend/app.ts',
+            'frontend/.gitignore',
+            'frontend/pages/About.vue',
+            'vite.config.mts',
+        ] as $path) {
             self::assertFileExists("$this->dir/$path");
         }
         $json = (string) file_get_contents("$this->dir/package.json");
@@ -45,6 +52,55 @@ final class InstallCommandTest extends TestCase
         $this->installer->assertCommandIsSuccessful();
         self::assertSame($json, file_get_contents("$this->dir/package.json"));
         self::assertStringNotContainsString('Created', $this->installer->getDisplay());
+    }
+
+    public function testMigratesOnlyPreviousDefaultAliases(): void
+    {
+        $fs = new Filesystem();
+        $fs->dumpFile(
+            "$this->dir/package.json",
+            '{"imports":{"#liaison/api":"./frontend/generated/api.ts","#liaison/types":"./custom-types.ts","#liaison/*":"./custom/*.ts"}}',
+        );
+        $this->installer->execute([]);
+        $package = json_decode($fs->readFile("$this->dir/package.json"), true, flags: JSON_THROW_ON_ERROR);
+        self::assertArrayNotHasKey('#liaison/api', $package['imports']);
+        self::assertSame('./custom-types.ts', $package['imports']['#liaison/types']);
+        self::assertSame('./custom/*.ts', $package['imports']['#liaison/*']);
+        self::assertStringContainsString(
+            'Conflict: kept custom imports.#liaison/types',
+            $this->installer->getDisplay(),
+        );
+    }
+
+    public function testSliceLayoutInstallsIntoTheConfiguredRoots(): void
+    {
+        $layout = new ProjectLayout(
+            'assets/web',
+            'assets/contracts',
+            ['modules/Catalog/Read'],
+            ['Catalog' => 'modules/Catalog/UI'],
+            ['*' => 'Company\\Web', 'Catalog' => 'Company\\Catalog'],
+        );
+        $installer = new CommandTester(new InstallCommand($this->dir, $layout));
+        $installer->execute([]);
+        $installer->execute([]);
+        self::assertStringNotContainsString('Created', $installer->getDisplay());
+        self::assertDirectoryDoesNotExist("$this->dir/frontend");
+        self::assertFileExists("$this->dir/modules/Catalog/UI/About.vue");
+        $fs = new Filesystem();
+        self::assertStringContainsString('assets/web/app.ts', $fs->readFile("$this->dir/vite.config.mts"));
+        self::assertStringContainsString(
+            '../../modules/Catalog/UI/**/*.vue',
+            $fs->readFile("$this->dir/assets/web/tsconfig.json"),
+        );
+        self::assertStringContainsString(
+            'assets/contracts/translations',
+            $fs->readFile("$this->dir/config/packages/liaison.yaml"),
+        );
+        $package = $fs->readFile("$this->dir/package.json");
+        self::assertStringContainsString('"#liaison/Catalog/*": "./assets/contracts/Company/Catalog/*.ts"', $package);
+        self::assertStringContainsString('"#liaison/*": "./assets/contracts/Company/Web/*.ts"', $package);
+        self::assertStringContainsString('assets/web/ssr.ts', $package);
     }
 
     public function testKeepsExistingFrontendAndReportsConflicts(): void
@@ -68,7 +124,7 @@ final class InstallCommandTest extends TestCase
         $package = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
         self::assertSame('encore production', $package['scripts']['build']);
         self::assertSame('./custom.ts', $package['imports']['#liaison']);
-        self::assertArrayHasKey('#liaison/api', $package['imports']);
+        self::assertArrayHasKey('#liaison/*', $package['imports']);
         self::assertSame('3.5.0', $package['devDependencies']['vue']);
         self::assertArrayNotHasKey('vue', $package['dependencies']);
         self::assertStringContainsString('"custom": {}', $json);

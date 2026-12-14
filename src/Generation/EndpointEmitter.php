@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Generation;
 
+use Kuleuven\Liaison\ProjectLayout;
 use Kuleuven\Liaison\Runtime\MappedInput;
 use Kuleuven\Liaison\Runtime\RouteKind;
 use LogicException;
 use ReflectionMethod;
 use ReflectionNamedType;
+use Symfony\Component\Filesystem\Path;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Route;
@@ -16,6 +18,14 @@ use Symfony\Component\Routing\Route;
 /** @internal Emit data-only endpoint modules from discovered route families. */
 final class EndpointEmitter
 {
+    /** @var list<string> */
+    public array $diagnostics = [];
+
+    public function __construct(
+        private readonly ProjectLayout $layout,
+        private readonly string $projectDir,
+    ) {}
+
     /**
      * @param array<string, array{class: string, controller: ReflectionMethod, variants: array<string, Route>}> $families
      * @return array<string, string>
@@ -63,11 +73,12 @@ final class EndpointEmitter
                     throw new LogicException("Invalid TypeScript export $class::$method.");
                 }
                 $path = "$base/$method.ts";
+                $imports = ["import type { Endpoint } from '@kuleuven/liaison-vue'"];
                 $parts = [];
                 $entries = [];
                 foreach ($routes as $name => $family) {
                     $symbol = count($routes) === 1 ? 'endpoint' : 'endpoint' . count($entries);
-                    $parts[] = $this->endpoint($name, $family, $types, $path, $symbol);
+                    $parts[] = $this->endpoint($name, $family, $types, $path, $symbol, $imports);
                     $entries[] = json_encode($name, JSON_THROW_ON_ERROR) . ": $symbol";
                 }
                 $parts[] = count($routes) === 1
@@ -77,7 +88,7 @@ final class EndpointEmitter
                     $files,
                     $locations,
                     $path,
-                    implode("\n", array_unique(explode("\n", implode("\n", $parts)))),
+                    implode("\n", array_unique($imports)) . "\n" . implode("\n", $parts),
                     "$class::$method",
                 );
                 $export = $method === '__invoke' ? 'default' : $method;
@@ -100,12 +111,21 @@ final class EndpointEmitter
         $files[$path] = $source . "\n";
     }
 
-    /** @param array{class: string, controller: ReflectionMethod, variants: array<string, Route>} $family */
-    private function endpoint(string $name, array $family, TypeScript $types, string $path, string $symbol): string
-    {
-        $route = array_first($family['variants']);
+    /**
+     * @param array{class: string, controller: ReflectionMethod, variants: array<string, Route>} $family
+     * @param list<string> $imports
+     */
+    private function endpoint(
+        string $name,
+        array $family,
+        TypeScript $types,
+        string $path,
+        string $symbol,
+        array &$imports,
+    ): string {
+        $route = array_first($family['variants']) ?? throw new LogicException("Missing variants for $name.");
         $controller = $family['controller'];
-        $verbs = array_values(array_diff($route->getMethods(), ['HEAD']));
+        $verbs = Discovery::verbs($route);
         $verb = count($verbs) === 1 ? strtolower($verbs[0]) : null;
         $kind = $verb === null ? null : RouteKind::classify($verb, $route->getDefault('_format'), $controller);
         $diagnostic = null;
@@ -140,9 +160,8 @@ final class EndpointEmitter
                 : strtoupper($verb ?? '')
                 . ' returns an opaque response; declare RedirectResponse for useForm or a concrete JSON DTO for useMutation. URL still available.';
         }
-        $imports = ["import type { Endpoint } from '@kuleuven/liaison-vue'"];
         $query = $body = 'undefined';
-        if ($kind !== null && ($mapping = MappedInput::forController($controller, $verb))) {
+        if ($kind !== null && $verb !== null && ($mapping = MappedInput::forController($controller, $verb))) {
             $type = $mapping->parameter->getType();
             if (!$type instanceof ReflectionNamedType || $type->isBuiltin()) {
                 throw new LogicException("$name: give {$mapping->parameter->name} a concrete input DTO.");
@@ -193,15 +212,19 @@ final class EndpointEmitter
                 || $variant->hasDefault('_locale')
                 || in_array('_locale', $variant->compile()->getVariables(), true);
         }
-        $location = str_replace('\\', '/', $controller->getFileName() ?: 'unknown');
-        $source = strstr($location, '/src/') ?: $location;
+        $source = $controller->getFileName()
+            ? Path::makeRelative($controller->getFileName(), $this->projectDir)
+            : 'unknown';
         $doc =
             "{$family['class']}::{$controller->name} ($name), "
             . ltrim($source, '/')
             . ':'
             . $controller->getStartLine();
-        if (!str_starts_with($family['class'], 'App\\')) {
-            $doc .= '\n * Public #liaison imports require the App namespace; this module uses its full namespace internally.';
+        if (!$this->layout->isPublic($family['class'])) {
+            $this->diagnostics[] = $doc . ': no public import. Configure liaison.namespaces and rerun liaison:install.';
+        }
+        if ($diagnostic !== null) {
+            $this->diagnostics[] = $doc . ': ' . $diagnostic;
         }
         $data = json_encode(
             [
@@ -215,11 +238,10 @@ final class EndpointEmitter
             ],
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
         );
-        $methodType = $verb === null ? 'null' : "'$verb'";
+        $methodType = $verb === null ? 'null' : "'" . addslashes($verb) . "'";
         $localeType = $localized ? 'true' : 'false';
         return (
-            implode("\n", array_unique($imports))
-            . "\n/** "
+            '/** '
             . str_replace('*/', '* /', $doc . ($diagnostic ? "\n * $diagnostic" : ''))
             . " */\nconst $symbol: Endpoint<$params, $query, $body, $result, '$capability', $methodType, $localeType> = $data\n"
         );
