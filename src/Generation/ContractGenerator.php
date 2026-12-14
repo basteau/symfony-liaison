@@ -26,24 +26,20 @@ final class ContractGenerator
             }
         }
 
+        $families = new Discovery()->discover($routes);
+        $modules = new EndpointEmitter()->emit($families, $types);
         $paths = $bindings = [];
         $exported = [];
-        $ordered = $routes->all();
-        ksort($ordered);
-        foreach ($ordered as $key => $route) {
-            if (!$route->getDefault('_liaison') || !$route->getOption('expose')) {
-                continue;
-            }
-
-            $name = $route->getDefault('_canonical_route') ?? $key;
-            $controller = $this->controller($route, $name);
+        foreach ($families as $name => $family) {
+            $route = array_first($family['variants']);
+            $controller = $family['controller'];
             $verbs = array_diff($route->getMethods(), ['HEAD']);
             if (count($verbs) !== 1) {
-                throw new LogicException("Declare a single HTTP method for $name.");
+                continue;
             }
             $verb = strtolower(array_first($verbs));
             if (!in_array($verb, ['get', 'post', 'put', 'patch', 'delete'], true)) {
-                throw new LogicException("Unsupported HTTP method '$verb' for $name.");
+                continue;
             }
 
             $kind = RouteKind::classify($verb, $route->getDefault('_format'), $controller);
@@ -51,11 +47,16 @@ final class ContractGenerator
                 continue;
             }
 
+            $module = str_replace('\\', '/', $family['class']) . '/' . $controller->name . '.ts';
+            if (str_contains($modules[$module], '"capability":"url"')) {
+                continue;
+            }
             $mapping = MappedInput::forController($controller, $verb);
             $input = $mapping ? $this->input($mapping, $types) : null;
             [$params, $required] = $this->parameters($route, $controller);
             $routeName = json_encode($name, JSON_THROW_ON_ERROR);
-            $endpoint = strtoupper($verb) . ' ' . $route->getPath() . " ($name) — {$controller->class}::{$controller->name}";
+            $endpoint =
+                strtoupper($verb) . ' ' . $route->getPath() . " ($name) — {$controller->class}::{$controller->name}";
             $doc = '/** ' . str_replace('*/', '* /', $endpoint) . ' */';
             if ($kind === RouteKind::Page) {
                 $params[] = '_locale?: string';
@@ -66,7 +67,8 @@ final class ContractGenerator
                     $required = $required || !$optional;
                 }
                 $optional = $required ? '' : '?';
-                $paths[$name] = "$doc\n  (name: $routeName, params$optional: { " . implode('; ', $params) . ' }): string';
+                $paths[$name] =
+                    "$doc\n  (name: $routeName, params$optional: { " . implode('; ', $params) . ' }): string';
                 continue;
             }
 
@@ -102,20 +104,9 @@ final class ContractGenerator
             'contracts.ts' => $types->render(),
             'liaison.ts' => $this->liaison($paths),
             'api.ts' => $this->api($bindings),
+            ...$modules,
+            ...$types->modules(),
         ];
-    }
-
-    private function controller(Route $route, string $name): ReflectionMethod
-    {
-        $controller = $route->getDefault('_controller');
-        if (is_string($controller)) {
-            $controller = explode('::', $controller, 2);
-        }
-        if (!is_array($controller) || !isset($controller[0])) {
-            throw new LogicException("Use a controller class or Class::method for $name.");
-        }
-
-        return new ReflectionMethod($controller[0], $controller[1] ?? '__invoke');
     }
 
     private function input(MappedInput $mapping, TypeScript $types): string
