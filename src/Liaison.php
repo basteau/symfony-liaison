@@ -5,21 +5,20 @@ declare(strict_types=1);
 namespace Kuleuven\Liaison;
 
 use Closure;
+use Kuleuven\Liaison\Runtime\AssetVersion;
 use Kuleuven\Liaison\Runtime\Deferred;
+use Kuleuven\Liaison\Runtime\DocumentRenderer;
 use Kuleuven\Liaison\Runtime\Live;
 use Kuleuven\Liaison\Runtime\PageProps;
+use Kuleuven\Liaison\Runtime\PageSession;
 use Kuleuven\Liaison\Runtime\PageUrl;
-use Kuleuven\Liaison\Runtime\SsrRenderer;
 use LogicException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpFoundation\Session\FlashBagAwareSessionInterface;
-use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
-use Twig\Environment;
 
 final readonly class Liaison
 {
@@ -27,15 +26,8 @@ final readonly class Liaison
     public function __construct(
         private RequestStack $requests,
         private NormalizerInterface $serializer,
-        private Environment $twig,
-        private CsrfTokenManagerInterface $csrf,
-        private SsrRenderer $renderer,
-        private string $version = '',
-        private string $csrfId = 'submit',
-        private string $template = '@Liaison/app.html.twig',
-        private string $projectDir = '',
-        private bool $ssrEnabled = false,
-        private bool $doubleSubmit = false,
+        private DocumentRenderer $documents,
+        private AssetVersion $assets = new AssetVersion(),
         private iterable $sharedProps = [],
     ) {}
 
@@ -44,7 +36,7 @@ final readonly class Liaison
     {
         $request = $this->request();
         $visit = $request->headers->get('X-Inertia') === 'true';
-        $version = $this->assetVersion();
+        $version = $this->assets->current();
         $url = PageUrl::current($request);
 
         // Check before consuming errors or invoking any lazy providers.
@@ -60,13 +52,7 @@ final readonly class Liaison
             return $response;
         }
 
-        $selected = PageProps::resolve(
-            $request,
-            $component,
-            $props,
-            fn(array $values): array => (array) $this->serializer->normalize($values, 'json'),
-            $this->sharedProps,
-        );
+        $selected = PageProps::resolve($request, $component, $props, $this->normalizeProps(...), $this->sharedProps);
         $page = [
             'component' => $component,
             'props' => [
@@ -93,22 +79,14 @@ final readonly class Liaison
             $page['liveProps'] = $selected->live;
         }
 
-        $page = $this->withSessionData($request, $page, $selected->partial);
-
-        if ($visit) {
-            $response = new JsonResponse($page, headers: ['X-Inertia' => 'true']);
-        } else {
-            $render =
-                ($ssr ?? $this->ssrEnabled)
-                && $request->isMethod('GET')
-                && $this->requests->getMainRequest() === $request;
-            $response = new Response($this->twig->render($this->template, [
-                'page' => $page,
-                'ssr' => $render ? $this->renderer->render($page) : null,
-                'doubleSubmit' => $this->doubleSubmit,
-                'csrf' => $this->csrf->getToken($this->csrfId)->getValue(),
-            ]));
+        $main = $this->requests->getMainRequest() === $request;
+        if ($main) {
+            $page = PageSession::apply($request, $page, $selected, $this->serializer);
         }
+
+        $response = $visit
+            ? new JsonResponse($page, headers: ['X-Inertia' => 'true'])
+            : $this->documents->render($request, $page, $main, $ssr);
 
         return $this->privateResponse($response);
     }
@@ -150,61 +128,15 @@ final readonly class Liaison
         );
     }
 
-    private function assetVersion(): string
-    {
-        if ($this->version !== '' || $this->projectDir === '') {
-            return $this->version;
-        }
-
-        $path = $this->projectDir . '/public/build/entrypoints.json';
-
-        return is_readable($path) ? (string) hash_file('sha256', $path) : '';
-    }
-
     /**
-     * @param array<string, mixed> $page
+     * @param array<string, mixed> $values
      * @return array<string, mixed>
      */
-    private function withSessionData(Request $request, array $page, bool $partial): array
+    private function normalizeProps(array $values): array
     {
-        if (
-            $this->requests->getMainRequest() !== $request
-            || $request->isMethod('HEAD')
-            || $request->headers->get('Purpose') === 'prefetch'
-            || $request->attributes->get('_stateless')
-            || !$request->hasSession()
-        ) {
-            return $page;
-        }
-
-        $session = $request->getSession();
-        if (!$session->isStarted() && !$request->hasPreviousSession()) {
-            return $page;
-        }
-
-        $pending = $session->get('_liaison.errors');
-        // A poll or live refresh may race the redirect that owns the validation errors.
-        if (
-            is_array($pending)
-            && $pending['url'] === $page['url']
-            && (!$partial || ($pending['selection'] ?? null) === PageProps::selection($request))
-        ) {
-            $session->remove('_liaison.errors');
-            $page['props']['errors'] = $pending['messages'];
-        }
-
-        // A deferred reload preserves the client's current flash. Leave new messages for the next visit.
-        if (!$partial && $session instanceof FlashBagAwareSessionInterface) {
-            $flash = [];
-            foreach ($session->getFlashBag()->get('liaison') as $message) {
-                $flash = array_replace($flash, is_array($message) ? $message : ['message' => $message]);
-            }
-            if ($flash) {
-                $page['flash'] = $this->serializer->normalize($flash, 'json');
-            }
-        }
-
-        return $page;
+        /** @var array<string, mixed> $normalized Symfony preserves the named top-level keys. */
+        $normalized = $this->serializer->normalize($values, 'json');
+        return $normalized;
     }
 
     private function privateResponse(Response $response): Response

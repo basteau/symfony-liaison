@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Generation;
 
+use Kuleuven\Liaison\Runtime\MappedInput;
 use Kuleuven\Liaison\Runtime\RouteKind;
-use Symfony\Component\HttpKernel\Attribute\MapQueryString;
-use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 
 /** @internal Determine the binding independently of URL generation. */
 final readonly class Transport
@@ -15,6 +14,7 @@ final readonly class Transport
         public ?string $verb,
         public string $capability,
         public ?string $diagnostic = null,
+        public ?MappedInput $input = null,
     ) {}
 
     public static function forFamily(RouteFamily $family): self
@@ -28,13 +28,8 @@ final readonly class Transport
                 'Declare one supported HTTP verb for a typed transport. URL still available.',
             );
         }
-        $queries = 0;
-        $bodies = 0;
-        foreach ($family->controller->getParameters() as $parameter) {
-            $queries += count($parameter->getAttributes(MapQueryString::class));
-            $bodies += count($parameter->getAttributes(MapRequestPayload::class));
-        }
-        if (($queries + $bodies) > 1 || ($verb === 'get' ? $bodies : $queries) > 0) {
+        $input = MappedInput::forController($family->controller, $verb);
+        if ($input === false) {
             return new self(
                 $verb,
                 'url',
@@ -44,9 +39,9 @@ final readonly class Transport
         $format = $family->route->getDefault('_format');
         $kind = RouteKind::classify($verb, is_string($format) ? $format : null, $family->controller);
         return match ($kind) {
-            RouteKind::Page => new self($verb, 'page'),
-            RouteKind::Action => new self($verb, 'form'),
-            RouteKind::Json => new self($verb, $verb === 'get' ? 'query' : 'mutation'),
+            RouteKind::Page => new self($verb, 'page', input: $input),
+            RouteKind::Action => new self($verb, 'form', input: $input),
+            RouteKind::Json => new self($verb, $verb === 'get' ? 'query' : 'mutation', input: $input),
             null => new self(
                 $verb,
                 'url',

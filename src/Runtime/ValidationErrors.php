@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kuleuven\Liaison\Runtime;
 
 use Symfony\Component\PropertyAccess\PropertyPath;
+use Symfony\Component\Serializer\NameConverter\MetadataAwareNameConverter;
 use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
@@ -39,7 +40,9 @@ final class ValidationErrors
         $segments = [];
         foreach (new PropertyPath($path)->getElements() as $segment) {
             if (is_object($value)) {
-                $segments[] = $names?->normalize($segment, $value::class, 'json') ?? $segment;
+                $segments[] = $names instanceof MetadataAwareNameConverter
+                    ? $names->normalize($segment, $value::class, 'json')
+                    : $names?->normalize($segment) ?? $segment;
                 $value = get_object_vars($value)[$segment] ?? null;
             } else {
                 $segments[] = $segment;

@@ -5,8 +5,13 @@ declare(strict_types=1);
 namespace Kuleuven\Liaison;
 
 use Kuleuven\Liaison\Generation\GenerateCommand;
+use Kuleuven\Liaison\Runtime\AssetVersion;
+use Kuleuven\Liaison\Runtime\DocumentOptions;
+use Kuleuven\Liaison\Runtime\DocumentRenderer;
 use Kuleuven\Liaison\Runtime\LiaisonSubscriber;
+use Kuleuven\Liaison\Runtime\RedirectSubscriber;
 use Kuleuven\Liaison\Runtime\SsrRenderer;
+use Kuleuven\Liaison\Runtime\ValidationSubscriber;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -35,6 +40,10 @@ final class LiaisonBundle extends AbstractBundle
             ->end()
             ->scalarNode('version')
             ->defaultValue('')
+            ->end()
+            ->scalarNode('entrypoints_file')
+            ->defaultValue('%kernel.project_dir%/public/build/entrypoints.json')
+            ->cannotBeEmpty()
             ->end()
             ->scalarNode('frontend_dir')
             ->defaultValue('frontend')
@@ -90,18 +99,24 @@ final class LiaisonBundle extends AbstractBundle
             $config['ssr_timeout'],
         ]);
 
-        $services->set(Liaison::class)->args([
-            service('request_stack'),
-            service('serializer'),
+        $services->set(AssetVersion::class)->args([$config['version'], $config['entrypoints_file']]);
+        $services->set(DocumentOptions::class)->args([
+            $config['csrf_id'],
+            $config['template'],
+            $config['ssr'],
+            $config['double_submit'],
+        ]);
+        $services->set(DocumentRenderer::class)->args([
             service('twig'),
             service('security.csrf.token_manager'),
             service(SsrRenderer::class),
-            $config['version'],
-            $config['csrf_id'],
-            $config['template'],
-            '%kernel.project_dir%',
-            $config['ssr'],
-            $config['double_submit'],
+            service(DocumentOptions::class),
+        ]);
+        $services->set(Liaison::class)->args([
+            service('request_stack'),
+            service('serializer'),
+            service(DocumentRenderer::class),
+            service(AssetVersion::class),
             tagged_iterator('liaison.shared_props'),
         ]);
 
@@ -110,8 +125,14 @@ final class LiaisonBundle extends AbstractBundle
             ->args([
                 service('security.csrf.token_manager'),
                 service('serializer'),
-                service('router'),
                 $config['csrf_id'],
+            ])
+            ->tag('kernel.event_subscriber');
+        $services->set(RedirectSubscriber::class)->tag('kernel.event_subscriber');
+        $services
+            ->set(ValidationSubscriber::class)
+            ->args([
+                service('router'),
                 service('serializer.name_converter.metadata_aware')->nullOnInvalid(),
             ])
             ->tag('kernel.event_subscriber');

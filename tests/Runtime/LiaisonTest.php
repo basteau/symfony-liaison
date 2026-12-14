@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Kuleuven\Liaison\Tests\Runtime;
 
 use Kuleuven\Liaison\Liaison;
+use Kuleuven\Liaison\Runtime\DocumentOptions;
+use Kuleuven\Liaison\Runtime\DocumentRenderer;
 use Kuleuven\Liaison\Runtime\SsrRenderer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -84,11 +86,15 @@ final class LiaisonTest extends TestCase
             'activity' => $liaison->live($activity, 'projects.42', 'renamed'),
             'count' => $liaison->live(static fn(): int => 3, 'projects', 'added', type: 'public'),
         ];
-        $render = static fn(): array => json_decode(
-            (string) $liaison->render('Show', $props)->getContent(),
-            true,
-            flags: JSON_THROW_ON_ERROR,
-        );
+        $render = static function () use ($liaison, $props): array {
+            /** @var array{props:array<string, mixed>,liveProps:array<string,array{listeners:list<array{channel:array{type:string}}> }>, deferredProps?:array} $response */
+            $response = json_decode(
+                (string) $liaison->render('Show', $props)->getContent(),
+                true,
+                flags: JSON_THROW_ON_ERROR,
+            );
+            return $response;
+        };
         $page = $render();
         self::assertSame(0, $loads);
         self::assertSame(3, $page['props']['count']);
@@ -138,10 +144,12 @@ final class LiaisonTest extends TestCase
         return new Liaison(
             $requests,
             new Serializer(),
-            $twig,
-            $csrf,
-            new SsrRenderer($http, url: 'http://localhost:13714'),
-            ssrEnabled: $ssrEnabled,
+            new DocumentRenderer(
+                $twig,
+                $csrf,
+                new SsrRenderer($http, url: 'http://localhost:13714'),
+                new DocumentOptions(ssrEnabled: $ssrEnabled),
+            ),
         );
     }
 }

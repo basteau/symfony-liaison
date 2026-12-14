@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Tests\Runtime;
 
-use Kuleuven\Liaison\Runtime\LiaisonSubscriber;
+use Kuleuven\Liaison\Runtime\RedirectSubscriber;
 use Kuleuven\Liaison\Runtime\RouteKind;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -48,7 +48,7 @@ final class RedirectTest extends TestCase
             HttpKernelInterface::MAIN_REQUEST,
             $response,
         );
-        LiaisonSubscriber::onResponse($event);
+        RedirectSubscriber::onResponse($event);
 
         return $response;
     }
