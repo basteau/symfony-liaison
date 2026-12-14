@@ -1,3 +1,4 @@
+/* oxlint-disable vitest/max-expects -- Verify the full journey in one browser session and compare both simultaneous renders. */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 
@@ -29,7 +30,14 @@ const render = async (locale: string, name: string) => {
       version: "browser",
       props: {
         errors: {},
-        liaison: { locale, baseUrl: "" },
+        liaison: {
+          locale,
+          baseUrl: `/${locale}`,
+          host: `${locale}.example.test`,
+          scheme: locale === "fr" ? "https" : "http",
+          httpPort: 8080,
+          httpsPort: 8443,
+        },
         viewer: name,
         compact: false,
         projects: [{ id: "42", name }],
@@ -37,9 +45,9 @@ const render = async (locale: string, name: string) => {
     }),
   });
 
-  const result: { body: string } = await response.json();
+  const result: { body: string; head: string[] } = await response.json();
 
-  return result.body;
+  return result.head.join("") + result.body;
 };
 
 describe("Mixed Symfony application", () => {
@@ -69,8 +77,10 @@ describe("Mixed Symfony application", () => {
 
     expect(english).toMatch(/Hello, Orchard!.*1 project<\/span>/su);
     expect(english).not.toContain("Verger");
+    expect(english).toContain('href="http://en.example.test:8080/en/projects"');
     expect(french).toMatch(/Bonjour, Verger !.*1 projet<\/span>/su);
     expect(french).not.toContain("Orchard");
+    expect(french).toContain('href="https://fr.example.test:8443/fr/projects"');
   });
 
   it("login, persistent layout, validation, JSON, SSR and CSR recovery", async ({
@@ -94,6 +104,12 @@ describe("Mixed Symfony application", () => {
     onTestFinished(() => browser.close());
     const page = await browser.newPage({ baseURL: origin });
     const errors: string[] = [];
+    const reads: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().startsWith(`${origin}/data/`)) {
+        reads.push(request.url());
+      }
+    });
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (e) => {
       if (/hydration.*mismatch/iu.test(e.text())) {
@@ -108,6 +124,9 @@ describe("Mixed Symfony application", () => {
     await page.locator("#app[data-server-rendered]").waitFor();
     await page.getByText("Hello, alice!").waitFor();
     await page.getByText("2 projects", { exact: true }).waitFor();
+    await expect(
+      page.locator('link[rel="canonical"]').getAttribute("href")
+    ).resolves.toBe(`${origin}/projects`);
     const nav = page.locator("[aria-controls=sections]");
     await nav.click();
     await page.locator("#sections").waitFor({ state: "hidden" });
@@ -129,6 +148,7 @@ describe("Mixed Symfony application", () => {
     await page.goBack();
     await page.waitForURL("**/projects");
     const search = page.getByRole("searchbox");
+    expect(reads).toStrictEqual([]);
     await search.fill("x");
     await page.getByText("Enter a longer search term.").waitFor();
     await search.fill(title);

@@ -1,6 +1,5 @@
 import { readContext } from "@kuleuven/liaison-vue";
 import type { LiaisonOptions, PageContext } from "@kuleuven/liaison-vue";
-import { createRouter } from "@symfony/ux-router";
 import { createTranslator } from "@symfony/ux-translator";
 import type {
   DomainsOf,
@@ -11,8 +10,9 @@ import type {
 } from "@symfony/ux-translator";
 import type { DefineComponent } from "vue";
 
-import { defaultLocale, routes } from "./routes/index.js";
 import { loadTranslations } from "./translations/loader.js";
+
+const defaultLocale = "__LIAISON_DEFAULT_LOCALE__";
 
 // UX Translator supplies the key and parameter types. Require values for placeholders.
 type Catalog = Awaited<ReturnType<typeof loadTranslations>>["messages"];
@@ -50,12 +50,6 @@ const createContext = async ({
     parameters: { _locale: locale },
   };
 
-  const { path } = createRouter({
-    routes,
-    defaultLocale,
-    context: routing,
-  });
-
   const catalog = await loadTranslations(locale);
 
   const { trans }: { trans: Translate } = createTranslator({
@@ -63,19 +57,36 @@ const createContext = async ({
     locale,
   });
 
-  return { path, trans, routing, defaultLocale };
+  return { trans, routing, defaultLocale };
 };
 
 export const useContext = () =>
   readContext<Awaited<ReturnType<typeof createContext>>>();
+
+const pages: LiaisonOptions["pages"] = {};
+
+const groups: [string, Record<string, () => Promise<DefineComponent>>][] = [
+  /*__LIAISON_PAGE_GROUPS__*/
+];
+
+for (const [prefix, files] of groups) {
+  for (const [file, load] of Object.entries(files)) {
+    const name = prefix + file.slice(2, -4);
+
+    if (Object.hasOwn(pages, name)) {
+      throw new Error(
+        `[Liaison] Duplicate page ${name}. Check liaison.page_dirs.`
+      );
+    }
+
+    pages[name] = load;
+  }
+}
 
 export const defineLiaison = (
   options: Pick<LiaisonOptions, "layout" | "live"> = {}
 ): LiaisonOptions => ({
   ...options,
   createContext,
-  pages: import.meta.glob<DefineComponent>("./pages/**/*.vue", {
-    base: "../",
-    import: "default",
-  }),
+  pages,
 });

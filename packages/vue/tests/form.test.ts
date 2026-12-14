@@ -34,7 +34,6 @@ const endpoint: Endpoint<
 const create = () => {
   const app = createSSRApp({});
   installLiaison(app, {
-    path: undefined,
     trans: undefined,
     defaultLocale: "en",
     routing: {

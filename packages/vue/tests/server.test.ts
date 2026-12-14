@@ -33,8 +33,8 @@ describe("Vue server rendering", () => {
 
     const options = {
       createContext: () =>
-        Promise.resolve({ path: undefined, trans: undefined }),
-      pages: { "./pages/Show.vue": () => Promise.resolve(view) },
+        Promise.resolve({ routing: {}, defaultLocale: "en", trans: undefined }),
+      pages: { Show: () => Promise.resolve(view) },
     };
 
     const before = router.activePolls;

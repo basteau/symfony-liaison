@@ -57,7 +57,6 @@ const mutation: Endpoint<
 };
 
 const context = {
-  path: undefined,
   trans: undefined,
   defaultLocale: "en",
   routing: { host: "example.test", scheme: "https" },

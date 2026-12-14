@@ -10,7 +10,7 @@ const sources =
 
 const run = promisify(execFile);
 
-export const liaison = (): Plugin => ({
+export const liaison = ({ watch = [] }: { watch?: string[] } = {}): Plugin => ({
   name: "symfony-liaison",
   apply: "serve",
   configureServer({ config, watcher }) {
@@ -42,10 +42,13 @@ export const liaison = (): Plugin => ({
     };
 
     watcher.on("all", async (event, file) => {
+      const relative = normalizePath(path.relative(config.root, file));
+
       if (
         event !== "addDir" &&
         event !== "unlinkDir" &&
-        sources.test(normalizePath(path.relative(config.root, file)))
+        (sources.test(relative) ||
+          watch.some((pattern) => path.matchesGlob(relative, pattern)))
       ) {
         await generate();
       }

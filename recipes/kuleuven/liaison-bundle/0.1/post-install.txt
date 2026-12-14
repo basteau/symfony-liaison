@@ -1,2 +1,3 @@
   * Run <info>php bin/console liaison:install</> to connect Vue and Vite.
   * Run <info>pnpm install && pnpm build</> to generate types and build the frontend.
+  * Import controller methods and DTOs through <info>#liaison/Controller/…</> and <info>#liaison/Dto/…</>. Import native components from <info>@inertiajs/vue3</>.

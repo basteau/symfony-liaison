@@ -18,7 +18,7 @@ const { loading } = useProp("projects");
 
 usePoll<Props>(30_000, { only: ["projects"] });
 
-const { path } = useRouter();
+const { path, url } = useRouter();
 const { trans } = useTranslator();
 const compact = ref(initialCompact);
 
@@ -41,7 +41,9 @@ const save = async () => {
 </script>
 
 <template>
-  <Head :title="trans('ui.projects')" />
+  <Head :title="trans('ui.projects')">
+    <link rel="canonical" :href="url(Projects.index)" />
+  </Head>
   <header>
     <h1>{{ trans("ui.projects") }}</h1>
     <span class="count">{{

@@ -19,19 +19,25 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
 
 final class ContractGeneratorTest extends TestCase
 {
+    private function path(string $class, string $method = ''): string
+    {
+        return str_replace('\\', '/', $class) . ($method ? '/' . $method : '') . '.ts';
+    }
+
     public function testPageRoutesAreIndependentOfRenderExpressions(): void
     {
         $routes = new RouteCollection();
         $routes->add('post_show', $this->route('show', 'GET', '/posts/{id}'));
         $routes->add('post_preview', $this->route('preview', 'GET', '/preview')->setOption('expose', false));
         $routes->add('other', new Route('/other'));
-        $files = (new ContractGenerator())->generate($routes);
-
-        self::assertSame("export {}\n", $files['contracts.ts']);
-        self::assertStringContainsString('GET /posts/{id} (post_show) — ' . Blog::class . '::show', $files['liaison.ts']);
-        self::assertStringContainsString('name: "post_show", params: { id: number', $files['liaison.ts']);
-        self::assertStringNotContainsString('post_preview', $files['liaison.ts']);
-        self::assertStringNotContainsString('other', $files['liaison.ts']);
+        $files = new ContractGenerator()->generate($routes);
+        $source = $files[$this->path(Blog::class, 'show')];
+        self::assertStringContainsString('"name":"post_show"', $source);
+        self::assertStringContainsString('Endpoint<{ id: number }', $source);
+        self::assertStringNotContainsString('post_preview', implode('', $files));
+        self::assertArrayNotHasKey('api.ts', $files);
+        self::assertArrayNotHasKey('contracts.ts', $files);
+        self::assertStringNotContainsString('Controller', $files['liaison.ts']);
     }
 
     public function testBindsTheDeclaredInputAndResultToTheCorrectTransport(): void
@@ -39,74 +45,88 @@ final class ContractGeneratorTest extends TestCase
         $routes = new RouteCollection();
         $routes->add('rename_post', $this->route('rename', 'POST', '/posts/{id}'));
         $routes->add('search_posts', $this->route('search', 'GET', '/search')->setDefault('_format', 'json'));
-        $files = (new ContractGenerator())->generate($routes);
-
-        self::assertStringContainsString('export type RenameInput = { newTitle: string }', $files['contracts.ts']);
-        self::assertStringContainsString('export type FilterInput = { q?: string }', $files['contracts.ts']);
-        self::assertStringNotContainsString("from './api'", $files['liaison.ts']);
-        self::assertStringContainsString('export type History = { entries: Post[] }', $files['contracts.ts']);
-        self::assertStringContainsString('export type Post = { id: string; title: string | null; state: State }', $files['contracts.ts']);
-        self::assertStringContainsString('export type State = "draft" | "published"', $files['contracts.ts']);
-        self::assertStringContainsString('POST /posts/{id} (rename_post) — ' . Blog::class . '::rename', $files['api.ts']);
-        self::assertStringContainsString('useRenamePostForm(initial: Contracts.RenameInput)', $files['api.ts']);
-        self::assertStringContainsString('path("rename_post", params)', $files['api.ts']);
-        self::assertStringContainsString('Liaison.useRequest<Contracts.FilterInput, Contracts.History>', $files['api.ts']);
-        self::assertStringContainsString('path("search_posts")', $files['api.ts']);
+        $files = new ContractGenerator()->generate($routes);
+        self::assertStringContainsString(
+            'export type RenameInput = { newTitle: string }',
+            $files[$this->path(Rename::class)],
+        );
+        self::assertStringContainsString(
+            'export type FilterInput = { q?: string }',
+            $files[$this->path(Filter::class)],
+        );
+        self::assertStringContainsString(
+            'export type History = { entries: Post[] }',
+            $files[$this->path(History::class)],
+        );
+        self::assertStringContainsString(
+            'export type Post = { id: string; title: string | null; state: State }',
+            $files[$this->path(Post::class)],
+        );
+        self::assertStringContainsString(
+            'export type State = "draft" | "published"',
+            $files[$this->path(State::class)],
+        );
+        self::assertStringContainsString(
+            "RenameInput, undefined, 'form', 'post'",
+            $files[$this->path(Blog::class, 'rename')],
+        );
+        self::assertStringContainsString(
+            "FilterInput, undefined, History, 'query', 'get'",
+            $files[$this->path(Blog::class, 'search')],
+        );
     }
 
     public function testDiscoversFrontendDtosAndTheirNestedTypesWithoutAnEndpoint(): void
     {
-        $files = (new ContractGenerator())->generate(new RouteCollection(), __DIR__ . '/Frontend');
-
-        self::assertStringContainsString('export type Feed = { posts: Post[] }', $files['contracts.ts']);
-        self::assertStringContainsString('export type Post = { id: string; title: string | null; state: State }', $files['contracts.ts']);
-        self::assertStringNotContainsString('Filter', $files['contracts.ts']);
-    }
-
-    public function testContextIsAValidRequestName(): void
-    {
-        $routes = new RouteCollection();
-        $routes->add('context', $this->route('search', 'GET', '/context')->setDefault('_format', 'json'));
-        $api = (new ContractGenerator())->generate($routes)['api.ts'];
-
-        self::assertStringContainsString('export function useContext(', $api);
-        self::assertStringContainsString('const { path } = readContext()', $api);
+        $files = new ContractGenerator()->generate(new RouteCollection(), __DIR__ . '/Frontend');
+        self::assertStringContainsString(
+            'export type Feed = { posts: Post[] }',
+            $files[$this->path(Frontend\Blog\Feed::class)],
+        );
+        self::assertArrayHasKey($this->path(Post::class), $files);
+        self::assertArrayNotHasKey($this->path(Filter::class), $files);
     }
 
     public function testInputDefaultsDoNotMakeResultFieldsOptional(): void
     {
         $routes = new RouteCollection();
         $routes->add('filter', $this->route('filter', 'GET', '/filter')->setDefault('_format', 'json'));
-        $files = (new ContractGenerator())->generate($routes);
-
-        self::assertStringContainsString('export type FilterInput = { q?: string }', $files['contracts.ts']);
-        self::assertStringContainsString('export type Filter = { q: string }', $files['contracts.ts']);
-        self::assertStringContainsString('Liaison.useRequest<Contracts.FilterInput, Contracts.Filter>', $files['api.ts']);
+        $files = new ContractGenerator()->generate($routes);
+        self::assertStringContainsString(
+            'export type FilterInput = { q?: string }',
+            $files[$this->path(Filter::class)],
+        );
+        self::assertStringContainsString('export type Filter = { q: string }', $files[$this->path(Filter::class)]);
     }
 
-    public function testKeyedQueriesUseTheWireShapeAndRequireOnlyMandatoryPageQueries(): void
+    public function testKeyedQueriesPreserveWireShapeAndRequiredness(): void
     {
         $routes = new RouteCollection();
         $routes->add('lookup', $this->route('lookup', 'GET', '/lookup')->setDefault('_format', 'json'));
         $routes->add('browse', $this->route('browse', 'GET', '/browse'));
         $routes->add('archive', $this->route('archive', 'GET', '/archive'));
-        $files = (new ContractGenerator())->generate($routes);
-
-        self::assertStringContainsString('useLookup(initial: { filter: Contracts.FilterInput })', $files['api.ts']);
-        self::assertStringContainsString('name: "browse", params: {', $files['liaison.ts']);
-        self::assertStringContainsString('_query: { filter: Contracts.FilterInput }', $files['liaison.ts']);
-        self::assertStringContainsString('name: "archive", params?: {', $files['liaison.ts']);
-        self::assertStringContainsString('_query?: Contracts.FilterInput', $files['liaison.ts']);
+        $files = new ContractGenerator()->generate($routes);
+        self::assertStringContainsString(
+            '{ filter: FilterInput } | undefined',
+            $files[$this->path(Blog::class, 'lookup')],
+        );
+        self::assertStringContainsString(
+            'Endpoint<undefined, { filter: FilterInput },',
+            $files[$this->path(Blog::class, 'browse')],
+        );
+        self::assertStringContainsString(
+            'Endpoint<undefined, FilterInput | undefined,',
+            $files[$this->path(Blog::class, 'archive')],
+        );
     }
 
     public function testListErrorNamesTheDtoFieldAndShowsTheExpectedAnnotation(): void
     {
         $routes = new RouteCollection();
         $routes->add('invalid', $this->route('invalid', 'GET', '/invalid')->setDefault('_format', 'json'));
-
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('InvalidList::items with /** @var list<Item> */');
-        (new ContractGenerator())->generate($routes);
+        new ContractGenerator()->generate($routes);
     }
 
     private function route(string $method, string $verb, string $path): Route
@@ -132,29 +152,39 @@ final readonly class Post
         public string $id,
         public ?string $title,
         public State $state,
-        #[Ignore] public string $secret,
+        #[Ignore]
+        public string $secret,
     ) {}
 }
 
 final readonly class History
 {
     /** @param list<Post> $entries */
-    public function __construct(public array $entries) {}
+    public function __construct(
+        public array $entries,
+    ) {}
 }
 
 final readonly class Rename
 {
-    public function __construct(#[SerializedName('newTitle')] public string $title) {}
+    public function __construct(
+        #[SerializedName('newTitle')]
+        public string $title,
+    ) {}
 }
 
 final readonly class Filter
 {
-    public function __construct(public string $q = '') {}
+    public function __construct(
+        public string $q = '',
+    ) {}
 }
 
 final readonly class InvalidList
 {
-    public function __construct(public array $items) {}
+    public function __construct(
+        public array $items,
+    ) {}
 }
 
 final class Blog

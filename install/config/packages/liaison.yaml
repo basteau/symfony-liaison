@@ -5,9 +5,6 @@ framework:
 liaison:
   csrf_id: liaison
 
-ux_router:
-  dump_directory: "%kernel.project_dir%/frontend/generated/routes"
-
 ux_translator:
   dump_directory: "%kernel.project_dir%/frontend/generated/translations"
   domains: [messages]

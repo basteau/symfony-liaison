@@ -12,7 +12,7 @@
     "build": "pnpm run build:vue && pnpm --dir fixtures/app run build",
     "build:ssr": "pnpm run build && pnpm --dir fixtures/app run build:ssr",
     "check:php": "pnpm run php:deps && pnpm --dir fixtures/app run php:deps && vendor/bin/mago fmt --check && vendor/bin/mago lint && vendor/bin/mago analyze && vendor/bin/phpunit && cd fixtures/app && vendor/bin/phpunit",
-    "check:vue": "pnpm run build && pnpm exec ultracite check && pnpm --dir fixtures/app run typecheck && pnpm --dir packages/vue run test",
+    "check:vue": "pnpm run php:deps && pnpm run build && pnpm exec ultracite check && pnpm --dir fixtures/app run typecheck && pnpm --dir packages/vue run test",
     "check": "pnpm run check:vue && pnpm run check:php",
     "test:browser": "pnpm run build:ssr && pnpm --dir fixtures/app run test:browser",
     "fix": "pnpm run php:deps && vendor/bin/mago fmt && pnpm exec ultracite fix",

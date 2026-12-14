@@ -1,3 +1,5 @@
+import type { Routes } from "@symfony/ux-router";
+
 /** A generated endpoint carries wire types without a runtime DTO schema. */
 export interface Endpoint<
   Params = unknown,
@@ -13,15 +15,7 @@ export interface Endpoint<
   readonly capability: Capability;
   readonly variables: readonly string[];
   readonly localized: Localized;
-  readonly routes: Record<
-    string,
-    {
-      tokens: unknown[][];
-      defaults: object;
-      hostTokens: unknown[][];
-      schemes: string[];
-    }
-  >;
+  readonly routes: Routes;
   readonly diagnostic?: string;
   readonly __types?: {
     params: Params;

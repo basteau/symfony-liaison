@@ -16,7 +16,7 @@ final class GeneratedFiles
     public function write(string $directory, array $files): void
     {
         $directory = rtrim($directory, '/');
-        $this->checkPath($directory);
+        $this->checkPath($directory, true);
         $manifest = $directory . '/' . self::MANIFEST;
         $this->checkPath($manifest);
         $previous = is_file($manifest)
@@ -60,17 +60,14 @@ final class GeneratedFiles
         }
     }
 
-    private function checkPath(string $path): void
+    private function checkPath(string $path, bool $directory = false): void
     {
         for ($current = $path; $current !== '.' && $current !== '/'; $current = dirname($current)) {
             if (is_link($current)) {
                 throw new LogicException("Refusing symlink in generated path: $current.");
             }
         }
-        if (is_dir($path)) {
-            return;
-        }
-        if (file_exists($path) && !is_file($path)) {
+        if (file_exists($path) && !($directory ? is_dir($path) : is_file($path))) {
             throw new LogicException("Not a regular generated file: $path.");
         }
     }

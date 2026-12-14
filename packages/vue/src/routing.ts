@@ -1,7 +1,7 @@
 import { createRouter } from "@symfony/ux-router";
-import type { QueryValue, RequestContext, Routes } from "@symfony/ux-router";
+import type { QueryValue, RequestContext } from "@symfony/ux-router";
 
-import { useLiaison } from "./context.js";
+import { readContext } from "./context.js";
 import type { Endpoint } from "./endpoint.js";
 
 export type Wire<E extends Endpoint> = NonNullable<E["__types"]>;
@@ -76,9 +76,8 @@ export const bindRouter = ({ routing, defaultLocale }: RoutingContext) => {
         : { _locale: undefined },
     };
 
-    // SAFETY: RouteDefinitions emits the official UX Router token representation.
     const router = createRouter({
-      routes: endpoint.routes as Routes,
+      routes: endpoint.routes,
       defaultLocale,
       context,
     });
@@ -108,4 +107,4 @@ export const bindRouter = ({ routing, defaultLocale }: RoutingContext) => {
   return { path, url, action };
 };
 
-export const useRouter = () => bindRouter(useLiaison<RoutingContext>());
+export const useRouter = () => bindRouter(readContext<RoutingContext>());

@@ -1,6 +1,16 @@
 # Symfony Liaison
 
-A local Symfony bundle and Vue 3 package for Inertia v3. Symfony owns routes, authorization, input validation and DTOs. Vue pages live in `frontend/pages/`. The build writes the TypeScript contracts, UX Router data and translations to `frontend/generated/`.
+Build Vue 3 pages in a Symfony app with Inertia v3. Write the route, validation and DTOs in PHP, then import the controller method in Vue. Renaming a Symfony route keeps that import working as long as the method has one route.
+
+| What do you need? | Start here |
+| --- | --- |
+| Data for the first render | [Page props and deferred props](#render-a-page) |
+| A link or visit | [`useRouter()`](#build-a-link) |
+| Save and follow a redirect | [`useForm(Projects.rename, initial)`](#render-a-page) |
+| JSON when a value changes | [`useQuery(Projects.search, options)`](#search-as-you-type) |
+| JSON after a button click | [`useMutation(Projects.updatePreferences)`](#save-without-navigating) |
+
+[Run the fixture](#run-the-example) · [Install in your app](#add-liaison-to-a-symfony-app-with-flex) · [Choose your folders](#choose-your-folders) · [Upgrade](#upgrade-an-existing-app)
 
 Both local packages use the temporary vendor `kuleuven`. [Composer](https://getcomposer.org/doc/04-schema.md#name) uses `kuleuven/liaison-bundle` at the repository root. [npm](https://docs.npmjs.com/cli/v11/using-npm/scope/) prefixes scopes with `@`, giving [`@kuleuven/liaison-vue`](packages/vue). Both are unpublished.
 
@@ -22,7 +32,7 @@ For hot reload, use `devenv up` after setup, or run `pnpm run serve` and `pnpm d
 
 ## Add Liaison to a Symfony app with Flex
 
-Use an existing Symfony 7.4 or 8.x app with Flex, PHP 8.5 and a session for redirected form errors. Both packages are local. Existing frontends need Inertia core and Vue adapter 3.11 or newer within v3. With this checkout next to your app, run these commands **from the app root**.
+The fixture uses Symfony 7.4. Start with Flex, PHP 8.5 and a session for redirected form errors. Existing frontends need Inertia core and Vue adapter 3.11 or newer within v3. With this checkout next to your app, run these commands **from the app root**. For a different folder structure, [configure it](#choose-your-folders) before `liaison:install`.
 
 ```sh
 pnpm --dir ../symfony-liaison install --frozen-lockfile
@@ -36,11 +46,11 @@ pnpm build
 
 Composer brings in Reprise, UX Router, UX Translator and Twig. Flex handles bundle registration. The installer connects the local Vue package, adds missing npm scripts and imports, and creates the [frontend starter](install/frontend), [Vite config](install/vite.config.mts) and [Symfony settings](install/config/packages/liaison.yaml). The starter uses its own stateless CSRF ID `liaison`. It exports only `ui.*` messages by default.
 
-Run `php bin/console liaison:install` again to fill in missing files. Existing pages, settings, scripts, imports and dependency versions are preserved. If the command reports conflicts, merge the relevant parts of the [npm defaults](install/package.json) or Vite config before building. Keep existing entry points for other parts of your app. The default [Twig shell](templates/app.html.twig) expects the Reprise entry `app` to load `frontend/app.ts`. Use `liaison.template` for a custom shell.
+Run `php bin/console liaison:install` again to fill in missing files. The installer preserves custom settings, scripts, imports, pages and dependencies. Resolve reported conflicts against the [npm defaults](install/package.json) and [Vite config](install/vite.config.mts) before building. The default [Twig shell](templates/app.html.twig) expects the Reprise entry `app` to load `frontend/app.ts`. Use `liaison.template` for a custom shell.
 
 ### Try the first page
 
-Setup leaves your routes alone. With Symfony’s usual attribute route import, save this as `src/Controller/AboutController.php` and open `/about`.
+Setup leaves your routes alone. With Symfony’s usual attribute route import, save this as `src/Controller/AboutController.php`.
 
 ```php
 <?php
@@ -62,7 +72,19 @@ final class AboutController
 }
 ```
 
-Run `pnpm dev` during development or `pnpm generate` to refresh types once. In Vue, `useLiaison().path("about")` now resolves the named route. Use `pnpm typecheck` to check your pages.
+Run `pnpm generate`, then `pnpm typecheck`. Open `/about` on your Symfony server: the starter page says “Symfony and Vue are connected.” To link to it from another page, import the invokable controller as a default export:
+
+```vue
+<script setup lang="ts">
+import { Link } from '@inertiajs/vue3'
+import { useRouter } from '#liaison'
+import about from '#liaison/Controller/AboutController'
+
+const { path } = useRouter()
+</script>
+
+<template><Link :href="path(about)">About</Link></template>
+```
 
 `_liaison` enables Liaison request handling. `expose` makes a route available in JavaScript. For a whole controller directory, set those two options once on a [dedicated route import](fixtures/app/config/routes.yaml) instead of each class. Exclude that directory from overlapping imports.
 
@@ -72,13 +94,73 @@ The [Flex recipe](recipes/kuleuven/liaison-bundle/0.1) is source for a [recipe r
 
 If the command is missing, check that Flex is active and compare your bundle registrations with [the example](fixtures/app/config/bundles.php). In an app without Flex, register Liaison, Reprise, UX Router, UX Translator and Twig there before running the installer.
 
+### Choose your folders
+
+Controllers can live anywhere Symfony registers routes. Liaison reads the final route collection and follows mapped inputs and JSON return types through Composer. You only need to list directories for **additional page DTOs**. Keep those directories specific to public data: each concrete class there becomes a TypeScript type.
+
+| Setting under `liaison` | Default | What it controls |
+| --- | --- | --- |
+| `frontend_dir` | `frontend` | Starter entries, app configuration and TypeScript project |
+| `generated_dir` | `<frontend_dir>/generated` | Generated modules, relative to the project root |
+| `page_dirs` | `{'*': '<frontend_dir>/pages'}` | Page name prefix → Vue directory, loaded lazily |
+| `dto_dirs` | `[src/Dto/Frontend]` | Directories scanned recursively; `[]` for route DTOs only |
+| `namespaces` | `{'*': App}` | Import prefix → PHP namespace; `'*'` means no extra prefix |
+
+For example, keep a shared UI in `assets/web` and put each feature’s pages and read models together. Use project-relative paths. If you already have Symfony configuration, merge these keys into it:
+
+```yaml
+# config/packages/liaison.yaml
+framework:
+  csrf_protection:
+    stateless_token_ids: [liaison]
+
+liaison:
+  csrf_id: liaison
+  frontend_dir: assets/web
+  generated_dir: assets/contracts
+  page_dirs:
+    '*': assets/web/screens
+    Catalog: modules/Catalog/UI/Pages
+    Orders: modules/Orders/UI/Pages
+  dto_dirs: [modules/Catalog/UI/View, modules/Orders/UI/View]
+  namespaces:
+    '*': App
+    Catalog: 'Company\Catalog'
+    Orders: 'Company\Orders'
+
+ux_translator:
+  dump_directory: '%kernel.project_dir%/assets/contracts/translations'
+  domains: [messages]
+  keys_patterns: ['ui.*']
+```
+
+`$liaison->render('Catalog/Show')` now loads `modules/Catalog/UI/Pages/Show.vue`. Import `Company\Catalog\UI\BrowseController` from `#liaison/Catalog/UI/BrowseController`. The module path follows the namespace even if the class lives in a different folder. Keep your Composer autoloading, service definitions and Symfony route imports in charge of finding PHP classes.
+
+Run `php bin/console liaison:install` to create missing files and package imports. For PHP outside `src/`, add `liaison({ watch: ['modules/**/*.php'] })` in place of `liaison()` in your Vite plugins. Use `pnpm generate` to refresh manually. If you move an existing project, move your own files, adjust the client and SSR entries and `tsconfig.json`, and reconcile installer warnings in `package.json`. Point UX Translator at `<generated_dir>/translations` and ignore the generated directory in Git. The installer preserves existing files.
+
 ### Vue imports
 
 The installer sets up [package imports](https://nodejs.org/api/packages.html#subpath-imports) in `package.json` and [TypeScript bundler resolution](install/frontend/tsconfig.json).
 
-- `#liaison` exports `defineLiaison`, `useLiaison`, `Head`, `Link`, `Deferred`, `router`, `usePage`, `useProp` and `usePoll`.
-- Import forms and requests from `#liaison/api` in the pages that use them. A layout importing the API would make those helpers part of startup.
-- Use `import type` from `#liaison/types` for DTOs. These imports disappear from the JavaScript build.
+```json
+{
+  "imports": {
+    "#liaison": "./frontend/generated/liaison.ts",
+    "#liaison/*": "./frontend/generated/App/*.ts"
+  }
+}
+```
+
+Replace `App\` with `#liaison/`, change backslashes to slashes and keep the case. Import one method by name or use a namespace for several. The examples below use the fixture’s [ProjectsController](fixtures/app/src/Controller/Projects/ProjectsController.php). Keep static references like `Projects.show` so the bundler can drop unused methods.
+
+```ts
+import { Link, Head, Deferred, router, usePage, useProp } from '@inertiajs/vue3'
+import { useRouter, useTranslator, useForm, useQuery, useMutation, usePoll, defineLiaison } from '#liaison'
+import * as Projects from '#liaison/Controller/Projects/ProjectsController'
+import type { ProjectView } from '#liaison/Dto/Frontend/ProjectView'
+```
+
+Keep this map in `package.json` only. Edit `frontend/liaison.ts` for app settings. `frontend/generated/` is build output. `pnpm generate` works without Vite; `pnpm dev` also watches PHP, configuration and translation changes.
 
 Set the default layout once in [frontend/liaison.ts](fixtures/app/frontend/liaison.ts) with `defineLiaison({ layout: AppLayout })`. The [browser](fixtures/app/frontend/app.ts) and [SSR](fixtures/app/frontend/ssr.ts) entries share lazy page imports. Each app gets its own router and translator.
 
@@ -99,24 +181,27 @@ Put public page DTOs in [src/Dto/Frontend/](fixtures/app/src/Dto/Frontend/), inc
 
 ```vue
 <script setup lang="ts">
-import { Deferred, Head } from "#liaison"
-import { useProjectRenameForm } from "#liaison/api"
-import type { ActivityList, ProjectView } from "#liaison/types"
+import { Deferred, Head } from '@inertiajs/vue3'
+import { useForm } from '#liaison'
+import { rename } from '#liaison/Controller/Projects/ProjectsController'
+import type { ActivityList } from '#liaison/Dto/Frontend/ActivityList'
+import type { ProjectView } from '#liaison/Dto/Frontend/ProjectView'
 
 const { project, activity } = defineProps<{
   project: ProjectView
   activity?: ActivityList
 }>()
 
-const { form, submit } = useProjectRenameForm({ name: project.name })
+const form = useForm(rename, { name: project.name })
 </script>
 
 <template>
   <Head :title="project.name" />
-  <form @submit.prevent="submit({ id: project.id })">
+  <form @submit.prevent="form.submit({ id: project.id }, { preserveScroll: true })">
     <label for="name">Project name</label>
     <input id="name" v-model="form.name" @input="form.clearErrors('name')" />
     <p v-if="form.errors.name" role="alert">{{ form.errors.name }}</p>
+    <p v-if="form.errors._form" role="alert">{{ form.errors._form }}</p>
     <button :disabled="form.processing">Save</button>
   </form>
   <Deferred data="activity">
@@ -126,7 +211,9 @@ const { form, submit } = useProjectRenameForm({ name: project.name })
 </template>
 ```
 
-The [full example](fixtures/app/frontend/pages/Projects/Show.vue) includes translations and navigation. Use `?` for props absent on the first visit and `| null` for present but nullable values. When migrating from generated page types, replace `ProjectsShowProps` with the local declaration above.
+The [full example](fixtures/app/frontend/pages/Projects/Show.vue) includes translations, inline failure reporting and navigation. Use `?` for props absent on the first visit and `| null` for present but nullable values. Keep shared props and flash types in your [Inertia augmentation](fixtures/app/frontend/inertia.d.ts).
+
+For a redirecting write, declare `RedirectResponse` and map the body with `#[MapRequestPayload]`. Initialize every required field and every optional field you intend to edit, even if its initial value is `undefined`. Inertia tracks only seeded fields in `data()` and `isDirty`. Use `form.submit()` or `form.submit(options)` for a static route. The form also exposes `progress`, `wasSuccessful`, `recentlySuccessful`, `reset()`, `clearErrors()` and `cancel()`. Keep the method and URL on the server.
 
 **Debugging props.** TypeScript checks DTO fields. PHP prop names and Vue declarations are independent. In development, Liaison warns about missing required props with the page path and keys received. Vue checks runtime prop types where available. Neither checks the full nested payload at runtime. Cover important response shapes in [Symfony tests](fixtures/app/tests/MixedApplicationTest.php).
 
@@ -137,8 +224,9 @@ Use a partial reload when the data already belongs to the page. Return expensive
 **Poll when there is no event source.** The [project list](fixtures/app/frontend/pages/Projects/Index.vue) refreshes in place, keeping local edits and scroll position.
 
 ```ts
-import { usePoll, useProp } from "#liaison"
-import type { ProjectView } from "#liaison/types"
+import { useProp } from '@inertiajs/vue3'
+import { usePoll } from '#liaison'
+import type { ProjectView } from '#liaison/Dto/Frontend/ProjectView'
 
 interface Props {
   projects: ProjectView[]
@@ -227,61 +315,114 @@ ui.project_count: "{count, plural, =0 {No projects} one {# project} other {# pro
 ```
 
 ```ts
-import { useLiaison } from "#liaison"
+import { useTranslator } from '#liaison'
 
-const { trans } = useLiaison()
+const { trans } = useTranslator()
 trans("ui.greeting", { "%name%": "Ada" })
 trans("ui.project_count", { count: 2 })
 ```
 
 Add each locale under [translations/](fixtures/app/translations/) and run `pnpm generate`. The generated types check keys, required parameters and numeric counts. Use a normal link for a locale change so the new document loads the correct catalog. Use PHP’s Intl extension for server-side ICU formatting.
 
-### Navigate, submit or fetch
+### Build a link
 
-| Task | API | Example |
-| --- | --- | --- |
-| Navigate with history | `<Link :href="path('project_show', { id })">` | [Project list](fixtures/app/frontend/pages/Projects/Index.vue) |
-| Save then redirect | `const { form, submit } = useProjectRenameForm({ name })` followed by `submit({ id })` | [Rename](fixtures/app/frontend/pages/Projects/Show.vue) |
-| Fetch without navigating | `const { http, data, failure, execute } = useProjectSearch({ q: '' })` | [Search with cancellation](fixtures/app/frontend/components/ProjectSearch.vue) |
-| Update in place | `const saved = await execute()` from `useUpdatePreferences` | [Preferences](fixtures/app/frontend/pages/Projects/Index.vue) |
+Call the composables in setup. You can then use the returned functions in templates and event handlers. Symfony supplies the request origin, base path and locale to both the browser and the SSR renderer.
+
+```ts
+import { router } from '@inertiajs/vue3'
+import { useRouter } from '#liaison'
+import * as Projects from '#liaison/Controller/Projects/ProjectsController'
+
+const { path, url, action } = useRouter()
+const open = (id: string) => router.visit(path(Projects.show, { id }))
+path(Projects.index, { query: { page: 2 }, fragment: 'results' })
+path(Projects.show, { id: '42' }, { fragment: 'activity' })
+url(Projects.show, { id: '42' })
+action(Projects.show, { id: '42' }) // { method: 'get', url: '/projects/42' }
+```
+
+In a template, use `<Link :href="path(Projects.show, { id: project.id })">{{ project.name }}</Link>`. Pass path and host variables first, then options. For a route with only defaulted variables, omit the parameter object or pass `{}` before options. For static routes, options come first. Only declared variables enter the path. Put extra values in `query`; use `locale` only for localized routes. A language switch that needs a different catalog requires a full document navigation.
+
+`action` describes a known HTTP method and URL. It does not send a request or add CSRF headers. Use a bound form or mutation to write. If several routes point to one method, select a canonical name explicitly: `Projects.show['project_archive']`. For a single route, inspect `Projects.show.name` and `Projects.show.method`.
+
+### Search as you type
+
+For [project search](fixtures/app/frontend/components/ProjectSearch.vue), the controller declares a GET with `format: 'json'`, maps [SearchProjects](fixtures/app/src/Dto/SearchProjects.php) with `#[MapQueryString(validationFailedStatusCode: 422)]` and returns [SearchResults](fixtures/app/src/Dto/SearchResults.php). Symfony validates even a one-character term.
+
+```vue
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useQuery } from '#liaison'
+import { search } from '#liaison/Controller/Projects/ProjectsController'
+
+const term = ref('')
+const trimmed = computed(() => term.value.trim())
+const { data, errors, failure, isLoading, refetch } = useQuery(search, {
+  query: () => ({ q: trimmed.value }),
+  enabled: () => trimmed.value !== '',
+  debounce: 250,
+})
+</script>
+
+<template>
+  <form role="search" @submit.prevent="refetch()">
+    <input v-model="term" type="search" aria-label="Search projects" />
+    <button :disabled="isLoading">{{ failure ? 'Try again' : 'Search' }}</button>
+  </form>
+  <p v-if="errors.q || errors._form" role="alert">{{ errors.q || errors._form }}</p>
+  <p v-else-if="failure" role="alert">Search failed. Try again.</p>
+  <p v-else-if="isLoading" role="status">Searching…</p>
+  <p v-else-if="data?.items.length === 0">No matches</p>
+  <ul v-else-if="data">
+    <li v-for="item in data.items" :key="item.id">{{ item.name }}</li>
+  </ul>
+</template>
+```
+
+With no required inputs, `useQuery(search)` fetches once after mount. Reads stay idle during SSR and hydration. Pass values, refs or getters for `params`, `query` and `enabled`. For a nested route, use `params: () => ({ id: project.id })`. A new URL or disabled query clears stale results immediately. Debounce delays only the next start; `isLoading` tracks the request itself. Enter and the button skip the delay and reuse any identical in-flight read in this component.
+
+### Save without navigating
+
+Use a JSON write with `#[MapRequestPayload]` and a concrete response DTO. Keep the editable draft separate from the last saved value, as in [project preferences](fixtures/app/frontend/pages/Projects/Index.vue).
+
+```ts
+import { ref } from 'vue'
+import { useMutation } from '#liaison'
+import { updatePreferences } from '#liaison/Controller/Projects/ProjectsController'
+
+const props = defineProps<{ compact: boolean }>()
+const current = ref(props.compact)
+const draft = ref(props.compact)
+const { mutate, isLoading, errors, failure } = useMutation(updatePreferences)
+const save = async () => {
+  const saved = await mutate({ compact: draft.value })
+  if (saved !== undefined) current.value = saved.compact
+}
+```
+
+Bind the checkbox to `draft` and disable Save while `isLoading || draft === current`. Route inputs are resolved when you call `mutate`. Use `mutate()` for an empty payload. The same mutation refuses concurrent submissions. Leaving the component does not cancel a write, and writes never retry automatically.
 
 ### Validation, loading and retry
 
-Use `#[MapRequestPayload]` with a declared `RedirectResponse` for saves that navigate. Symfony chooses the success redirect. Invalid submissions return to a same-origin Liaison GET page. Without a valid return URL or session, Symfony keeps its original error.
-
-For in-place requests declare `format: 'json'` and a concrete DTO return type. Use `#[MapQueryString]` for GET or `#[MapRequestPayload]` for writes. Liaison converts mapped validation failures to 422 field errors. The response DTO types both `data.value` and the successful result of `await execute()`.
-
-| State | Redirecting form | JSON request |
+| State | Redirecting form | JSON query or mutation (in setup) |
 | --- | --- | --- |
-| In progress | `form.processing` | `http.processing` |
-| Field invalid | `form.errors.name` | `http.errors.q` |
-| Whole input invalid | `form.errors._form` | `http.errors._form` |
-| HTTP or network failure | `failure.value?.status` | `failure.value?.status` |
-| Try again with the current input | `submit({ id })` | `await execute()` |
+| In progress | `form.processing` | `isLoading.value` |
+| Field invalid | `form.errors.name` | `errors.value.q` or `errors.value.compact` |
+| Whole input invalid | `form.errors._form` | `errors.value._form` |
+| HTTP or network failure | `form.failure?.status` | `failure.value?.status` |
+| Try again | `form.submit({ id })` | `await refetch()` or `await mutate(body)` |
 
-Destructure `failure` alongside `form` or `http`. A failure carries the HTTP status, or `null` for a network failure. Validation uses the typed `onError(errors)` callback and field errors. Clear a corrected field with `form.clearErrors("name")`. For nested lists use `form.errors["members.0.email"]`. For inline form failures, return `false` from `onHttpException` and `onNetworkError` to avoid a second global notice. See [the rename form](fixtures/app/frontend/pages/Projects/Show.vue).
+Vue unwraps refs in templates. A failure carries the HTTP status, or `null` for a network failure. Mapped 422 errors use the first message for each field. Handled failures and superseded reads resolve to `undefined`; a successful JSON `null` is a result. For `#[MapQueryString(key: 'filter')]`, pass `query: { filter: { q: 'Vue' } }` and read `errors.value['filter.q']`. A nullable or defaulted controller argument makes the query optional.
 
-**Search as the user types.** Each new GET on the same binding cancels its predecessor. Leaving the component or calling `clearResult()` cancels outstanding reads. Clearing also removes the data, field errors and failure while keeping the edited input. Use a Vue watcher for the timing.
+Invalid redirecting forms return to a same-origin Liaison GET page. Without a valid return URL or session, Symfony keeps its original error. Use `form.clearErrors('name')` when a field changes. To show failures inline, return `false` from `onHttpException` and `onNetworkError` to suppress the layout’s global notice. See the [rename form](fixtures/app/frontend/pages/Projects/Show.vue).
 
-```ts
-import { watch } from "vue"
-import { useProjectSearch } from "#liaison/api"
+### Upgrade an existing app
 
-const { http, execute, clearResult, data, failure } = useProjectSearch({ q: "" })
+1. Save your current Composer and npm revisions, app configuration and builds. Upgrade both packages together and rerun `php bin/console liaison:install`. The installer removes the old exact API and types imports only when they still point to the previous defaults. Resolve warnings for custom mappings and scripts.
+2. Check the [import map](#vue-imports), then run `pnpm generate`. Move DTO imports to PHP paths and native components to Inertia. Replace the old combined composable with `useRouter()` and `useTranslator()`. Replace route strings and generated hooks with method imports and the helpers above. Move special URL keys into `query`, `fragment` and `locale` options.
+3. Run `pnpm typecheck`, `pnpm build` and, if enabled, `pnpm run build:ssr`. Deploy PHP, assets and renderer together. To roll back, restore both package revisions and the matching consumer source, configuration and builds. Regenerate in a clean build directory.
 
-watch(() => http.q, (q, _, onCleanup) => {
-  clearResult()
-  if (!q?.trim()) return
-  const timer = setTimeout(() => execute(), 250)
-  onCleanup(() => clearTimeout(timer))
-})
-```
-
-`execute()` resolves to `undefined` for validation, handled failures or cancellation. Show “no matches” only for a successful empty list. See [ProjectSearch.vue](fixtures/app/frontend/components/ProjectSearch.vue) for immediate submission and retry. Writes are never automatically canceled or retried. Disable the submit button while processing. A lost connection can leave the outcome of a write unknown.
-
-Generated input types have an `Input` suffix, for example `RenameProjectInput`. Response types keep the PHP class name. Initialize each editable field, including optional ones. If a top-level name overlaps an Inertia property such as `data`, `errors`, `processing` or `response`, give it a different wire name with Symfony’s `#[SerializedName]`.
-
-Use one mapped DTO per endpoint. With `#[MapQueryString(key: 'filter')]`, pass `{ filter: { q: 'Vue' } }` and read `http.errors['filter.q']`. For page links, put that object under `_query`. Make the controller argument nullable or supply a default if callers can omit the query.
+**Missing an import?** Check both route flags, the registered controller class, the [namespace mapping](#choose-your-folders) and capitalization. Run `php bin/console debug:router` and `pnpm generate`. A route with no single verb or an opaque response still has a URL; the generator explains which declaration is missing. Multiple mapped inputs, including a query and body on one write, have no typed transport. Broken DTOs stop generation. Input types use the suffix `Input` in the same file as the DTO, for example `import type { RenameProjectInput } from '#liaison/Dto/RenameProject'`. Only form fields must avoid Inertia form property names.
 
 ### CSRF and host behavior
 
@@ -331,4 +472,4 @@ Ship `public/build/` to the web tier and `var/ssr/`, the ESM package manifest an
 - Install Chromium with `pnpm --dir fixtures/app exec playwright install chromium`. Run `pnpm run test:browser` with ports 8137 and 13714 free. It owns its PHP and Node processes and uses a separate SQLite database.
 - `pnpm run pack:local` inspects the PHP ZIP and npm tarball from committed package and fixture sources. `pnpm run release:check` adds the isolated consumer install. Neither command publishes.
 - Use one HTTP method per exposed route. DTOs support public typed properties, nullable values, backed enums, Serializer `Ignore` and `SerializedName`, and PHPDoc `list<T>`. Custom serializer output may need a dedicated DTO. Generated files stay out of Git.
-- The protocol implementation covers the flows above. This is a local development version. The full browser journey and Symfony version matrix remain pending.
+- The [browser journey](fixtures/app/tests/browser/journey.test.ts) covers login, redirects, validation, search, saves, hydration and renderer fallback. The production fixture build checks which route data each page loads and that translation catalogs stay lazy.

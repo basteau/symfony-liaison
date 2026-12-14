@@ -4,192 +4,68 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Generation;
 
-use Kuleuven\Liaison\Runtime\MappedInput;
-use Kuleuven\Liaison\Runtime\RouteKind;
+use Kuleuven\Liaison\ProjectLayout;
 use LogicException;
-use ReflectionMethod;
-use ReflectionNamedType;
-use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 
-/** @internal */
+/** @internal Validate the complete output before any file is written. */
 final class ContractGenerator
 {
+    /** @var list<string> */
+    public array $diagnostics = [];
+
+    public function __construct(
+        private readonly ProjectLayout $layout = new ProjectLayout(),
+        private readonly string $projectDir = '',
+    ) {}
+
     /** @return array<string, string> */
-    public function generate(RouteCollection $routes, ?string $frontendDtos = null): array
+    public function generate(RouteCollection $routes, ?string $frontendDtos = null, string $defaultLocale = 'en'): array
     {
         $source = new Source();
         $types = new TypeScript($source);
-        if ($frontendDtos !== null && is_dir($frontendDtos)) {
-            foreach ($source->dtos($frontendDtos) as $class) {
+        $directories = $frontendDtos !== null
+            ? [$frontendDtos]
+            : array_map(fn(string $dir): string => $this->projectDir . '/' . $dir, $this->layout->dtos);
+        $this->diagnostics = [];
+        foreach ($directories as $directory) {
+            if (!is_dir($directory))
+                continue;
+            foreach ($source->dtos($directory) as $class) {
+                if (!$this->layout->isPublic($class)) {
+                    $this->diagnostics[] = "$class has no public import. Configure liaison.namespaces and rerun liaison:install.";
+                }
                 $types->named($class);
             }
         }
+        $emitter = new EndpointEmitter($this->layout, $this->projectDir ?: (string) getcwd());
+        $modules = $emitter->emit(new Discovery()->discover($routes), $types);
+        array_push($this->diagnostics, ...$emitter->diagnostics);
+        $files = [
+            'context.ts' => strtr((string) file_get_contents(__DIR__ . '/../../templates/context.ts'), [
+                '"__LIAISON_DEFAULT_LOCALE__"' => json_encode($defaultLocale, JSON_THROW_ON_ERROR),
+                '/*__LIAISON_PAGE_GROUPS__*/' => $this->layout->pageGlobs(),
+            ]),
+            'liaison.ts' => <<<'TS'
+                import { useContext } from './context'
+                export { defineLiaison } from './context'
+                export { useRouter, useForm, useQuery, useMutation, usePoll } from '@kuleuven/liaison-vue'
+                export function useTranslator() { return { trans: useContext().trans } }
 
-        $families = new Discovery()->discover($routes);
-        $modules = new EndpointEmitter()->emit($families, $types);
-        $paths = $bindings = [];
-        $exported = [];
-        foreach ($families as $name => $family) {
-            $route = array_first($family['variants']);
-            $controller = $family['controller'];
-            $verbs = array_diff($route->getMethods(), ['HEAD']);
-            if (count($verbs) !== 1) {
-                continue;
-            }
-            $verb = strtolower(array_first($verbs));
-            if (!in_array($verb, ['get', 'post', 'put', 'patch', 'delete'], true)) {
-                continue;
-            }
-
-            $kind = RouteKind::classify($verb, $route->getDefault('_format'), $controller);
-            if ($kind === null) {
-                continue;
-            }
-
-            $module = str_replace('\\', '/', $family['class']) . '/' . $controller->name . '.ts';
-            if (str_contains($modules[$module], '"capability":"url"')) {
-                continue;
-            }
-            $mapping = MappedInput::forController($controller, $verb);
-            $input = $mapping ? $this->input($mapping, $types) : null;
-            [$params, $required] = $this->parameters($route, $controller);
-            $routeName = json_encode($name, JSON_THROW_ON_ERROR);
-            $endpoint =
-                strtoupper($verb) . ' ' . $route->getPath() . " ($name) — {$controller->class}::{$controller->name}";
-            $doc = '/** ' . str_replace('*/', '* /', $endpoint) . ' */';
-            if ($kind === RouteKind::Page) {
-                $params[] = '_locale?: string';
-                $params[] = '_fragment?: string';
-                if ($mapping && $input !== null) {
-                    $optional = $mapping->parameter->allowsNull() || $mapping->parameter->isDefaultValueAvailable();
-                    $params[] = TypeScript::field('_query', $input, $optional);
-                    $required = $required || !$optional;
-                }
-                $optional = $required ? '' : '?';
-                $paths[$name] =
-                    "$doc\n  (name: $routeName, params$optional: { " . implode('; ', $params) . ' }): string';
-                continue;
-            }
-
-            $initial = $input ? "initial: $input" : 'initial: Record<string, never> = {}';
-            $input ??= 'Record<string, never>';
-            $paramType = '{ ' . implode('; ', $params) . ' }';
-            $url = $params ? "(params: $paramType) => path($routeName, params)" : "path($routeName)";
-            $function = 'use' . TypeScript::identifier($name);
-            if ($kind === RouteKind::Action) {
-                $function .= 'Form';
-                $call = "Liaison.useAction(initial, '$verb', $url)";
-            } else {
-                $output = $types->reflected($controller);
-                $generic = $params ? ", $paramType" : '';
-                $call = "Liaison.useRequest<$input, Contracts.$output$generic>(initial, '$verb', $url)";
-            }
-
-            if (isset($exported[$function]) && $exported[$function] !== $name) {
-                throw new LogicException("$name and {$exported[$function]} both export $function. Rename a route.");
-            }
-            $exported[$function] = $name;
-            $bindings[$name] = <<<TS
-                $doc
-                export function $function($initial) {
-                  const { path } = readContext()
-                  return $call
-                }
-                TS;
-        }
-
-        return [
-            'context.ts' => (string) file_get_contents(__DIR__ . '/../../templates/context.ts'),
-            'contracts.ts' => $types->render(),
-            'liaison.ts' => $this->liaison($paths),
-            'api.ts' => $this->api($bindings),
-            ...$modules,
-            ...$types->modules(),
+                TS,
         ];
-    }
-
-    private function input(MappedInput $mapping, TypeScript $types): string
-    {
-        $type = $mapping->parameter->getType();
-        if (!$type instanceof ReflectionNamedType || $type->isBuiltin()) {
-            throw new LogicException("Give {$mapping->parameter->name} a concrete input DTO.");
-        }
-
-        // Even when Symfony accepts an absent DTO, Inertia needs an object to edit.
-        $dto = 'Contracts.' . $types->named($type->getName(), true);
-
-        return $mapping->key === null ? $dto : '{ ' . TypeScript::field($mapping->key, $dto) . ' }';
-    }
-
-    /** @return array{list<string>, bool} */
-    private function parameters(Route $route, ReflectionMethod $method): array
-    {
-        $types = [];
-        foreach ($method->getParameters() as $param) {
-            $type = $param->getType();
-            if ($type instanceof ReflectionNamedType && $type->getName() === 'int') {
-                $types[$param->name] = 'number';
+        $owners = [];
+        foreach ([$files, $modules, $types->modules()] as $group) {
+            foreach ($group as $path => $content) {
+                $key = strtolower($path);
+                if (isset($owners[$key])) {
+                    throw new LogicException("Conflicting generated modules: {$owners[$key]} and $path.");
+                }
+                $owners[$key] = $path;
+                $files[$path] = $content;
             }
         }
-
-        $fields = [];
-        $required = false;
-        foreach ($route->compile()->getVariables() as $key) {
-            if ($key !== '_locale') {
-                $optional = $route->hasDefault($key);
-                $required = $required || !$optional;
-                $fields[] = TypeScript::field($key, $types[$key] ?? 'string', $optional);
-            }
-        }
-
-        return [$fields, $required];
-    }
-
-    /** @param array<string, string> $paths */
-    private function liaison(array $paths): string
-    {
-        ksort($paths);
-        $signatures = implode("\n  ", $paths);
-        $types = str_contains($signatures, 'Contracts.') ? "import type * as Contracts from './contracts'\n" : '';
-
-        return <<<TS
-            import { useContext } from './context'
-            $types
-            export { Deferred, Head, Link, router, usePage, usePoll, useProp } from '@kuleuven/liaison-vue'
-            export { defineLiaison } from './context'
-            export { useRouter, useForm, useQuery, useMutation } from '@kuleuven/liaison-vue'
-            export function useTranslator() { return { trans: useContext().trans } }
-
-            type PagePath = {
-              $signatures
-            }
-
-            export function useLiaison() {
-              const { path, trans } = useContext()
-              return { path: path as PagePath, trans }
-            }
-
-            TS;
-    }
-
-    /** @param array<string, string> $bindings */
-    private function api(array $bindings): string
-    {
-        if (!$bindings) {
-            return "export {}\n";
-        }
-
-        ksort($bindings);
-        $body = implode("\n\n", $bindings);
-        $types = str_contains($body, 'Contracts.') ? "import type * as Contracts from './contracts'\n" : '';
-
-        return <<<TS
-            import * as Liaison from '@kuleuven/liaison-vue'
-            import { useContext as readContext } from './context'
-            $types
-            $body
-
-            TS;
+        ksort($files);
+        return $files;
     }
 }
