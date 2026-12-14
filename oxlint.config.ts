@@ -20,7 +20,6 @@ export default defineConfig({
   ],
   ignorePatterns: [
     ...(core.ignorePatterns ?? []),
-    ".liaison-git/**",
     ".devenv/**",
     "**/vendor/**",
     "**/var/**",

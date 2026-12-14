@@ -1,7 +1,6 @@
 # Migration execution record
 
-Starting revision: `5c7af05`. Git metadata is stored in `.liaison-git`; use
-`git --git-dir=.liaison-git --work-tree=.` in this checkout.
+Starting revision: `5c7af05`.
 
 ## Step 1: baseline (14 December 2026)
 

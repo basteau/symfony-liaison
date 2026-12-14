@@ -5,7 +5,6 @@ export default defineConfig({
   ...ultracite,
   ignorePatterns: [
     ...(ultracite.ignorePatterns ?? []),
-    ".liaison-git/**",
     ".devenv/**",
     "**/vendor/**",
     "**/var/**",
