@@ -24,12 +24,13 @@ final class Discovery
     }
 
     /** @return array<string, bool> */
-    private function signature(Route $route): array
+    public static function variables(Route $route): array
     {
         $variables = [];
         foreach ($route->compile()->getVariables() as $variable) {
-            if ($variable !== '_locale')
+            if (is_string($variable) && $variable !== '_locale') {
                 $variables[$variable] = $route->hasDefault($variable);
+            }
         }
         ksort($variables);
         return $variables;
@@ -48,11 +49,20 @@ final class Discovery
             $name = $route->getDefault('_canonical_route') ?? $key;
             $target = $route->getDefault('_controller');
             $target = is_string($target) ? explode('::', $target, 2) : $target;
-            if (!is_array($target) || !isset($target[0]) || !is_string($target[0])) {
+            if (!is_string($name))
+                throw new LogicException("Expected a canonical name for $key.");
+            $method = is_array($target) ? $target[1] ?? '__invoke' : null;
+            if (
+                !is_array($target)
+                || !isset($target[0])
+                || !is_string($target[0])
+                || !class_exists($target[0])
+                || !is_string($method)
+            ) {
                 throw new LogicException("Use a registered controller class or Class::method for $name.");
             }
-            $class = $target[0];
-            $controller = new ReflectionMethod($class, $target[1] ?? '__invoke');
+            $class = new \ReflectionClass($target[0])->name;
+            $controller = new ReflectionMethod($class, $method);
             if (isset($families[$name])) {
                 $previous = $families[$name];
                 $first = array_first($previous['variants']) ?? throw new LogicException("Missing variants for $name.");
@@ -60,7 +70,7 @@ final class Discovery
                     $previous['class'] !== $class
                     || $previous['controller']->name !== $controller->name
                     || self::verbs($first) !== self::verbs($route)
-                    || $this->signature($first) !== $this->signature($route)
+                    || self::variables($first) !== self::variables($route)
                     || $first->getDefault('_format') !== $route->getDefault('_format')
                 ) {
                     throw new LogicException(

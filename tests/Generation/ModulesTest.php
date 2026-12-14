@@ -7,10 +7,13 @@ namespace Kuleuven\Liaison\Tests\Generation;
 use Kuleuven\Liaison\Generation\ContractGenerator;
 use Kuleuven\Liaison\Generation\GeneratedFiles;
 use Kuleuven\Liaison\Generation\RouteDefinitions;
+use Kuleuven\Liaison\ProjectLayout;
 use LogicException;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\UX\Router\RouteNormalizer;
@@ -67,6 +70,97 @@ final class ModulesTest extends TestCase
         self::assertStringContainsString('URL still available', $source);
     }
 
+    public function testRegisteredSubclassAndIndependentSliceTypes(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('compare', $this
+            ->route()
+            ->setDefault('_controller', [SliceController::class, 'compare'])
+            ->setDefault('_format', 'json'));
+        $layout = new ProjectLayout(
+            'ui',
+            'assets/contracts',
+            ['tests/Generation/Frontend'],
+            ['Store' => 'features/Store/Views'],
+            ['*' => __NAMESPACE__],
+        );
+        $generator = new ContractGenerator($layout, dirname(__DIR__, 2));
+        $files = $generator->generate($routes, defaultLocale: 'nl');
+        $base = str_replace('\\', '/', __NAMESPACE__);
+        self::assertSame([], $generator->diagnostics);
+        self::assertStringContainsString(
+            'tests/Generation/ModulesTest.php:',
+            $files["$base/SliceController/compare.ts"],
+        );
+        self::assertArrayHasKey("$base/Frontend/Blog/Feed.ts", $files);
+        self::assertStringContainsString("'../../features/Store/Views'", $files['context.ts']);
+        self::assertStringContainsString('const defaultLocale = "nl"', $files['context.ts']);
+        self::assertStringContainsString("import type { View } from './Billing/View'", $files["$base/Comparison.ts"]);
+        self::assertStringContainsString(
+            "import type { View as View_2 } from './Catalog/View'",
+            $files["$base/Comparison.ts"],
+        );
+        self::assertStringContainsString(
+            'billing: View; catalog: View_2; previous: Comparison | null',
+            $files["$base/Comparison.ts"],
+        );
+        self::assertStringNotContainsString('import type', $files["$base/Catalog/View.ts"]);
+    }
+
+    public function testAmbiguousMappingsAndOpaqueWritesRetainTheirOwnDiagnostics(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('get_body', $this->route('mixed'));
+        $routes->add('write_both', $this->route('mixed')->setMethods(['POST']));
+        $routes->add('opaque', $this->route()->setMethods(['POST']));
+        $routes->add('two_verbs', $this->route()->setMethods(['POST', 'HEAD']));
+        $files = new ContractGenerator()->generate($routes);
+        self::assertSame(2, substr_count($files[$this->module('mixed')], ' */'));
+        self::assertSame(2, substr_count($files[$this->module('mixed')], '"capability":"url"'));
+        self::assertStringContainsString('RedirectResponse for useForm', $files[$this->module('show')]);
+        self::assertStringContainsString('"method":null', $files[$this->module('show')]);
+    }
+
+    public function testRejectsInvalidExportsWithLocation(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('invalid', $this->route('while'));
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('ModuleController::while (tests/Generation/ModulesTest.php:');
+        new ContractGenerator()->generate($routes);
+    }
+
+    public function testFailedWriteKeepsPreviousManifestAndNeverPrunesDirectories(): void
+    {
+        $directory = realpath(sys_get_temp_dir()) . '/liaison-failure-' . bin2hex(random_bytes(5));
+        $filesystem = new Filesystem();
+        try {
+            $writer = new GeneratedFiles();
+            $writer->write($directory, ['old.ts' => 'old']);
+            $manifest = $filesystem->readFile("$directory/.liaison-manifest.json");
+            $broken = $this->createStub(Filesystem::class);
+            $broken->method('dumpFile')->willThrowException(new \RuntimeException('disk full'));
+            try {
+                new GeneratedFiles($broken)->write($directory, ['new.ts' => 'new']);
+                self::fail('Expected write failure.');
+            } catch (\RuntimeException $error) {
+                self::assertSame('disk full', $error->getMessage());
+                self::assertFileExists("$directory/old.ts");
+                self::assertSame($manifest, $filesystem->readFile("$directory/.liaison-manifest.json"));
+            }
+            $filesystem->remove("$directory/old.ts");
+            $filesystem->dumpFile("$directory/old.ts/host", 'host');
+            try {
+                $writer->write($directory, []);
+                self::fail('Expected directory refusal.');
+            } catch (LogicException) {
+                self::assertFileExists("$directory/old.ts/host");
+            }
+        } finally {
+            $filesystem->remove($directory);
+        }
+    }
+
     public function testLocalizedSignaturesCannotDisagree(): void
     {
         $routes = new RouteCollection();
@@ -99,7 +193,7 @@ final class ModulesTest extends TestCase
                 false,
             );
             $normalized = json_encode(
-                new RouteDefinitions()->normalize($routes->get('item')),
+                new RouteDefinitions()->normalize($routes->get('item') ?? throw new LogicException()),
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
             );
             // Compare the adapter output literally against the official dumper, without parsing emitted JS.
@@ -144,6 +238,21 @@ final class ModulesTest extends TestCase
 
 class ModuleController
 {
+    public function compare(): Comparison
+    {
+        throw new LogicException();
+    }
+
+    public function mixed(#[MapQueryString] Comparison $query, #[MapRequestPayload] Comparison $body): Comparison
+    {
+        throw new LogicException();
+    }
+
+    public function while(): Response
+    {
+        throw new LogicException();
+    }
+
     public function show(string $id): Response
     {
         throw new LogicException('Never invoke controllers.');
@@ -153,4 +262,15 @@ class ModuleController
     {
         throw new LogicException('Never invoke controllers.');
     }
+}
+
+final class SliceController extends ModuleController {}
+
+final readonly class Comparison
+{
+    public function __construct(
+        public Billing\View $billing,
+        public Catalog\View $catalog,
+        public ?self $previous,
+    ) {}
 }

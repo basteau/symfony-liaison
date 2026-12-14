@@ -26,11 +26,12 @@ final class ContractGenerator
         $types = new TypeScript($source);
         $directories = $frontendDtos !== null
             ? [$frontendDtos]
-            : array_map(fn(string $dir): string => $this->projectDir . '/' . $dir, $this->layout->dtos);
+            : array_map(fn(string $dir): string => ($this->projectDir ?: '.') . '/' . $dir, $this->layout->dtos);
         $this->diagnostics = [];
         foreach ($directories as $directory) {
-            if (!is_dir($directory))
+            if (!is_dir($directory)) {
                 continue;
+            }
             foreach ($source->dtos($directory) as $class) {
                 if (!$this->layout->isPublic($class)) {
                     $this->diagnostics[] = "$class has no public import. Configure liaison.namespaces and rerun liaison:install.";

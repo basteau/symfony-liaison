@@ -42,43 +42,15 @@ final class EndpointEmitter
             $base = str_replace('\\', '/', $class);
             $exports = [];
             foreach ($methods as $method => $routes) {
-                if (
-                    !preg_match('/^[a-zA-Z_$][a-zA-Z0-9_$]*$/D', $method)
-                    || in_array(
-                        $method,
-                        [
-                            'default',
-                            'class',
-                            'function',
-                            'var',
-                            'const',
-                            'let',
-                            'export',
-                            'import',
-                            'delete',
-                            'new',
-                            'return',
-                            'switch',
-                            'throw',
-                            'try',
-                            'catch',
-                            'extends',
-                            'super',
-                            'await',
-                            'yield',
-                        ],
-                        true,
-                    )
-                ) {
-                    throw new LogicException("Invalid TypeScript export $class::$method.");
-                }
+                $location = $this->location(array_first($routes)['controller']);
+                TypeModule::checkExport($method, "$class::$method ($location)");
                 $path = "$base/$method.ts";
-                $imports = ["import type { Endpoint } from '@kuleuven/liaison-vue'"];
+                $module = new TypeModule($path, 'Endpoint');
                 $parts = [];
                 $entries = [];
                 foreach ($routes as $name => $family) {
                     $symbol = count($routes) === 1 ? 'endpoint' : 'endpoint' . count($entries);
-                    $parts[] = $this->endpoint($name, $family, $types, $path, $symbol, $imports);
+                    $parts[] = $this->endpoint($name, $family, $types, $module, $symbol);
                     $entries[] = json_encode($name, JSON_THROW_ON_ERROR) . ": $symbol";
                 }
                 $parts[] = count($routes) === 1
@@ -88,8 +60,9 @@ final class EndpointEmitter
                     $files,
                     $locations,
                     $path,
-                    implode("\n", array_unique($imports)) . "\n" . implode("\n", $parts),
-                    "$class::$method",
+                    "import type { Endpoint } from '@kuleuven/liaison-vue'\n" . $module->imports()
+                        . implode("\n", $parts),
+                    "$class::$method ($location)",
                 );
                 $export = $method === '__invoke' ? 'default' : $method;
                 $exports[] = "export { default as $export } from './" . basename($base) . "/$method'";
@@ -113,21 +86,20 @@ final class EndpointEmitter
 
     /**
      * @param array{class: string, controller: ReflectionMethod, variants: array<string, Route>} $family
-     * @param list<string> $imports
      */
     private function endpoint(
         string $name,
         array $family,
         TypeScript $types,
-        string $path,
+        TypeModule $module,
         string $symbol,
-        array &$imports,
     ): string {
         $route = array_first($family['variants']) ?? throw new LogicException("Missing variants for $name.");
         $controller = $family['controller'];
         $verbs = Discovery::verbs($route);
         $verb = count($verbs) === 1 ? strtolower($verbs[0]) : null;
-        $kind = $verb === null ? null : RouteKind::classify($verb, $route->getDefault('_format'), $controller);
+        $format = $route->getDefault('_format');
+        $kind = $verb === null ? null : RouteKind::classify($verb, is_string($format) ? $format : null, $controller);
         $diagnostic = null;
         $queryCount = $bodyCount = 0;
         foreach ($controller->getParameters() as $parameter) {
@@ -166,8 +138,7 @@ final class EndpointEmitter
             if (!$type instanceof ReflectionNamedType || $type->isBuiltin()) {
                 throw new LogicException("$name: give {$mapping->parameter->name} a concrete input DTO.");
             }
-            $alias = $types->named($type->getName(), true);
-            $imports[] = $types->import($alias, $path);
+            $alias = $types->named($type->getName(), $module, true);
             $input = $mapping->key === null ? $alias : '{ ' . TypeScript::field($mapping->key, $alias) . ' }';
             if ($verb === 'get') {
                 $query =
@@ -183,8 +154,7 @@ final class EndpointEmitter
         }
         $result = 'undefined';
         if ($kind === RouteKind::Json) {
-            $result = $types->reflected($controller);
-            $imports[] = $types->import(str_replace(' | null', '', $result), $path);
+            $result = $types->reflected($controller, $module);
         }
         $parameters = [];
         $parameterTypes = [];
@@ -194,13 +164,9 @@ final class EndpointEmitter
                 $parameterTypes[$parameter->name] = 'number';
             }
         }
-        $variables = array_values(array_diff($route->compile()->getVariables(), ['_locale']));
-        foreach ($variables as $variable) {
-            $parameters[] = TypeScript::field(
-                $variable,
-                $parameterTypes[$variable] ?? 'string',
-                $route->hasDefault($variable),
-            );
+        $variables = Discovery::variables($route);
+        foreach ($variables as $variable => $optional) {
+            $parameters[] = TypeScript::field($variable, $parameterTypes[$variable] ?? 'string', $optional);
         }
         $params = $parameters ? '{ ' . implode('; ', $parameters) . ' }' : 'undefined';
         $definitions = [];
@@ -212,14 +178,7 @@ final class EndpointEmitter
                 || $variant->hasDefault('_locale')
                 || in_array('_locale', $variant->compile()->getVariables(), true);
         }
-        $source = $controller->getFileName()
-            ? Path::makeRelative($controller->getFileName(), $this->projectDir)
-            : 'unknown';
-        $doc =
-            "{$family['class']}::{$controller->name} ($name), "
-            . ltrim($source, '/')
-            . ':'
-            . $controller->getStartLine();
+        $doc = "{$family['class']}::{$controller->name} ($name), " . $this->location($controller);
         if (!$this->layout->isPublic($family['class'])) {
             $this->diagnostics[] = $doc . ': no public import. Configure liaison.namespaces and rerun liaison:install.';
         }
@@ -231,7 +190,7 @@ final class EndpointEmitter
                 'name' => $name,
                 'method' => $verb,
                 'capability' => $capability,
-                'variables' => $variables,
+                'variables' => array_keys($variables),
                 'localized' => $localized,
                 'routes' => $definitions,
                 ...($diagnostic ? ['diagnostic' => $diagnostic] : []),
@@ -245,5 +204,11 @@ final class EndpointEmitter
             . str_replace('*/', '* /', $doc . ($diagnostic ? "\n * $diagnostic" : ''))
             . " */\nconst $symbol: Endpoint<$params, $query, $body, $result, '$capability', $methodType, $localeType> = $data\n"
         );
+    }
+
+    private function location(ReflectionMethod $method): string
+    {
+        $file = $method->getFileName();
+        return $file ? Path::makeRelative($file, $this->projectDir) . ':' . $method->getStartLine() : 'unknown';
     }
 }
