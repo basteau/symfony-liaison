@@ -16,6 +16,14 @@ final class InstallCommandTest extends TestCase
     private string $dir;
     private CommandTester $installer;
 
+    /** @return array<string, array<string, string>> */
+    private function package(string $json): array
+    {
+        /** @var array<string, array<string, string>> $package */
+        $package = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        return $package;
+    }
+
     protected function setUp(): void
     {
         $this->dir = sys_get_temp_dir() . '/liaison-install-' . bin2hex(random_bytes(6));
@@ -41,7 +49,7 @@ final class InstallCommandTest extends TestCase
             self::assertFileExists("$this->dir/$path");
         }
         $json = (string) file_get_contents("$this->dir/package.json");
-        $package = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        $package = $this->package($json);
         self::assertSame('./frontend/generated/liaison.ts', $package['imports']['#liaison']);
         self::assertSame(
             'file:' . Path::makeRelative(dirname(__DIR__) . '/packages/vue', $this->dir),
@@ -62,7 +70,7 @@ final class InstallCommandTest extends TestCase
             '{"imports":{"#liaison/api":"./frontend/generated/api.ts","#liaison/types":"./custom-types.ts","#liaison/*":"./custom/*.ts"}}',
         );
         $this->installer->execute([]);
-        $package = json_decode($fs->readFile("$this->dir/package.json"), true, flags: JSON_THROW_ON_ERROR);
+        $package = $this->package($fs->readFile("$this->dir/package.json"));
         self::assertArrayNotHasKey('#liaison/api', $package['imports']);
         self::assertSame('./custom-types.ts', $package['imports']['#liaison/types']);
         self::assertSame('./custom/*.ts', $package['imports']['#liaison/*']);
@@ -121,7 +129,7 @@ final class InstallCommandTest extends TestCase
         $this->installer->execute([]);
         $this->installer->assertCommandIsSuccessful();
         $json = $fs->readFile("$this->dir/package.json");
-        $package = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        $package = $this->package($json);
         self::assertSame('encore production', $package['scripts']['build']);
         self::assertSame('./custom.ts', $package['imports']['#liaison']);
         self::assertArrayHasKey('#liaison/*', $package['imports']);

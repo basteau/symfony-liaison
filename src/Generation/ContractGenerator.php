@@ -6,6 +6,7 @@ namespace Kuleuven\Liaison\Generation;
 
 use Kuleuven\Liaison\ProjectLayout;
 use LogicException;
+use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Routing\RouteCollection;
 
 /** @internal Validate the complete output before any file is written. */
@@ -45,7 +46,7 @@ final class ContractGenerator
         $files = [
             'context.ts' => strtr((string) file_get_contents(__DIR__ . '/../../templates/context.ts'), [
                 '"__LIAISON_DEFAULT_LOCALE__"' => json_encode($defaultLocale, JSON_THROW_ON_ERROR),
-                '/*__LIAISON_PAGE_GROUPS__*/' => $this->layout->pageGlobs(),
+                '/*__LIAISON_PAGE_GROUPS__*/' => $this->pageGlobs(),
             ]),
             'liaison.ts' => <<<'TS'
                 import { useContext } from './context'
@@ -68,5 +69,17 @@ final class ContractGenerator
         }
         ksort($files);
         return $files;
+    }
+
+    private function pageGlobs(): string
+    {
+        $groups = [];
+        foreach ($this->layout->pages as $prefix => $directory) {
+            $base = Path::makeRelative('/' . $directory, '/' . $this->layout->generated);
+            $base = str_starts_with($base, '../') ? $base : './' . $base;
+            $prefix = $prefix === '*' ? '' : $prefix . '/';
+            $groups[] = "['$prefix', import.meta.glob<DefineComponent>('./**/*.vue', {base: '$base', import: 'default'})]";
+        }
+        return implode(",\n", $groups);
     }
 }

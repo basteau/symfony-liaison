@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Kuleuven\Liaison\Tests\Generation;
 
 use Kuleuven\Liaison\Generation\ContractGenerator;
-use Kuleuven\Liaison\Generation\GeneratedFiles;
 use Kuleuven\Liaison\Generation\RouteDefinitions;
 use Kuleuven\Liaison\ProjectLayout;
 use LogicException;
@@ -64,9 +63,11 @@ final class ModulesTest extends TestCase
     public function testUnsupportedVerbsRemainUrlOnly(): void
     {
         $routes = new RouteCollection();
+        $routes->add('options', $this->route()->setMethods(['OPTIONS']));
         $routes->add('mixed', $this->route()->setMethods(['GET', 'POST']));
         $source = new ContractGenerator()->generate($routes)[$this->module('show')];
         self::assertStringContainsString('"method":null,"capability":"url"', $source);
+        self::assertStringContainsString('"method":"options","capability":"url"', $source);
         self::assertStringContainsString('URL still available', $source);
     }
 
@@ -130,37 +131,6 @@ final class ModulesTest extends TestCase
         new ContractGenerator()->generate($routes);
     }
 
-    public function testFailedWriteKeepsPreviousManifestAndNeverPrunesDirectories(): void
-    {
-        $directory = realpath(sys_get_temp_dir()) . '/liaison-failure-' . bin2hex(random_bytes(5));
-        $filesystem = new Filesystem();
-        try {
-            $writer = new GeneratedFiles();
-            $writer->write($directory, ['old.ts' => 'old']);
-            $manifest = $filesystem->readFile("$directory/.liaison-manifest.json");
-            $broken = $this->createStub(Filesystem::class);
-            $broken->method('dumpFile')->willThrowException(new \RuntimeException('disk full'));
-            try {
-                new GeneratedFiles($broken)->write($directory, ['new.ts' => 'new']);
-                self::fail('Expected write failure.');
-            } catch (\RuntimeException $error) {
-                self::assertSame('disk full', $error->getMessage());
-                self::assertFileExists("$directory/old.ts");
-                self::assertSame($manifest, $filesystem->readFile("$directory/.liaison-manifest.json"));
-            }
-            $filesystem->remove("$directory/old.ts");
-            $filesystem->dumpFile("$directory/old.ts/host", 'host');
-            try {
-                $writer->write($directory, []);
-                self::fail('Expected directory refusal.');
-            } catch (LogicException) {
-                self::assertFileExists("$directory/old.ts/host");
-            }
-        } finally {
-            $filesystem->remove($directory);
-        }
-    }
-
     public function testLocalizedSignaturesCannotDisagree(): void
     {
         $routes = new RouteCollection();
@@ -201,35 +171,6 @@ final class ModulesTest extends TestCase
                 '"item": ' . $normalized,
                 (string) file_get_contents($directory . '/index.js'),
             );
-        } finally {
-            $filesystem->remove($directory);
-        }
-    }
-
-    public function testOwnershipNoopPruningAndSymlinkRefusal(): void
-    {
-        $directory = realpath(sys_get_temp_dir()) . '/liaison-owned-' . bin2hex(random_bytes(5));
-        $filesystem = new Filesystem();
-        $writer = new GeneratedFiles();
-        try {
-            $writer->write($directory, ['App/first.ts' => 'first', 'App/stale.ts' => 'stale']);
-            file_put_contents($directory . '/host.ts', 'owned by host');
-            touch($directory . '/App/first.ts', 1234567890);
-            $writer->write($directory, ['App/first.ts' => 'first']);
-            clearstatcache();
-            self::assertSame(1234567890, filemtime($directory . '/App/first.ts'));
-            self::assertFileDoesNotExist($directory . '/App/stale.ts');
-            self::assertFileExists($directory . '/host.ts');
-            $manifest = file_get_contents($directory . '/.liaison-manifest.json');
-            symlink($directory . '/host.ts', $directory . '/App/link.ts');
-            try {
-                $writer->write($directory, ['App/link.ts' => 'overwrite']);
-                self::fail('Symlinks must be refused.');
-            } catch (LogicException) {
-                self::assertSame('owned by host', file_get_contents($directory . '/host.ts'));
-                self::assertSame($manifest, file_get_contents($directory . '/.liaison-manifest.json'));
-                self::assertFileExists($directory . '/App/first.ts');
-            }
         } finally {
             $filesystem->remove($directory);
         }

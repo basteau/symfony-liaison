@@ -69,16 +69,4 @@ final readonly class ProjectLayout
         }
         return false;
     }
-
-    public function pageGlobs(): string
-    {
-        $groups = [];
-        foreach ($this->pages as $prefix => $directory) {
-            $base = Path::makeRelative('/' . $directory, '/' . $this->generated);
-            $base = str_starts_with($base, '../') ? $base : './' . $base;
-            $prefix = $prefix === '*' ? '' : $prefix . '/';
-            $groups[] = "['$prefix', import.meta.glob<DefineComponent>('./**/*.vue', {base: '$base', import: 'default'})]";
-        }
-        return implode(",\n", $groups);
-    }
 }
