@@ -13,11 +13,32 @@ Starting revision: `5c7af05`. Git metadata is stored in `.liaison-git`; use
 - Separate PHPUnit runs: bundle 29 tests / 128 assertions; fixture 9 tests /
   106 assertions pass, including Twig login and unrelated API handling.
 - `pnpm run test:browser`: client/SSR builds and concurrent-render test pass;
-  journey initially blocked by missing Playwright Chromium v1259. Browser installation
-  is in progress; the journey will be rerun before the baseline gate is closed.
+  journey initially blocked by missing Playwright Chromium v1259. After installing
+  Chromium, both browser tests pass (including rename, JSON, hydration and fallback).
 - The existing layout and project pages remain the build probe. A development-only
   invokable route contains `liaison-unused-route-marker` to detect eager route data.
 - Baseline build entrypoint: 2,217 bytes plus 253,812 bytes of statically preloaded
   shared JS (256,029 bytes total, uncompressed). The unused marker is retained.
 
-Remaining baseline measurements: cold development requests and no-op generation writes.
+- Cold development login → Index: 27 script/style requests, measured by
+  `cd fixtures/app && node tests/dev-probe.mjs`. Includes the full route table and
+  the legacy API module. No second application is used.
+- Repeated `pnpm generate`: no Liaison-owned files rewritten; UX warmup rewrites
+  2 route files and 8 translation files. This is the existing upstream behavior.
+
+## Step 2: importable modules
+
+Discovery reads the final collection once. Method modules and legacy output use
+that metadata. DTO modules preserve namespaces, input/output distinctions and
+relative type imports. Fixture `defineProps` now imports those DTOs through the
+wildcard package import; `vue-tsc` passes without a Vite server.
+
+The generator writes a sorted ownership manifest, skips unchanged files and
+prunes only previously owned paths. It refuses symlinks before writing. PHPUnit
+passes 34 tests / 145 assertions, including route rename stability, explicit
+route selection, invokables, withheld routes, unsupported verbs, incompatible
+localized signatures, official UX dump parity, no-op writes and safe pruning.
+
+Still to extend during review: same-name DTO and inherited-controller fixtures,
+write-failure injection, additional localized signature cases and invalid exports.
+

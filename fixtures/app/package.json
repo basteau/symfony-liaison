@@ -5,7 +5,8 @@
   "imports": {
     "#liaison": "./frontend/generated/liaison.ts",
     "#liaison/api": "./frontend/generated/api.ts",
-    "#liaison/types": "./frontend/generated/contracts.ts"
+    "#liaison/types": "./frontend/generated/contracts.ts",
+    "#liaison/*": "./frontend/generated/App/*.ts"
   },
   "scripts": {
     "php:deps": "test -f vendor/autoload.php || composer install --no-interaction",

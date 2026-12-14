@@ -26,7 +26,7 @@ final class Source
 
     public function __construct()
     {
-        $this->parser = (new ParserFactory())->createForHostVersion();
+        $this->parser = new ParserFactory()->createForHostVersion();
     }
 
     /** @return iterable<class-string> */
@@ -66,10 +66,13 @@ final class Source
         if (!isset($this->files[$file])) {
             $resolver = new NameResolver();
             $nodes = $this->parser->parse((string) file_get_contents($file)) ?? [];
-            $resolved = (new NodeTraverser($resolver))->traverse($nodes);
+            $resolved = new NodeTraverser($resolver)->traverse($nodes);
             $classes = [];
-            foreach ((new NodeFinder())->findInstanceOf($resolved, Stmt\ClassLike::class) as $node) {
-                if ($node instanceof Stmt\Enum_ || ($node instanceof Stmt\Class_ && !$node->isAnonymous() && !$node->isAbstract())) {
+            foreach (new NodeFinder()->findInstanceOf($resolved, Stmt\ClassLike::class) as $node) {
+                if (
+                    $node instanceof Stmt\Enum_
+                    || $node instanceof Stmt\Class_ && !$node->isAnonymous() && !$node->isAbstract()
+                ) {
                     $classes[] = (string) $node->namespacedName;
                 }
             }

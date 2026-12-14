@@ -16,3 +16,5 @@ export { useAction, useRequest } from "./bindings.js";
 export { useLiaison as readContext } from "./context.js";
 
 export { usePoll } from "./poll.js";
+
+export type { Endpoint } from "./endpoint.js";

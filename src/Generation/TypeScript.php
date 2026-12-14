@@ -22,7 +22,9 @@ final class TypeScript
     /** @var array<string, string> */
     private array $owners = [];
 
-    public function __construct(private readonly Source $source) {}
+    public function __construct(
+        private readonly Source $source,
+    ) {}
 
     public static function identifier(string $value): string
     {
@@ -51,6 +53,63 @@ final class TypeScript
         }
 
         return $output ?: "export {}\n";
+    }
+
+    /** @return array<string, string> */
+    public function modules(): array
+    {
+        $files = [];
+        foreach ($this->declarations as $alias => $declaration) {
+            $class = $this->owners[$alias];
+            $path = str_replace('\\', '/', $class) . '.ts';
+            $short = new ReflectionClass($class)->getShortName();
+            $export = $short . (str_starts_with($alias, $short . 'Input') ? 'Input' : '');
+            $imports = [];
+            foreach ($this->owners as $reference => $owner) {
+                if (!preg_match('/\\b' . preg_quote($reference, '/') . '\\b/', $declaration)) {
+                    continue;
+                }
+                $ownerShort = new ReflectionClass($owner)->getShortName();
+                $ownerExport = $ownerShort . (str_starts_with($reference, $ownerShort . 'Input') ? 'Input' : '');
+                if ($owner === $class) {
+                    $declaration = preg_replace(
+                        '/\\b' . preg_quote($reference, '/') . '\\b/',
+                        $ownerExport,
+                        $declaration,
+                    );
+                } else {
+                    $relative = self::relative($path, str_replace('\\', '/', $owner));
+                    $imports[] = "import type { $ownerExport as $reference } from '$relative'";
+                }
+            }
+            $files[$path] = ($files[$path] ?? '') . implode("\n", $imports) . "\nexport type $export = $declaration\n";
+        }
+        // Input and output in the same file may share imports.
+        foreach ($files as $path => $source) {
+            $files[$path] = implode("\n", array_unique(explode("\n", $source))) . "\n";
+        }
+        ksort($files);
+        return $files;
+    }
+
+    public function import(string $alias, string $from): string
+    {
+        $class = $this->owners[$alias];
+        $short = new ReflectionClass($class)->getShortName();
+        $export = $short . (str_starts_with($alias, $short . 'Input') ? 'Input' : '');
+        $path = self::relative($from, str_replace('\\', '/', $class));
+        return "import type { $export as $alias } from '$path'";
+    }
+
+    public static function relative(string $from, string $to): string
+    {
+        $base = explode('/', dirname($from));
+        $target = explode('/', $to);
+        while ($base && $target && $base[0] === $target[0]) {
+            array_shift($base);
+            array_shift($target);
+        }
+        return ($base ? str_repeat('../', count($base)) : './') . implode('/', $target);
     }
 
     public function reflected(ReflectionMethod|ReflectionProperty $member, bool $input = false): string
@@ -117,16 +176,19 @@ final class TypeScript
             return $alias;
         }
         if (isset($this->owners[$alias])) {
-            throw new LogicException("$name and {$this->owners[$alias]} both export $alias. Rename one of the DTOs.");
+            $alias .= '_' . substr(hash('sha256', $name), 0, 8);
+            if (isset($this->owners[$alias])) {
+                return $alias;
+            }
         }
         // Reserve the name before descending into nested DTOs.
         $this->owners[$alias] = $name;
 
         if (is_subclass_of($name, BackedEnum::class)) {
-            $values = array_map(
-                static fn (BackedEnum $case): string => json_encode($case->value, JSON_THROW_ON_ERROR),
-                $name::cases(),
-            );
+            $values = array_map(static fn(BackedEnum $case): string => json_encode(
+                $case->value,
+                JSON_THROW_ON_ERROR,
+            ), $name::cases());
             $this->declarations[$alias] = implode(' | ', $values) ?: 'never';
 
             return $alias;

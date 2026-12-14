@@ -3,7 +3,7 @@ import { ref } from "vue";
 
 import { Head, Link, useLiaison, usePoll, useProp } from "#liaison";
 import { useUpdatePreferences } from "#liaison/api";
-import type { ProjectView } from "#liaison/types";
+import type { ProjectView } from "#liaison/Dto/Frontend/ProjectView";
 
 import ProjectSearch from "../../components/ProjectSearch.vue";
 

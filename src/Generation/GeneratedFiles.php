@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Kuleuven\Liaison\Generation;
+
+use LogicException;
+use Symfony\Component\Filesystem\Filesystem;
+
+/** @internal Only a successful manifest grants ownership for future pruning. */
+final class GeneratedFiles
+{
+    private const MANIFEST = '.liaison-manifest.json';
+
+    /** @param array<string, string> $files */
+    public function write(string $directory, array $files): void
+    {
+        $directory = rtrim($directory, '/');
+        $this->checkPath($directory);
+        $manifest = $directory . '/' . self::MANIFEST;
+        $this->checkPath($manifest);
+        $previous = is_file($manifest)
+            ? json_decode((string) file_get_contents($manifest), true, flags: JSON_THROW_ON_ERROR)
+            : [];
+        if (!is_array($previous) || !array_is_list($previous)) {
+            throw new LogicException("Invalid Liaison ownership manifest: $manifest.");
+        }
+        ksort($files);
+        foreach ([...array_keys($files), ...$previous] as $name) {
+            if (
+                !is_string($name)
+                || !preg_match('~^(?:[a-zA-Z0-9_$-]+/)*[a-zA-Z0-9_$.-]+\\.ts$~D', $name)
+                || str_contains($name, '..')
+            ) {
+                throw new LogicException('Unsafe generated path in Liaison output or ownership manifest.');
+            }
+            $this->checkPath($directory . '/' . $name);
+        }
+        $filesystem = new Filesystem();
+        // Complete all writes before any pruning or manifest advancement.
+        foreach ($files as $name => $source) {
+            $this->writeChanged($filesystem, $directory . '/' . $name, $source);
+        }
+        foreach ($previous as $name) {
+            if (!array_key_exists($name, $files)) {
+                $filesystem->remove($directory . '/' . $name);
+            }
+        }
+        $this->writeChanged(
+            $filesystem,
+            $manifest,
+            json_encode(array_keys($files), JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT) . "\n",
+        );
+    }
+
+    private function writeChanged(Filesystem $filesystem, string $file, string $source): void
+    {
+        if (!is_file($file) || file_get_contents($file) !== $source) {
+            $filesystem->dumpFile($file, $source);
+        }
+    }
+
+    private function checkPath(string $path): void
+    {
+        for ($current = $path; $current !== '.' && $current !== '/'; $current = dirname($current)) {
+            if (is_link($current)) {
+                throw new LogicException("Refusing symlink in generated path: $current.");
+            }
+        }
+        if (is_dir($path)) {
+            return;
+        }
+        if (file_exists($path) && !is_file($path)) {
+            throw new LogicException("Not a regular generated file: $path.");
+        }
+    }
+}
