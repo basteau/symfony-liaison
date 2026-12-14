@@ -15,7 +15,7 @@
     "build:ssr": "vite build --ssr frontend/ssr.ts --outDir var/ssr",
     "ssr": "node var/ssr/ssr.js",
     "typecheck": "vue-tsc --noEmit",
-    "test:browser": "vitest run --dir tests/browser"
+    "test:browser": "php bin/console cache:clear --env=browser --no-debug && vitest run --dir tests/browser"
   },
   "dependencies": {
     "@inertiajs/core": "^3.11.0",
