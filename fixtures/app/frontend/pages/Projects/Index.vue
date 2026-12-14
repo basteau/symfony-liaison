@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { Head, Link, useProp } from "@inertiajs/vue3";
 import { ref } from "vue";
 
-import { Head, Link, useLiaison, usePoll, useProp } from "#liaison";
+import { useRouter, useTranslator, usePoll } from "#liaison";
 import { useUpdatePreferences } from "#liaison/api";
+import * as Projects from "#liaison/Controller/Projects/ProjectsController";
 import type { ProjectView } from "#liaison/Dto/Frontend/ProjectView";
 
 import ProjectSearch from "../../components/ProjectSearch.vue";
@@ -17,7 +19,8 @@ const { loading } = useProp("projects");
 
 usePoll<Props>(30_000, { only: ["projects"] });
 
-const { path, trans } = useLiaison();
+const { path } = useRouter();
+const { trans } = useTranslator();
 const compact = ref(initialCompact);
 
 const { http, execute, failure } = useUpdatePreferences({
@@ -43,7 +46,7 @@ const save = async () => {
   </header>
   <ul :aria-busy="loading" class="projects" :class="{ compact }">
     <li v-for="project in projects" :key="project.id">
-      <Link :href="path('project_show', { id: project.id })">
+      <Link :href="path(Projects.show, { id: project.id })">
         <span class="number">#{{ project.id }}</span>
         {{ project.name }}
         <span aria-hidden="true" class="arrow">↗</span>

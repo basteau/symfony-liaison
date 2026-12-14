@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { Deferred, Head, Link, useLiaison } from "#liaison";
+import { Deferred, Head, Link } from "@inertiajs/vue3";
+
+import { useRouter, useTranslator } from "#liaison";
 import { useProjectRenameForm } from "#liaison/api";
+import * as Projects from "#liaison/Controller/Projects/ProjectsController";
 import type { ActivityList } from "#liaison/Dto/Frontend/ActivityList";
 import type { ProjectView } from "#liaison/Dto/Frontend/ProjectView";
 
@@ -9,7 +12,8 @@ const { project, activity } = defineProps<{
   activity?: ActivityList;
 }>();
 
-const { path, trans } = useLiaison();
+const { path } = useRouter();
+const { trans } = useTranslator();
 const { form, failure, submit } = useProjectRenameForm({ name: project.name });
 
 // This form reports failed visits inline, so skip the layout's global notice.
@@ -22,7 +26,7 @@ const save = () =>
 
 <template>
   <Head :title="project.name" />
-  <Link :href="path('project_index')" class="back"
+  <Link :href="path(Projects.index)" class="back"
     >← {{ trans("ui.projects") }}</Link
   >
   <header>

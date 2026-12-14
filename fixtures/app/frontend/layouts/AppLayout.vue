@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { Link, router, usePage } from "@inertiajs/vue3";
 import { onMounted, onUnmounted, ref } from "vue";
 
-import { Link, router, usePage, useLiaison } from "#liaison";
+import { useRouter, useTranslator } from "#liaison";
+import * as Projects from "#liaison/Controller/Projects/ProjectsController";
 
-const { path, trans } = useLiaison();
+const { path } = useRouter();
+const { trans } = useTranslator();
 const page = usePage();
 const expanded = ref(true);
 const notice = ref("");
@@ -34,7 +37,7 @@ onUnmounted(() => {
 <template>
   <div class="shell">
     <aside>
-      <Link :href="path('project_index')" class="brand">
+      <Link :href="path(Projects.index)" class="brand">
         <span aria-hidden="true">L</span> Liaison
       </Link>
       <p v-if="page.props.viewer">
@@ -52,7 +55,7 @@ onUnmounted(() => {
       </button>
       <nav id="sections" v-show="expanded">
         <Link
-          :href="path('project_index')"
+          :href="path(Projects.index)"
           :aria-current="
             page.component.startsWith('Projects/') ? 'page' : undefined
           "
@@ -60,7 +63,7 @@ onUnmounted(() => {
           {{ trans("ui.projects") }}
         </Link>
         <Link
-          :href="path('about')"
+          :href="path(Projects.about)"
           :aria-current="page.component === 'About' ? 'page' : undefined"
         >
           {{ trans("ui.about") }}

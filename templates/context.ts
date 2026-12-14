@@ -33,11 +33,27 @@ type Translate = <
   >
 ) => string;
 
-const createContext = async ({ locale, baseUrl }: PageContext) => {
+const createContext = async ({
+  locale,
+  baseUrl,
+  scheme,
+  host,
+  httpPort,
+  httpsPort,
+}: PageContext) => {
+  const routing = {
+    baseUrl,
+    scheme,
+    host,
+    httpPort,
+    httpsPort,
+    parameters: { _locale: locale },
+  };
+
   const { path } = createRouter({
     routes,
     defaultLocale,
-    context: { baseUrl, parameters: { _locale: locale } },
+    context: routing,
   });
 
   const catalog = await loadTranslations(locale);
@@ -47,7 +63,7 @@ const createContext = async ({ locale, baseUrl }: PageContext) => {
     locale,
   });
 
-  return { path, trans };
+  return { path, trans, routing, defaultLocale };
 };
 
 export const useContext = () =>

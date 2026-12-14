@@ -42,3 +42,13 @@ localized signatures, official UX dump parity, no-op writes and safe pruning.
 Still to extend during review: same-name DTO and inherited-controller fixtures,
 write-failure injection, additional localized signature cases and invalid exports.
 
+
+## Step 3: endpoint routing
+
+Navigation uses method imports and native Inertia components. `useRouter` captures
+request context once; Symfony sends scheme, host and ports with locale/base URL.
+The runtime selects only declared variables and translates public query/fragment/
+locale options at the UX Router boundary. All six PHP-generated URL parity cases
+pass, including encoded values, keyed queries, real query/fragment variables,
+hosts/ports, defaults, locale fallback and base paths. Independent origin contexts
+remain isolated. Negative TypeScript cases and the browser journey pass.

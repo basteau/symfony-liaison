@@ -9,6 +9,10 @@ import { installLiaison } from "./context.js";
 export interface PageContext {
   locale: string;
   baseUrl: string;
+  scheme: string;
+  host: string;
+  httpPort: number;
+  httpsPort: number;
 }
 
 export interface LiaisonOptions {
