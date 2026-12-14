@@ -1,0 +1,33 @@
+name: Verify Liaison
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  consumer:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        symfony: ["7.4", "8.x"]
+        node: ["24.15.0", "26"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: intl, pdo_sqlite, zip
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run setup
+      - run: vendor/bin/phpunit
+      - run: pnpm run check:vue
+      - run: pnpm --dir fixtures/app exec playwright install --with-deps chromium
+      - name: Verify installed packages, browser and slice layout
+        run: php scripts/package.php --test --browser ${{ matrix.symfony == '8.x' && '--symfony8' || '' }}
