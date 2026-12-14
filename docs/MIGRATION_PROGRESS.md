@@ -38,8 +38,9 @@ passes 34 tests / 145 assertions, including route rename stability, explicit
 route selection, invokables, withheld routes, unsupported verbs, incompatible
 localized signatures, official UX dump parity, no-op writes and safe pruning.
 
-Still to extend during review: same-name DTO and inherited-controller fixtures,
-write-failure injection, additional localized signature cases and invalid exports.
+Review added same-name and recursive DTOs, inherited controllers, write failures,
+case-only file renames, incompatible signatures and invalid export coverage.
+The generator and request listener use the same mapped input discovery.
 
 
 ## Step 3: endpoint routing
@@ -66,3 +67,37 @@ writes, double-submit cleanup, seeded optional form dirty/data state, and inline
 versus global form failure callbacks. The expanded browser journey passes automatic
 search, one-character validation, clearing, failed search/retry, rename/redirect/flash,
 preferences, hydration, concurrent SSR and fallback.
+
+## Step 5: cutover and release verification
+
+The installer, starter, recipe and fixture use the new imports. The installer
+upgrades recognized legacy defaults and reports conflicts for custom mappings.
+The root API does not import controllers. Generation no longer warms a full UX
+route table. The [README](../README.md) covers a first page, application layout,
+request helpers, upgrades and rollback. The checkout uses the standard `.git`
+directory and normal worktree discovery.
+
+| Fixture measurement | Before | After |
+| --- | ---: | ---: |
+| Eager JS, uncompressed files on disk | 256,029 B | 255,133 B |
+| Cold Vite script/style requests, login → Index | 27 | 36 |
+| Liaison files rewritten by a repeated `pnpm generate` | 0 | 0 |
+| UX files rewritten by the same command | 10 | 8 |
+
+The production measurement sums the app entry and its static preloads in
+`public/build/entrypoints.json` (2,371 + 252,762 bytes after migration). The
+[graph check](../fixtures/app/tests/verify-graph.ts) sees 255,180 bytes before
+Vite finishes writing. It verifies the layout, Show and Index independently,
+including removal of the unused marker and lazy pages and translation catalogs.
+Vite dev serves individual modules, including the controller’s re-exports, so
+the cold development request count increased. UX Translator still regenerates
+its eight files. These measurements describe the fixture, not a size guarantee.
+
+PHP formatting, lint, analysis and both PHPUnit suites now pass with the original
+Mago settings (40 bundle tests / 171 assertions; 9 fixture tests / 132 assertions).
+For the release gate, run `pnpm run release:check` against committed package and
+fixture sources. The isolated checks inspect both artifacts, build and typecheck
+a consumer, repeat installation with a non-App Catalog namespace and split UI
+roots, and warm the production cache without dev dependencies. The [workflow](../.github/workflows/verify.yml)
+adds browser runs for Symfony 7.4 and 8.x on Node 24.15 and 26. A local package
+run does not constitute a hosted CI result.
