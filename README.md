@@ -90,7 +90,7 @@ const { path } = useRouter()
 
 ### How local Flex installs work
 
-The [Flex recipe](recipes/kuleuven/liaison-bundle/0.1) is source for a [recipe repository](https://symfony.com/doc/current/setup/flex_private_recipes.html). It is unpublished. A Composer path repository alone does not distribute recipes. Local installs use Flex’s bundle discovery and the console command copies the same starter files. Ignore `/node_modules/` and `/public/build/` in the host app if needed. The starter ignores `frontend/generated/`.
+The [Flex recipe](recipes/kuleuven/liaison-bundle/0.1) is source for a [recipe repository](https://symfony.com/doc/current/setup/flex_private_recipes.html). It is unpublished. A Composer path repository alone does not distribute recipes. The recipe registers the bundle and supplies the Symfony defaults. Local installs use Flex’s bundle discovery. In both cases `liaison:install` creates the frontend after reading the configured paths. Ignore `/node_modules/` and `/public/build/` in the host app if needed. The starter ignores `frontend/generated/`.
 
 If the command is missing, check that Flex is active and compare your bundle registrations with [the example](fixtures/app/config/bundles.php). In an app without Flex, register Liaison, Reprise, UX Router, UX Translator and Twig there before running the installer.
 
@@ -106,7 +106,9 @@ Controllers can live anywhere Symfony registers routes. Liaison reads the final 
 | `dto_dirs` | `[src/Dto/Frontend]` | Directories scanned recursively; `[]` for route DTOs only |
 | `namespaces` | `{'*': App}` | Import prefix → PHP namespace; `'*'` means no extra prefix |
 
-For example, keep a shared UI in `assets/web` and put each feature’s pages and read models together. Use project-relative paths. If you already have Symfony configuration, merge these keys into it:
+For a conventional Symfony app, keep the defaults. For a layered or DDD app with a single namespace, point `dto_dirs` at the public view models, for example `[src/Sales/Application/View, src/Support/Application/View]`. Keep `page_dirs` at its default if the Vue pages live together. Controllers don’t need a directory setting.
+
+For vertical slices, keep a shared UI in `assets/web` and put each feature’s pages and read models together. Use project-relative paths, with no leading slash or `..`. After installing the Composer package and **before** running `liaison:install`, merge these keys into the app’s configuration:
 
 ```yaml
 # config/packages/liaison.yaml
@@ -136,7 +138,11 @@ ux_translator:
 
 `$liaison->render('Catalog/Show')` now loads `modules/Catalog/UI/Pages/Show.vue`. Import `Company\Catalog\UI\BrowseController` from `#liaison/Catalog/UI/BrowseController`. The module path follows the namespace even if the class lives in a different folder. Keep your Composer autoloading, service definitions and Symfony route imports in charge of finding PHP classes.
 
-Run `php bin/console liaison:install` to create missing files and package imports. For PHP outside `src/`, add `liaison({ watch: ['modules/**/*.php'] })` in place of `liaison()` in your Vite plugins. Use `pnpm generate` to refresh manually. If you move an existing project, move your own files, adjust the client and SSR entries and `tsconfig.json`, and reconcile installer warnings in `package.json`. Point UX Translator at `<generated_dir>/translations` and ignore the generated directory in Git. The installer preserves existing files.
+Run `php bin/console liaison:install` to create missing files and package imports. With no `'*'` page directory the starter writes `About.vue` in the first configured directory, so include its prefix in `render()`, for example `render('Catalog/About')`.
+
+For PHP outside `src/`, add `liaison({ watch: ['modules/**/*.php'] })` in place of `liaison()` in your Vite plugins. Use `pnpm generate` to refresh manually. If you move an existing project, move your own files, adjust the client and SSR entries and `tsconfig.json`, and reconcile installer warnings in `package.json`. Point UX Translator at `<generated_dir>/translations` and ignore the generated directory in Git. The installer preserves existing files.
+
+If you build outside `public/build`, set `liaison.entrypoints_file` to the absolute path of your Reprise entrypoints file, for example `'%kernel.project_dir%/public/dist/entrypoints.json'`. Liaison hashes it for Inertia asset version checks. Set `liaison.version` to a nonempty release ID to override the hash. Configure the output directory in your build tooling separately.
 
 ### Vue imports
 
@@ -418,7 +424,7 @@ Invalid redirecting forms return to a same-origin Liaison GET page. Without a va
 
 ### Upgrade an existing app
 
-1. Save your current Composer and npm revisions, app configuration and builds. Upgrade both packages together and rerun `php bin/console liaison:install`. The installer removes the old exact API and types imports only when they still point to the previous defaults. Resolve warnings for custom mappings and scripts.
+1. Save your current Composer and npm revisions, app configuration and builds. Upgrade both packages together and rerun `php bin/console liaison:install`. The installer removes the old exact API and types imports only when they still point to the previous defaults. Resolve warnings for custom mappings and scripts. If you maintain your own `generate` script, keep `ux:translator:warm-cache` followed by `liaison:generate`. Liaison no longer needs `ux:router:warm-cache`; keep it only if another part of your app needs the full table.
 2. Check the [import map](#vue-imports), then run `pnpm generate`. Move DTO imports to PHP paths and native components to Inertia. Replace the old combined composable with `useRouter()` and `useTranslator()`. Replace route strings and generated hooks with method imports and the helpers above. Move special URL keys into `query`, `fragment` and `locale` options.
 3. Run `pnpm typecheck`, `pnpm build` and, if enabled, `pnpm run build:ssr`. Deploy PHP, assets and renderer together. To roll back, restore both package revisions and the matching consumer source, configuration and builds. Regenerate in a clean build directory.
 
@@ -470,6 +476,7 @@ Ship `public/build/` to the web tier and `var/ssr/`, the ESM package manifest an
 
 - `pnpm run check` builds the packages and fixture, runs Mago and PHPUnit, checks Ultracite and Vue types, and runs Vitest. Mago downloads its native executable from GitHub on first use.
 - Install Chromium with `pnpm --dir fixtures/app exec playwright install chromium`. Run `pnpm run test:browser` with ports 8137 and 13714 free. It owns its PHP and Node processes and uses a separate SQLite database.
-- `pnpm run pack:local` inspects the PHP ZIP and npm tarball from committed package and fixture sources. `pnpm run release:check` adds the isolated consumer install. Neither command publishes.
+- `pnpm run pack:local` inspects the PHP ZIP and npm tarball from committed package and fixture sources. `pnpm run release:check` adds the isolated consumer install. Commit changes to the packages and fixture first: the smoke test archives Git `HEAD`. Neither command publishes.
+- To reproduce the Symfony 8 consumer check, run `pnpm run build:vue` and then `php scripts/package.php --test --symfony8 --browser` from the root. Omit `--symfony8` for Symfony 7.4. The [CI matrix](.github/workflows/verify.yml) runs both with Node 24.15 and 26. The [layout check](scripts/check-layout.php) installs twice and builds both client and SSR with a separate Catalog module.
 - Use one HTTP method per exposed route. DTOs support public typed properties, nullable values, backed enums, Serializer `Ignore` and `SerializedName`, and PHPDoc `list<T>`. Custom serializer output may need a dedicated DTO. Generated files stay out of Git.
 - The [browser journey](fixtures/app/tests/browser/journey.test.ts) covers login, redirects, validation, search, saves, hydration and renderer fallback. The production fixture build checks which route data each page loads and that translation catalogs stay lazy.
