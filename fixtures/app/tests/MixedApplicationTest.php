@@ -4,28 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use App\Projects;
-use Symfony\Bundle\FrameworkBundle\KernelBrowser;
-use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-
-final class MixedApplicationTest extends WebTestCase
+final class MixedApplicationTest extends FixtureTestCase
 {
-    private const array VISIT = [
-        'HTTP_X_INERTIA' => 'true',
-        'HTTP_X_INERTIA_VERSION' => 'fixture-v1',
-    ];
-    private const string DETAIL = '/projects/42';
-    private const string RENAME = '/projects/42/rename';
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $database = dirname(__DIR__) . '/var/test-projects.sqlite';
-        if (is_file($database)) {
-            unlink($database);
-        }
-    }
-
     public function testFirewallChoosesTheCorrectLoginResponse(): void
     {
         $client = self::createClient();
@@ -68,6 +48,7 @@ final class MixedApplicationTest extends WebTestCase
         $crawler = $client->request('GET', self::DETAIL);
         self::assertSelectorCount(1, 'div#app');
         self::assertSelectorCount(1, 'script[type="application/json"][data-page="app"]');
+        /** @var array{component:string, props:array<string, mixed>, sharedProps:list<string>, deferredProps:array} $page */
         $page = json_decode($crawler->filter('script[data-page]')->text(), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame('Projects/Show', $page['component']);
         self::assertSame('alice', $page['props']['viewer']);
@@ -227,45 +208,5 @@ final class MixedApplicationTest extends WebTestCase
         self::assertSame(['compact' => true], self::payload($client));
         $client->request('GET', '/projects', server: self::VISIT);
         self::assertTrue(self::payload($client)['props']['compact']);
-    }
-
-    private static function signIn(string $username = 'alice'): KernelBrowser
-    {
-        $client = self::createClient();
-        $client->setServerParameter('HTTP_SEC_FETCH_SITE', 'same-origin');
-        $client->request('GET', '/login');
-        $client->submitForm('Sign in', ['_username' => $username, '_password' => 'demo']);
-        self::assertResponseRedirects();
-        self::assertSame('/projects', parse_url(
-            (string) $client->getResponse()->headers->get('Location'),
-            PHP_URL_PATH,
-        ));
-
-        return $client;
-    }
-
-    /** @return array{HTTP_X_CSRF_TOKEN: string} */
-    private static function writeHeaders(KernelBrowser $client): array
-    {
-        $crawler = $client->request('GET', self::DETAIL);
-        $token = $crawler->filter('meta[name="liaison-csrf"]')->attr('content');
-        self::assertIsString($token);
-        self::assertNotSame('', $token);
-
-        return ['HTTP_X_CSRF_TOKEN' => $token];
-    }
-
-    /** @return array<string, mixed> */
-    private static function payload(KernelBrowser $client): array
-    {
-        return json_decode((string) $client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
-    }
-
-    private static function projects(): Projects
-    {
-        $projects = self::getContainer()->get('test.projects');
-        self::assertInstanceOf(Projects::class, $projects);
-
-        return $projects;
     }
 }

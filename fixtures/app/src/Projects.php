@@ -10,6 +10,7 @@ use App\Dto\Preferences;
 use App\Dto\SearchProjects;
 use App\Dto\SearchResults;
 use PDO;
+use PDOStatement;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class Projects
@@ -27,24 +28,32 @@ final class Projects
             SQL);
     }
 
+    private function prepare(string $sql): PDOStatement
+    {
+        return $this->db->prepare($sql) ?: throw new \RuntimeException('Cannot prepare project query.');
+    }
+
     /** @return list<ProjectView> */
     public function all(): array
     {
-        $query = $this->db->prepare('SELECT id, name FROM projects ORDER BY id');
+        $query = $this->prepare('SELECT id, name FROM projects ORDER BY id');
         $query->execute();
 
-        return array_map(
-            static fn(array $row): ProjectView => new ProjectView($row['id'], $row['name']),
-            $query->fetchAll(PDO::FETCH_ASSOC),
-        );
+        /** @var list<array{id: string, name: string}> $rows */
+        $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+        $projects = [];
+        foreach ($rows as $row) {
+            $projects[] = new ProjectView($row['id'], $row['name']);
+        }
+        return $projects;
     }
 
     public function visibleProject(string $id): ProjectView
     {
-        $query = $this->db->prepare('SELECT name FROM projects WHERE id = ?');
+        $query = $this->prepare('SELECT name FROM projects WHERE id = ?');
         $query->execute([$id]);
         $name = $query->fetchColumn();
-        if ($name === false) {
+        if (!is_string($name)) {
             throw new NotFoundHttpException('Project not found.');
         }
 
@@ -53,7 +62,7 @@ final class Projects
 
     public function rename(string $id, string $name): void
     {
-        $query = $this->db->prepare('UPDATE projects SET name = ? WHERE id = ?');
+        $query = $this->prepare('UPDATE projects SET name = ? WHERE id = ?');
         $query->execute([trim($name), $id]);
         if ($query->rowCount() === 0) {
             throw new NotFoundHttpException('Project not found.');
@@ -82,7 +91,7 @@ final class Projects
 
     public function isCompact(string $username): bool
     {
-        $query = $this->db->prepare('SELECT compact FROM preferences WHERE username = ?');
+        $query = $this->prepare('SELECT compact FROM preferences WHERE username = ?');
         $query->execute([$username]);
 
         return (bool) $query->fetchColumn();
@@ -90,7 +99,7 @@ final class Projects
 
     public function savePreferences(string $username, bool $compact): Preferences
     {
-        $query = $this->db->prepare('INSERT OR REPLACE INTO preferences (username, compact) VALUES (?, ?)');
+        $query = $this->prepare('INSERT OR REPLACE INTO preferences (username, compact) VALUES (?, ?)');
         $query->execute([$username, (int) $compact]);
 
         return new Preferences($compact);

@@ -58,6 +58,7 @@ function checkLayout(string $app, string $vue, string $tarball): void
         </script>
         <template><a :href="path(browse)">{{ item.name }}</a></template>
         VUE);
+    /** @var array{autoload-dev:array{psr-4:array<string,string>},...} $composer */
     $composer = manifest("$app/composer.json");
     $composer['autoload-dev']['psr-4']['Company\\Catalog\\'] = 'modules/Catalog/';
     file_put_contents("$app/composer.json", json_encode($composer, JSON_THROW_ON_ERROR));
