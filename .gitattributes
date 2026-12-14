@@ -13,3 +13,5 @@
 /package.json export-ignore
 /phpunit.xml.dist export-ignore
 /pnpm-* export-ignore
+/.github export-ignore
+/docs/MIGRATION_PROGRESS.md export-ignore
