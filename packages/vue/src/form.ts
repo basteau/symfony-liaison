@@ -1,5 +1,5 @@
 /* oxlint-disable anti-slop/no-chained-type-assertions -- Internal type erasure bridges generated DTOs and the original Inertia reactive form; public signatures retain the precise fields. */
-import type { UseFormSubmitOptions } from "@inertiajs/core";
+import type { FormDataKeys, UseFormSubmitOptions } from "@inertiajs/core";
 import { useForm as inertiaForm } from "@inertiajs/vue3";
 import type { InertiaFormProps } from "@inertiajs/vue3";
 import { reactive, shallowRef, toRef } from "vue";
@@ -37,10 +37,11 @@ type State<T extends object> = Pick<
   | "wasSuccessful"
   | "recentlySuccessful"
   | "data"
-  | "reset"
-  | "clearErrors"
   | "cancel"
->;
+> & {
+  reset: (...fields: FormDataKeys<T>[]) => void;
+  clearErrors: (...fields: (FormDataKeys<T> | "_form")[]) => void;
+};
 
 type Options<T> = Omit<UseFormSubmitOptions, "onError" | "method" | "url"> & {
   onError?: (errors: Validation<T>) => void | Promise<void>;
@@ -69,7 +70,7 @@ export const useForm = <
 ): Bound<E, Fields<E, Initial>> => {
   const { path } = useRouter();
   // SAFETY: Generated mapped body fields are form values; the signature rejects reserved and unknown keys.
-  const form = inertiaForm(initial as unknown as Record<string, string>);
+  const form = inertiaForm<object>(initial);
   const originalSubmit = form.submit.bind(form);
   const failure = shallowRef<Failure>();
 
@@ -78,13 +79,18 @@ export const useForm = <
       return;
     }
 
-    // SAFETY: Form endpoints have no mapped query; the same tuple positions carry visit options.
-    const url = path(endpoint, ...(args as unknown as RouteArgs<E>));
+    // SAFETY: A redirecting form can only map a body. Visit options never enter the URL.
+    const params = (endpoint.variables.length ? [args[0]] : []) as RouteArgs<E>;
+    const url = path(endpoint, ...params);
 
     // SAFETY: Generated variables, not input keys, select the options position.
-    const options = args[endpoint.variables.length ? 1 : 0] as
-      | Options<Body<E>>
-      | undefined;
+    const options = {
+      ...(args[endpoint.variables.length ? 1 : 0] as Options<Body<E>>),
+    };
+
+    for (const key of ["method", "url", "data"]) {
+      Reflect.deleteProperty(options, key);
+    }
 
     const proof = writeProof(url);
     let started = false;
@@ -155,7 +161,11 @@ export const useForm = <
 
   const view = {
     ...Object.fromEntries(
-      Object.keys(initial).map((key) => [key, toRef(form, key)])
+      Object.keys(initial).map((key) => [
+        key,
+        // SAFETY: Inertia initializes each own key in the supplied data on its reactive form.
+        toRef(form, key as keyof typeof form),
+      ])
     ),
     isDirty: toRef(form, "isDirty"),
     hasErrors: toRef(form, "hasErrors"),
@@ -166,8 +176,12 @@ export const useForm = <
     errors: toRef(form, "errors"),
     failure,
     data: form.data.bind(form),
-    reset: form.reset.bind(form),
-    clearErrors: form.clearErrors.bind(form),
+    reset(...fields: FormDataKeys<object>[]) {
+      form.reset(...fields);
+    },
+    clearErrors(...fields: FormDataKeys<object>[]) {
+      form.clearErrors(...fields);
+    },
     cancel: form.cancel.bind(form),
     submit,
   };

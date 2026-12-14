@@ -89,7 +89,12 @@ export const requestJson = async <T, Input>(
       headers: { Accept: "application/json", ...config.headers },
     });
   } catch (error) {
-    if (error instanceof HttpCancelledError || config.signal?.aborted) {
+    if (
+      error instanceof HttpCancelledError ||
+      (config.signal?.aborted &&
+        error instanceof DOMException &&
+        error.name === "AbortError")
+    ) {
       return { kind: "cancelled" };
     }
 

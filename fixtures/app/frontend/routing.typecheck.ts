@@ -3,6 +3,56 @@ import type { Endpoint } from "@kuleuven/liaison-vue";
 import { useRouter, useForm, useQuery, useMutation } from "#liaison";
 import * as Projects from "#liaison/Controller/Projects/ProjectsController";
 
+declare const defaultRoute: Endpoint<
+  { page?: number },
+  undefined,
+  undefined,
+  undefined,
+  "url",
+  null,
+  true
+>;
+
+declare const realVariables: Endpoint<
+  { query: string; fragment: string },
+  undefined,
+  undefined,
+  undefined,
+  "page",
+  "get",
+  false
+>;
+
+declare const empty: Endpoint<
+  undefined,
+  undefined,
+  undefined,
+  { saved: boolean },
+  "mutation",
+  "post",
+  false
+>;
+
+declare const jsonFields: Endpoint<
+  undefined,
+  undefined,
+  { data: string; processing: boolean },
+  null,
+  "mutation",
+  "post",
+  false
+>;
+
+declare const reserved: Endpoint<
+  undefined,
+  undefined,
+  { data: string },
+  undefined,
+  "form",
+  "post",
+  false
+>;
+
 // Compiled but never imported by the application.
 export const routingContract = () => {
   const { path, url, action } = useRouter();
@@ -10,6 +60,19 @@ export const routingContract = () => {
   path(Projects.index, { query: { page: 2 }, fragment: "results" });
   url(Projects.show, { id: "42" });
   action(Projects.rename, { id: "42" });
+  path(defaultRoute);
+  path(defaultRoute, {}, { locale: "fr" });
+  path(
+    realVariables,
+    { query: "term", fragment: "page" },
+    { fragment: "anchor" }
+  );
+  // @ts-expect-error No single verb was declared.
+  action(defaultRoute);
+  // @ts-expect-error Default values do not change the parameter type.
+  path(defaultRoute, { page: "2" });
+  // @ts-expect-error A mapped query remains required for navigation.
+  path(requiredQuery);
   // @ts-expect-error Required path input cannot be omitted.
   path(Projects.show);
   // @ts-expect-error A controller string parameter stays a string.
@@ -42,6 +105,15 @@ declare const optionalForm: Endpoint<
 
 export const bindingContract = () => {
   const form = useForm(Projects.rename, { name: "" });
+  useMutation(empty).mutate();
+  useMutation(jsonFields, { query: { audit: true } }).mutate({
+    data: "note",
+    processing: false,
+  });
+  // @ts-expect-error Only the bound Inertia form reserves data().
+  useForm(reserved, { data: "conflict" });
+  // @ts-expect-error Reset does not expose unbound Inertia verbs.
+  form.reset().post("/other");
   form.name = "Saved";
   form.submit({ id: "42" }, { preserveScroll: true });
   const seeded = useForm(optionalForm, { name: "", note: undefined });

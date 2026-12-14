@@ -71,6 +71,28 @@ describe("form lifecycle", () => {
   });
 
   describe("bound Inertia form", () => {
+    it("keeps the bound destination and rejects missing or cross-origin write proof", () => {
+      const post = vi.spyOn(router, "post").mockImplementation(() => {});
+      const form = create();
+
+      const options = {
+        preserveScroll: true,
+        method: "delete",
+        url: "/other",
+        query: { extra: "no" },
+      };
+
+      form.submit(options);
+      expect(post.mock.calls[0]?.[0]).toBe("/save");
+      expect(post.mock.calls[0]?.[2]).not.toHaveProperty("method");
+      expect(post.mock.calls[0]?.[2]).not.toHaveProperty("url");
+      document.baseURI = "https://other.example.test/";
+      expect(() => form.submit()).toThrow("same-origin");
+      document.baseURI = "https://example.test/";
+      document.querySelector = () => ({ content: "" });
+      expect(() => form.submit()).toThrow("liaison-csrf");
+    });
+
     it("edits seeded optional fields in original data and dirty tracking", async () => {
       const post = vi.spyOn(router, "post").mockImplementation(() => {});
       const form = create();

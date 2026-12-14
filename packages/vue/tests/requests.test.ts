@@ -178,6 +178,7 @@ describe("JSON bindings", () => {
       await expect(first).resolves.toStrictEqual({ items: [] });
       expect(value.data.value).toStrictEqual({ items: [] });
       unmount();
+      expect(value.data.value).toBeUndefined();
     });
 
     it("invalidates ignored aborts immediately and cannot publish stale success, errors or finally state", async () => {
@@ -237,15 +238,19 @@ describe("JSON bindings", () => {
       await pending;
       expect(value.failure.value).toStrictEqual({ status: 200 });
       pending = value.refetch();
-      requests[2].reject(new HttpNetworkError("Offline"));
+      requests[2].resolve({ status: 204, data: "", headers: {} });
+      await pending;
+      expect(value.failure.value).toStrictEqual({ status: 204 });
+      pending = value.refetch();
+      requests[3].reject(new HttpNetworkError("Offline"));
       await pending;
       expect(value.failure.value).toStrictEqual({ status: null });
       enabled.value = false;
       expect(value.failure.value).toBeUndefined();
       await expect(value.refetch()).resolves.toBeUndefined();
       enabled.value = true;
-      expect(requests).toHaveLength(4);
-      requests[3].resolve(response({ items: ["retry"] }));
+      expect(requests).toHaveLength(5);
+      requests[4].resolve(response({ items: ["retry"] }));
       await value.refetch();
       expect(value.data.value).toStrictEqual({ items: ["retry"] });
       unmount();

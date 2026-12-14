@@ -1,3 +1,4 @@
+import type { QueryValue } from "@symfony/ux-router";
 import { onMounted, onScopeDispose, shallowRef, toValue, watch } from "vue";
 import type { MaybeRefOrGetter, ShallowRef } from "vue";
 
@@ -39,7 +40,7 @@ export type Inputs<E extends Endpoint> = InputOption<
   Wire<E>["params"]
 > &
   ([Wire<E>["query"]] extends [undefined]
-    ? { query?: never }
+    ? { query?: MaybeRefOrGetter<Record<string, QueryValue>> }
     : undefined extends Wire<E>["query"]
       ? { query?: MaybeRefOrGetter<Wire<E>["query"]> }
       : { query: MaybeRefOrGetter<Wire<E>["query"]> });
@@ -193,7 +194,6 @@ export const useQuery = <E extends QueryEndpoint>(
       return requestUrl(path, endpoint, options);
     },
     (url, _, cleanup) => {
-      invalidate();
       clear();
       currentUrl = url;
       cleanup(invalidate);
@@ -221,7 +221,7 @@ export const useQuery = <E extends QueryEndpoint>(
   onScopeDispose(() => {
     mounted.value = false;
     stop();
-    invalidate();
+    clear();
     currentUrl = undefined;
   });
 
