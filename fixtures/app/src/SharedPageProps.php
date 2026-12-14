@@ -10,7 +10,9 @@ use Symfony\Component\HttpFoundation\Request;
 
 final readonly class SharedPageProps implements SharedProps
 {
-    public function __construct(private Security $security) {}
+    public function __construct(
+        private Security $security,
+    ) {}
 
     public function share(Request $request): array
     {

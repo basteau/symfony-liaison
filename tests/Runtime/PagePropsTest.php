@@ -125,10 +125,15 @@ final class PagePropsTest extends TestCase
             'X-Inertia-Partial-Data' => 'project.name',
         ]);
 
-        $partial = PageProps::resolve($request, 'Projects/Show', [
-            'project' => (object) ['id' => '12', 'name' => 'Orchard'],
-            'activity' => static fn() => self::fail('Unrequested provider was evaluated.'),
-        ], static fn(array $props): array => ['project' => (array) $props['project']]);
+        $partial = PageProps::resolve(
+            $request,
+            'Projects/Show',
+            [
+                'project' => (object) ['id' => '12', 'name' => 'Orchard'],
+                'activity' => static fn() => self::fail('Unrequested provider was evaluated.'),
+            ],
+            static fn(array $props): array => ['project' => (array) $props['project']],
+        );
 
         self::assertSame(['project' => ['name' => 'Orchard']], $partial->values);
     }

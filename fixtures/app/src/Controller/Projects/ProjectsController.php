@@ -18,8 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Core\User\UserInterface;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 final class ProjectsController extends AbstractController
 {
@@ -62,15 +62,18 @@ final class ProjectsController extends AbstractController
     #[Route('/data/projects', name: 'project_search', methods: ['GET'], format: 'json')]
     public function search(
         Projects $projects,
-        #[MapQueryString(validationFailedStatusCode: 422)] SearchProjects $query = new SearchProjects(),
+        #[MapQueryString(validationFailedStatusCode: 422)]
+        SearchProjects $query = new SearchProjects(),
     ): SearchResults {
         return $projects->searchVisible($query);
     }
 
     #[Route('/data/preferences', name: 'update_preferences', methods: ['PATCH'], format: 'json')]
     public function updatePreferences(
-        #[CurrentUser] UserInterface $user,
-        #[MapRequestPayload] UpdatePreferences $input,
+        #[CurrentUser]
+        UserInterface $user,
+        #[MapRequestPayload]
+        UpdatePreferences $input,
         Projects $projects,
     ): Preferences {
         return $projects->savePreferences($user->getUserIdentifier(), $input->compact);

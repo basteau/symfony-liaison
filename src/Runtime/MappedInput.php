@@ -13,7 +13,10 @@ use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 /** @internal The same input shape drives generated requests and field error paths. */
 final readonly class MappedInput
 {
-    private function __construct(public ReflectionParameter $parameter, public ?string $key) {}
+    private function __construct(
+        public ReflectionParameter $parameter,
+        public ?string $key,
+    ) {}
 
     public static function forController(ReflectionFunctionAbstract $controller, string $method): ?self
     {

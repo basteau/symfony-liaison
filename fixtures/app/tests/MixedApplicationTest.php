@@ -20,7 +20,7 @@ final class MixedApplicationTest extends WebTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $database = dirname(__DIR__).'/var/test-projects.sqlite';
+        $database = dirname(__DIR__) . '/var/test-projects.sqlite';
         if (is_file($database)) {
             unlink($database);
         }
@@ -77,10 +77,15 @@ final class MixedApplicationTest extends WebTestCase
         self::assertSame(['default' => ['activity']], $page['deferredProps']);
         self::assertSame(0, self::projects()->activityLoads());
 
-        $client->request('GET', self::DETAIL, server: self::VISIT + [
-            'HTTP_X_INERTIA_PARTIAL_COMPONENT' => 'Projects/Show',
-            'HTTP_X_INERTIA_PARTIAL_DATA' => 'activity',
-        ]);
+        $client->request(
+            'GET',
+            self::DETAIL,
+            server: self::VISIT
+            + [
+                'HTTP_X_INERTIA_PARTIAL_COMPONENT' => 'Projects/Show',
+                'HTTP_X_INERTIA_PARTIAL_DATA' => 'activity',
+            ],
+        );
         self::assertResponseHeaderSame('X-Inertia', 'true');
         self::assertContains('X-Inertia', $client->getResponse()->getVary());
         self::assertSame(['Created project 42'], self::payload($client)['props']['activity']['items']);
@@ -100,9 +105,16 @@ final class MixedApplicationTest extends WebTestCase
         $client = self::signIn();
         $partial = self::VISIT + ['HTTP_X_INERTIA_PARTIAL_COMPONENT' => 'Projects/Show'];
         $form = $partial + ['HTTP_X_INERTIA_PARTIAL_DATA' => 'project', 'HTTP_X_INERTIA_ERROR_BAG' => 'rename'];
-        $client->jsonRequest('POST', self::RENAME, ['name' => ''], self::writeHeaders($client) + $form + [
-            'HTTP_REFERER' => 'http://localhost/projects/42',
-        ]);
+        $client->jsonRequest(
+            'POST',
+            self::RENAME,
+            ['name' => ''],
+            self::writeHeaders($client)
+            + $form
+            + [
+                'HTTP_REFERER' => 'http://localhost/projects/42',
+            ],
+        );
         self::assertResponseRedirects(self::DETAIL, 303);
         $client->request('GET', self::DETAIL, server: $partial + ['HTTP_X_INERTIA_PARTIAL_DATA' => 'activity']);
         self::assertSame([], self::payload($client)['props']['errors']);
@@ -118,10 +130,15 @@ final class MixedApplicationTest extends WebTestCase
         self::assertResponseRedirects(self::DETAIL, 303);
         $client->request('GET', self::DETAIL, server: self::VISIT + ['HTTP_PURPOSE' => 'prefetch']);
         self::assertSame([], self::payload($client)['props']['errors']);
-        $client->request('GET', self::DETAIL, server: self::VISIT + [
-            'HTTP_X_INERTIA_PARTIAL_COMPONENT' => 'Projects/Show',
-            'HTTP_X_INERTIA_PARTIAL_DATA' => 'activity',
-        ]);
+        $client->request(
+            'GET',
+            self::DETAIL,
+            server: self::VISIT
+            + [
+                'HTTP_X_INERTIA_PARTIAL_COMPONENT' => 'Projects/Show',
+                'HTTP_X_INERTIA_PARTIAL_DATA' => 'activity',
+            ],
+        );
         self::assertSame([], self::payload($client)['props']['errors']);
         $client->request('GET', self::DETAIL, server: self::VISIT);
         self::assertSame(['name' => 'Enter a project name.'], self::payload($client)['props']['errors']);
@@ -132,10 +149,15 @@ final class MixedApplicationTest extends WebTestCase
         self::assertResponseRedirects(self::DETAIL, 302);
         $client->request('GET', self::DETAIL, server: self::VISIT + ['HTTP_PURPOSE' => 'prefetch']);
         self::assertArrayNotHasKey('flash', self::payload($client));
-        $client->request('GET', self::DETAIL, server: self::VISIT + [
-            'HTTP_X_INERTIA_PARTIAL_COMPONENT' => 'Projects/Show',
-            'HTTP_X_INERTIA_PARTIAL_DATA' => 'activity',
-        ]);
+        $client->request(
+            'GET',
+            self::DETAIL,
+            server: self::VISIT
+            + [
+                'HTTP_X_INERTIA_PARTIAL_COMPONENT' => 'Projects/Show',
+                'HTTP_X_INERTIA_PARTIAL_DATA' => 'activity',
+            ],
+        );
         self::assertArrayNotHasKey('flash', self::payload($client));
         $client->request('GET', self::DETAIL, server: self::VISIT);
         self::assertSame('Maple', self::payload($client)['props']['project']['name']);
@@ -148,9 +170,16 @@ final class MixedApplicationTest extends WebTestCase
     public function testInvalidReturnPagePreservesNativeValidationFailure(): void
     {
         $client = self::signIn();
-        $client->jsonRequest('POST', self::RENAME, ['name' => ''], self::writeHeaders($client) + self::VISIT + [
-            'HTTP_REFERER' => 'http://localhost/api/legacy',
-        ]);
+        $client->jsonRequest(
+            'POST',
+            self::RENAME,
+            ['name' => ''],
+            self::writeHeaders($client)
+            + self::VISIT
+            + [
+                'HTTP_REFERER' => 'http://localhost/api/legacy',
+            ],
+        );
         self::assertResponseStatusCodeSame(422);
         self::assertFalse($client->getResponse()->headers->has('Location'));
     }
@@ -207,7 +236,10 @@ final class MixedApplicationTest extends WebTestCase
         $client->request('GET', '/login');
         $client->submitForm('Sign in', ['_username' => $username, '_password' => 'demo']);
         self::assertResponseRedirects();
-        self::assertSame('/projects', parse_url((string) $client->getResponse()->headers->get('Location'), PHP_URL_PATH));
+        self::assertSame('/projects', parse_url(
+            (string) $client->getResponse()->headers->get('Location'),
+            PHP_URL_PATH,
+        ));
 
         return $client;
     }

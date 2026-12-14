@@ -19,7 +19,7 @@ final class Projects
 
     public function __construct(string $database)
     {
-        $this->db = new PDO('sqlite:'.$database);
+        $this->db = new PDO('sqlite:' . $database);
         $this->db->exec(<<<'SQL'
             CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NOT NULL);
             INSERT OR IGNORE INTO projects (id, name) VALUES ('42', 'Orchard'), ('43', 'Grove');
@@ -72,7 +72,7 @@ final class Projects
     {
         ++$this->activityLoads;
 
-        return new ActivityList(['Created project '.$id]);
+        return new ActivityList(['Created project ' . $id]);
     }
 
     public function activityLoads(): int

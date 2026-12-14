@@ -43,7 +43,9 @@ final readonly class PageProps
             foreach ($provider->share($request) as $key => $value) {
                 if (array_key_exists($key, $props)) {
                     throw new LogicException(
-                        "Page '$component' defines '$key' twice. Rename the prop in render() or " . $provider::class . '::share().',
+                        "Page '$component' defines '$key' twice. Rename the prop in render() or "
+                        . $provider::class
+                        . '::share().',
                     );
                 }
                 $sharedKeys[] = $key;
@@ -51,7 +53,8 @@ final readonly class PageProps
             }
         }
 
-        $partial = $request->headers->get('X-Inertia') === 'true'
+        $partial =
+            $request->headers->get('X-Inertia') === 'true'
             && $request->headers->get('X-Inertia-Partial-Component') === $component;
         $only = $partial ? self::paths($request->headers->get('X-Inertia-Partial-Data')) : [];
         $except = $partial ? self::paths($request->headers->get('X-Inertia-Partial-Except')) : [];
@@ -64,7 +67,9 @@ final readonly class PageProps
                 );
             }
             if ($key === 'errors' || $key === 'liaison') {
-                throw new LogicException("Page '$component' uses the reserved prop '$key'. Rename it in render() and defineProps().");
+                throw new LogicException(
+                    "Page '$component' uses the reserved prop '$key'. Rename it in render() and defineProps().",
+                );
             }
             if ($value instanceof Live) {
                 $live[$key] = $value->metadata();
@@ -92,7 +97,13 @@ final readonly class PageProps
         }
 
         // Inertia merges listener metadata on partial reloads.
-        return new self($values, $deferred, $partial ? array_intersect_key($live, $values) : $live, $sharedKeys, $partial);
+        return new self(
+            $values,
+            $deferred,
+            $partial ? array_intersect_key($live, $values) : $live,
+            $sharedKeys,
+            $partial,
+        );
     }
 
     /** @return list<?string> */
@@ -121,10 +132,10 @@ final readonly class PageProps
     private static function select(array $props, array $only, array $except, string $prefix = ''): array
     {
         foreach ($props as $name => $value) {
-            $path = $prefix.$name;
+            $path = $prefix . $name;
             $include = !$only;
             foreach ($only as $candidate) {
-                if ($candidate === $path || str_starts_with($candidate, $path.'.')) {
+                if ($candidate === $path || str_starts_with($candidate, $path . '.')) {
                     $include = true;
                     break;
                 }
@@ -139,7 +150,7 @@ final readonly class PageProps
                 $value = $value();
             }
             $props[$name] = is_array($value)
-                ? self::select($value, in_array($path, $only, true) ? [] : $only, $except, $path.'.')
+                ? self::select($value, in_array($path, $only, true) ? [] : $only, $except, $path . '.')
                 : $value;
         }
 

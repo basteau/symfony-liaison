@@ -33,13 +33,19 @@ final class ValidationErrorsTest extends TestCase
         ]));
         $names = new MetadataAwareNameConverter(new ClassMetadataFactory(new AttributeLoader()));
 
-        self::assertSame([
-            'members.0.email' => 'Required',
-            '_form' => 'Invalid team',
-        ], ValidationErrors::messages($failure, $names));
-        self::assertSame([
-            'filter.members.0.email' => 'Required',
-            '_form' => 'Invalid team',
-        ], ValidationErrors::messages($failure, $names, 'filter'));
+        self::assertSame(
+            [
+                'members.0.email' => 'Required',
+                '_form' => 'Invalid team',
+            ],
+            ValidationErrors::messages($failure, $names),
+        );
+        self::assertSame(
+            [
+                'filter.members.0.email' => 'Required',
+                '_form' => 'Invalid team',
+            ],
+            ValidationErrors::messages($failure, $names, 'filter'),
+        );
     }
 }
