@@ -20,9 +20,9 @@ final class GeneratedFiles
     public function write(string $directory, array $files): void
     {
         $directory = rtrim($directory, '/');
-        $this->checkPath($directory, true);
+        OutputPath::check($directory, true);
         $manifest = $directory . '/' . self::MANIFEST;
-        $this->checkPath($manifest);
+        OutputPath::check($manifest);
         $previous = is_file($manifest)
             ? json_decode((string) file_get_contents($manifest), true, flags: JSON_THROW_ON_ERROR)
             : [];
@@ -30,25 +30,21 @@ final class GeneratedFiles
             throw new LogicException("Invalid Liaison ownership manifest: $manifest.");
         }
         ksort($files);
-        foreach ([...array_keys($files), ...$previous] as $name) {
-            if (
-                !is_string($name)
-                || !preg_match('~^(?:[a-zA-Z0-9_$-]+/)*[a-zA-Z0-9_$.-]+\\.ts$~D', $name)
-                || str_contains($name, '..')
-            ) {
-                throw new LogicException('Unsafe generated path in Liaison output or ownership manifest.');
-            }
-            $this->checkPath($directory . '/' . $name);
+        $current = [];
+        foreach (array_keys($files) as $name) {
+            $current[strtolower($name)] = OutputPath::file($directory, $name);
         }
+        $previous = array_map(static fn(mixed $name): string => OutputPath::file($directory, $name), $previous);
         $filesystem = $this->filesystem;
         // Complete all writes before any pruning or manifest advancement.
         foreach ($files as $name => $source) {
             $this->writeChanged($filesystem, $directory . '/' . $name, $source);
         }
+        // On a case-insensitive filesystem the old spelling can point to the file just written.
         foreach ($previous as $name) {
-            if (is_string($name) && !array_key_exists($name, $files)) {
+            if (!array_key_exists($name, $files)) {
                 $stale = $directory . '/' . $name;
-                if (is_file($stale) && !unlink($stale)) {
+                if (is_file($stale) && !OutputPath::isCurrent($directory, $name, $current) && !unlink($stale)) {
                     throw new LogicException("Cannot prune generated file: $stale.");
                 }
             }
@@ -64,18 +60,6 @@ final class GeneratedFiles
     {
         if (!is_file($file) || file_get_contents($file) !== $source) {
             $filesystem->dumpFile($file, $source);
-        }
-    }
-
-    private function checkPath(string $path, bool $directory = false): void
-    {
-        for ($current = $path; $current !== '.' && $current !== '/'; $current = dirname($current)) {
-            if (is_link($current)) {
-                throw new LogicException("Refusing symlink in generated path: $current.");
-            }
-        }
-        if (file_exists($path) && !($directory ? is_dir($path) : is_file($path))) {
-            throw new LogicException("Not a regular generated file: $path.");
         }
     }
 }

@@ -20,6 +20,13 @@ final class TypeModule
         private readonly string $local,
     ) {}
 
+    public static function field(string $name, string $type, bool $optional = false): string
+    {
+        $key = preg_match('/^[a-zA-Z_]\w*$/D', $name) ? $name : json_encode($name, JSON_THROW_ON_ERROR);
+
+        return $key . ($optional ? '?: ' : ': ') . $type;
+    }
+
     public static function checkExport(string $name, string $location): void
     {
         if (
@@ -31,24 +38,26 @@ final class TypeModule
 
     public function reference(string $target, string $export): string
     {
-        if ($target === $this->path)
+        if ($target === $this->path) {
             return $export;
+        }
         $relative = substr(Path::makeRelative('/' . $target, '/' . dirname($this->path)), 0, -3);
-        if (!str_starts_with($relative, '../'))
+        if (!str_starts_with($relative, '../')) {
             $relative = './' . $relative;
-        $limit = count($this->imports) + 3;
-        for ($i = 1; $i <= $limit; ++$i) {
-            $alias = $i === 1 ? $export : $export . '_' . $i;
-            if ($alias === $this->local || $alias === $this->local . 'Input')
-                continue;
+        }
+        $alias = $export;
+        $suffix = 2;
+        while (true) {
             $symbol = $alias === $export ? $export : "$export as $alias";
             $import = "import type { $symbol } from '$relative'";
-            if (!isset($this->imports[$alias]) || $this->imports[$alias] === $import) {
-                $this->imports[$alias] = $import;
-                return $alias;
+            $local = $alias === $this->local || $alias === $this->local . 'Input';
+            if (!$local && (!isset($this->imports[$alias]) || $this->imports[$alias] === $import)) {
+                break;
             }
+            $alias = $export . '_' . $suffix++;
         }
-        throw new LogicException("Cannot import $export from $target into $this->path.");
+        $this->imports[$alias] = $import;
+        return $alias;
     }
 
     public function imports(): string

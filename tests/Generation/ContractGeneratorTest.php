@@ -67,11 +67,11 @@ final class ContractGeneratorTest extends TestCase
             $files[$this->path(State::class)],
         );
         self::assertStringContainsString(
-            "RenameInput, undefined, 'form', 'post'",
+            'RenameInput, undefined, "form", "post"',
             $files[$this->path(Blog::class, 'rename')],
         );
         self::assertStringContainsString(
-            "FilterInput, undefined, History, 'query', 'get'",
+            'FilterInput, undefined, History, "query", "get"',
             $files[$this->path(Blog::class, 'search')],
         );
     }
@@ -153,6 +153,7 @@ final readonly class Post
         public ?string $title,
         public State $state,
         #[Ignore]
+        #[\SensitiveParameter]
         public string $secret,
     ) {}
 }

@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Generation;
 
-use BackedEnum;
 use LogicException;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionProperty;
-use Symfony\Component\Serializer\Attribute\Ignore;
-use Symfony\Component\Serializer\Attribute\SerializedName;
 
 /** @internal Public DTOs and wire types used by the selected endpoints. */
 final class TypeScript
@@ -25,13 +22,6 @@ final class TypeScript
     public function __construct(
         private readonly Source $source,
     ) {}
-
-    public static function field(string $name, string $type, bool $optional = false): string
-    {
-        $key = preg_match('/^[a-zA-Z_]\w*$/D', $name) ? $name : json_encode($name, JSON_THROW_ON_ERROR);
-
-        return $key . ($optional ? '?: ' : ': ') . $type;
-    }
 
     /** @return array<string, string> */
     public function modules(): array
@@ -59,46 +49,29 @@ final class TypeScript
         }
 
         $name = $type->getName();
-        if ($name === 'self')
+        if ($name === 'self') {
             $name = $member->class;
-        $ts = $name === 'array' ? $this->listType($member, $module, $input) : $this->named($name, $module, $input);
+        }
+        $ts =
+            $member instanceof ReflectionProperty && $name === 'array'
+                ? $this->named($this->source->listItem($member), $module, $input) . '[]'
+                : $this->named($name, $module, $input);
 
         return $ts . ($type->allowsNull() ? ' | null' : '');
     }
 
     public function named(string $name, ?TypeModule $module = null, bool $input = false): string
     {
-        return match ($name) {
+        $primitives = [
             'string' => 'string',
-            'int', 'float' => 'number',
+            'int' => 'number',
+            'float' => 'number',
             'bool' => 'boolean',
-            'true', 'false', 'null' => $name,
-            default => $this->dto($name, $module, $input),
-        };
-    }
-
-    private function listType(ReflectionMethod|ReflectionProperty $member, TypeModule $module, bool $input): string
-    {
-        $class = $member->getDeclaringClass();
-        $doc = (string) $member->getDocComment();
-        $tag = $member instanceof ReflectionMethod ? 'return' : 'var';
-        $pattern = 'list<\s*([\w\\\\]+)\s*>';
-        if (!preg_match("~@$tag\\s+$pattern~", $doc, $match)) {
-            $ctor = (string) $class->getConstructor()?->getDocComment();
-            $param = '~@param\s+' . $pattern . '\s+\$' . $member->name . '\b~';
-            if (!$member instanceof ReflectionProperty || !preg_match($param, $ctor, $match)) {
-                throw new LogicException(
-                    "Annotate {$member->class}::{$member->name} with /** @$tag list<Item> */ so Liaison knows the array element type.",
-                );
-            }
-        }
-
-        $item = $match[1];
-        if (!in_array($item, ['string', 'int', 'float', 'bool'], true)) {
-            $item = $this->source->resolve($class, $item);
-        }
-
-        return $this->named($item, $module, $input) . '[]';
+            'true' => 'true',
+            'false' => 'false',
+            'null' => 'null',
+        ];
+        return $primitives[$name] ?? $this->dto($name, $module, $input);
     }
 
     private function dto(string $name, ?TypeModule $from, bool $input): string
@@ -113,57 +86,14 @@ final class TypeScript
         $export = $short . ($input && !$class->isEnum() ? 'Input' : '');
         TypeModule::checkExport($export, $class->name);
         $alias = $from?->reference($path, $export) ?? $export;
-        if (isset($this->declarations[$path][$export]))
+        if (isset($this->declarations[$path][$export])) {
             return $alias;
+        }
         // Reserve both the module and its export before following recursive references.
         $module = $this->modules[$path] ??= new TypeModule($path, $short);
         $this->declarations[$path][$export] = '';
 
-        if (is_subclass_of($name, BackedEnum::class)) {
-            $values = array_map(static fn(BackedEnum $case): string => json_encode(
-                $case->value,
-                JSON_THROW_ON_ERROR,
-            ), $name::cases());
-            $this->declarations[$path][$export] = implode(' | ', $values) ?: 'never';
-
-            return $alias;
-        }
-
-        if ($class->isEnum()) {
-            throw new LogicException("$name needs string or integer values. Use a backed enum.");
-        }
-
-        $defaults = $class->getDefaultProperties();
-        foreach ($class->getConstructor()?->getParameters() ?? [] as $param) {
-            if ($param->isDefaultValueAvailable()) {
-                $defaults[$param->name] = true;
-            }
-        }
-
-        $fields = [];
-        foreach ($class->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
-            if ($property->isStatic() || $property->getAttributes(Ignore::class)) {
-                continue;
-            }
-
-            $attribute = $property->getAttributes(SerializedName::class)[0] ?? null;
-            $wire = $attribute ? array_first($attribute->getArguments()) : $property->name;
-            if (!is_string($wire)) {
-                throw new LogicException("Give $name::{$property->name} a serialized field name.");
-            }
-            if ($input && $wire === '_form') {
-                throw new LogicException("$name reserves _form for validation errors. Rename that field.");
-            }
-
-            $optional = $input && array_key_exists($property->name, $defaults);
-            $fields[] = self::field($wire, $this->reflected($property, $module, $input), $optional);
-        }
-
-        if (!$fields) {
-            throw new LogicException("$name has no serializable public fields. Use an explicit DTO.");
-        }
-        $this->declarations[$path][$export] = '{ ' . implode('; ', $fields) . ' }';
-
+        $this->declarations[$path][$export] = DtoFields::render($class, $this, $module, $input);
         return $alias;
     }
 }
