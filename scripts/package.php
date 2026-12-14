@@ -5,8 +5,12 @@ declare(strict_types=1);
 // Build outside the checkout. The optional smoke test installs these exact files.
 function run(string $directory, string ...$command): string
 {
+    $pipes = [];
+    if ($directory === '') {
+        throw new RuntimeException('Missing command directory.');
+    }
     $process = proc_open($command, [STDIN, ['pipe', 'w'], STDERR], $pipes, $directory);
-    if (!is_resource($process)) {
+    if (!is_resource($process) || !is_resource($pipes[1] ?? null)) {
         throw new RuntimeException("Cannot start $command[0].");
     }
     $output = stream_get_contents($pipes[1]);
@@ -28,10 +32,14 @@ function extractZip(string $archive, string $destination): void
     $zip->close();
 }
 
-/** @return array<string, mixed> */
+/** @return array{name:string,...} */
 function manifest(string $path): array
 {
-    return json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+    $data = json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+    if (!is_array($data) || !is_string($data['name'] ?? null)) {
+        throw new RuntimeException("Invalid manifest: $path");
+    }
+    return $data;
 }
 
 $root = dirname(__DIR__);
@@ -73,7 +81,9 @@ $version = $npm['version'];
 if ($npm['name'] !== $vue || $version !== $frontend['version']) {
     throw new RuntimeException('Unexpected npm package name or version.');
 }
-foreach ($npm['exports'] as $entry) {
+/** @var array<string, array<string, string>> $exports */
+$exports = $npm['exports'];
+foreach ($exports as $entry) {
     foreach (['types', 'import'] as $field) {
         $file = 'package/' . substr($entry[$field], 2);
         if (!isset($package[$file])) {
@@ -132,21 +142,25 @@ if (is_file("$app/composer.lock")) {
     unlink("$app/composer.lock");
 }
 $php = manifest("$app/composer.json");
-if (in_array('--symfony8', $argv, true)) {
-    foreach (['require', 'require-dev'] as $section) {
-        foreach ($php[$section] as $name => $constraint) {
-            if (str_starts_with($name, 'symfony/') && $constraint === '7.4.*') {
-                $php[$section][$name] = '^8.0';
-            }
+foreach (['require', 'require-dev'] as $section) {
+    /** @var array<string,string> $requirements */
+    $requirements = $php[$section];
+    foreach ($requirements as $name => $constraint) {
+        if (in_array('--symfony8', $argv, true) && str_starts_with($name, 'symfony/') && $constraint === '7.4.*') {
+            $requirements[$name] = '^8.0';
         }
     }
+    if ($section === 'require') {
+        $requirements[$bundle] = $version;
+    }
+    $php[$section] = $requirements;
 }
 $php['repositories'] = [[
     'type' => 'path',
     'url' => '../bundle',
     'options' => ['symlink' => false, 'versions' => [$bundle => $version]],
 ]];
-$php['require'][$bundle] = $version;
+/** @var array{dependencies:array<string,string>,...} $js */
 $js = manifest("$app/package.json");
 $js['dependencies'][$vue] = 'file:../' . basename($tarball);
 file_put_contents("$app/composer.json", json_encode($php, JSON_THROW_ON_ERROR));
