@@ -48,8 +48,13 @@ final readonly class Liaison
         $url = PageUrl::current($request);
 
         // Check before consuming errors or invoking any lazy providers.
-        if ($visit && $request->isMethod('GET') && $version !== '' && $request->headers->get('X-Inertia-Version') !== $version) {
-            $response = $this->location($request->getSchemeAndHttpHost().$url);
+        if (
+            $visit
+            && $request->isMethod('GET')
+            && $version !== ''
+            && $request->headers->get('X-Inertia-Version') !== $version
+        ) {
+            $response = $this->location($request->getSchemeAndHttpHost() . $url);
             $response->headers->set('X-Inertia-Version', $version);
 
             return $response;
@@ -66,7 +71,14 @@ final readonly class Liaison
             'component' => $component,
             'props' => [
                 'errors' => (object) [],
-                'liaison' => ['locale' => $request->getLocale(), 'baseUrl' => $request->getBaseUrl()],
+                'liaison' => [
+                    'locale' => $request->getLocale(),
+                    'baseUrl' => $request->getBaseUrl(),
+                    'scheme' => $request->getScheme(),
+                    'host' => $request->getHost(),
+                    'httpPort' => $request->isSecure() ? 80 : $request->getPort(),
+                    'httpsPort' => $request->isSecure() ? $request->getPort() : 443,
+                ],
                 ...$selected->values,
             ],
             'sharedProps' => ['errors', 'liaison', ...$selected->sharedKeys],
@@ -86,7 +98,10 @@ final readonly class Liaison
         if ($visit) {
             $response = new JsonResponse($page, headers: ['X-Inertia' => 'true']);
         } else {
-            $render = ($ssr ?? $this->ssrEnabled) && $request->isMethod('GET') && $this->requests->getMainRequest() === $request;
+            $render =
+                ($ssr ?? $this->ssrEnabled)
+                && $request->isMethod('GET')
+                && $this->requests->getMainRequest() === $request;
             $response = new Response($this->twig->render($this->template, [
                 'page' => $page,
                 'ssr' => $render ? $this->renderer->render($page) : null,
@@ -121,16 +136,18 @@ final readonly class Liaison
     /** Force full document navigation, for instance to a Twig-only login page. */
     public function location(string $url): Response
     {
-        $response = $this->request()->headers->get('X-Inertia') === 'true'
-            ? new Response('', Response::HTTP_CONFLICT, ['X-Inertia-Location' => $url])
-            : new RedirectResponse($url);
+        $response = $this->request()->headers->get('X-Inertia') === 'true' ? new Response('', Response::HTTP_CONFLICT, [
+                'X-Inertia-Location' => $url,
+            ]) : new RedirectResponse($url);
 
         return $this->privateResponse($response);
     }
 
     private function request(): Request
     {
-        return $this->requests->getCurrentRequest() ?? throw new LogicException('Liaison needs an active HTTP request.');
+        return (
+            $this->requests->getCurrentRequest() ?? throw new LogicException('Liaison needs an active HTTP request.')
+        );
     }
 
     private function assetVersion(): string
@@ -139,7 +156,7 @@ final readonly class Liaison
             return $this->version;
         }
 
-        $path = $this->projectDir.'/public/build/entrypoints.json';
+        $path = $this->projectDir . '/public/build/entrypoints.json';
 
         return is_readable($path) ? (string) hash_file('sha256', $path) : '';
     }
@@ -167,8 +184,11 @@ final readonly class Liaison
 
         $pending = $session->get('_liaison.errors');
         // A poll or live refresh may race the redirect that owns the validation errors.
-        if (is_array($pending) && $pending['url'] === $page['url']
-            && (!$partial || ($pending['selection'] ?? null) === PageProps::selection($request))) {
+        if (
+            is_array($pending)
+            && $pending['url'] === $page['url']
+            && (!$partial || ($pending['selection'] ?? null) === PageProps::selection($request))
+        ) {
             $session->remove('_liaison.errors');
             $page['props']['errors'] = $pending['messages'];
         }

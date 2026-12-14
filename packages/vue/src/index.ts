@@ -18,3 +18,5 @@ export { useLiaison as readContext } from "./context.js";
 export { usePoll } from "./poll.js";
 
 export type { Endpoint } from "./endpoint.js";
+
+export { useRouter } from "./routing.js";

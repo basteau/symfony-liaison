@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { Link } from "@inertiajs/vue3";
 import { watch } from "vue";
 
-import { Link, useLiaison } from "#liaison";
+import { useRouter, useTranslator } from "#liaison";
 import { useProjectSearch } from "#liaison/api";
+import * as Projects from "#liaison/Controller/Projects/ProjectsController";
 
-const { trans, path } = useLiaison();
+const { path } = useRouter();
+const { trans } = useTranslator();
 
 const { http, data, failure, clearResult, execute } = useProjectSearch({
   q: "",
@@ -58,7 +61,7 @@ watch(
     </p>
     <ul v-else-if="data" class="results">
       <li v-for="item in data.items" :key="item.id">
-        <Link :href="path('project_show', { id: item.id })">{{
+        <Link :href="path(Projects.show, { id: item.id })">{{
           item.name
         }}</Link>
       </li>
