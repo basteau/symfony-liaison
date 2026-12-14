@@ -27,7 +27,7 @@ final readonly class PageProps
     ) {}
 
     /**
-     * @param array<string, mixed> $props
+     * @param array<array-key, mixed> $props
      * @param ?Closure(array<string, mixed>): array<string, mixed> $normalize
      * @param iterable<SharedProps> $providers
      */
@@ -53,12 +53,8 @@ final readonly class PageProps
             }
         }
 
-        $partial =
-            $request->headers->get('X-Inertia') === 'true'
-            && $request->headers->get('X-Inertia-Partial-Component') === $component;
-        $only = $partial ? self::paths($request->headers->get('X-Inertia-Partial-Data')) : [];
-        $except = $partial ? self::paths($request->headers->get('X-Inertia-Partial-Except')) : [];
-
+        $selection = new PartialSelection($request, $component);
+        $partial = $selection->partial;
         $deferred = $live = [];
         foreach ($props as $key => $value) {
             if (!is_string($key) || trim($key) === '') {
@@ -87,14 +83,8 @@ final readonly class PageProps
             }
         }
 
-        $values = self::select($props, $only, $except);
-        if ($normalize !== null) {
-            $values = $normalize($values);
-            // DTO fields and their serialized names only exist after normalization.
-            if (array_any([...$only, ...$except], static fn(string $key): bool => str_contains($key, '.'))) {
-                $values = self::select($values, $only, $except);
-            }
-        }
+        /** @var array<string, mixed> $props All top-level keys were validated above. */
+        $values = $selection->apply($props, $normalize);
 
         // Inertia merges listener metadata on partial reloads.
         return new self(
@@ -106,6 +96,11 @@ final readonly class PageProps
         );
     }
 
+    public function acceptsErrors(Request $request, mixed $selection): bool
+    {
+        return !$this->partial || $selection === self::selection($request);
+    }
+
     /** @return list<?string> */
     public static function selection(Request $request): array
     {
@@ -115,45 +110,5 @@ final readonly class PageProps
             $request->headers->get('X-Inertia-Partial-Except'),
             $request->headers->get('X-Inertia-Error-Bag'),
         ];
-    }
-
-    /** @return list<string> */
-    private static function paths(?string $header): array
-    {
-        return array_values(array_filter(array_map('trim', explode(',', $header ?? '')), 'strlen'));
-    }
-
-    /**
-     * @param array<array-key, mixed> $props
-     * @param list<string> $only
-     * @param list<string> $except
-     * @return array<array-key, mixed>
-     */
-    private static function select(array $props, array $only, array $except, string $prefix = ''): array
-    {
-        foreach ($props as $name => $value) {
-            $path = $prefix . $name;
-            $include = !$only;
-            foreach ($only as $candidate) {
-                if ($candidate === $path || str_starts_with($candidate, $path . '.')) {
-                    $include = true;
-                    break;
-                }
-            }
-
-            if (!$include || in_array($path, $except, true)) {
-                unset($props[$name]);
-                continue;
-            }
-
-            if ($value instanceof Closure) {
-                $value = $value();
-            }
-            $props[$name] = is_array($value)
-                ? self::select($value, in_array($path, $only, true) ? [] : $only, $except, $path . '.')
-                : $value;
-        }
-
-        return $props;
     }
 }

@@ -70,9 +70,9 @@ final class PagePropsTest extends TestCase
 
     public function testDeferredProviderOnlyRunsForMatchingPartial(): void
     {
-        $calls = 0;
-        $activity = new Deferred(static function () use (&$calls): array {
-            ++$calls;
+        $calls = new \ArrayObject();
+        $activity = new Deferred(static function () use ($calls): array {
+            $calls->append('activity');
 
             return ['created'];
         }, 'details');
@@ -87,13 +87,13 @@ final class PagePropsTest extends TestCase
         $full = PageProps::resolve($request, 'Projects/Show', $props);
         self::assertSame(['title' => 'Project'], $full->values);
         self::assertSame(['details' => ['activity']], $full->deferred);
-        self::assertSame(0, $calls);
+        self::assertCount(0, $calls);
 
         $request->headers->set('X-Inertia-Partial-Component', 'Projects/Show');
         $partial = PageProps::resolve($request, 'Projects/Show', $props);
         self::assertSame(['activity' => ['created']], $partial->values);
         self::assertSame([], $partial->deferred);
-        self::assertSame(1, $calls);
+        self::assertCount(1, $calls);
     }
 
     public function testNestedPartialSkipsExcludedProvidersAndSimilarNames(): void

@@ -18,6 +18,7 @@ final class PageUrlTest extends TestCase
     public function testPublicUrlPreservesTrustedPrefixAndRawQuery(): void
     {
         $proxies = Request::getTrustedProxies();
+        /** @var int-mask-of<Request::HEADER_*> $headers */
         $headers = Request::getTrustedHeaderSet();
         Request::setTrustedProxies(['127.0.0.1'], Request::HEADER_X_FORWARDED_PREFIX);
         try {

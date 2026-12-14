@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Generation;
 
-use Kuleuven\Liaison\Runtime\MappedInput;
 use LogicException;
 use ReflectionNamedType;
 
@@ -21,12 +20,8 @@ final class EndpointTypes
         $verb = $transport->verb;
         $name = $family->name;
         $query = $body = 'undefined';
-        if (
-            $transport->capability !== 'url' && $verb !== null && ($mapping = MappedInput::forController(
-                $controller,
-                $verb,
-            ))
-        ) {
+        $mapping = $transport->input;
+        if ($mapping !== null) {
             $type = $mapping->parameter->getType();
             if (!$type instanceof ReflectionNamedType || $type->isBuiltin()) {
                 throw new LogicException("$name: give {$mapping->parameter->name} a concrete input DTO.");

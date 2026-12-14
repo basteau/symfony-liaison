@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Runtime;
 
-use LogicException;
 use ReflectionFunctionAbstract;
 use ReflectionParameter;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
@@ -18,23 +17,22 @@ final readonly class MappedInput
         public ?string $key,
     ) {}
 
-    public static function forController(ReflectionFunctionAbstract $controller, string $method): ?self
+    /** Null means no mapping; false means Symfony must handle ambiguous inputs itself. */
+    public static function forController(ReflectionFunctionAbstract $controller, string $method): self|false|null
     {
-        $attribute = strtolower($method) === 'get' ? MapQueryString::class : MapRequestPayload::class;
+        $get = in_array(strtolower($method), ['get', 'head'], true);
         $input = null;
         foreach ($controller->getParameters() as $parameter) {
-            $mapping = $parameter->getAttributes($attribute)[0] ?? null;
-            if (!$mapping) {
+            $query = $parameter->getAttributes(MapQueryString::class)[0] ?? null;
+            $body = $parameter->getAttributes(MapRequestPayload::class)[0] ?? null;
+            if (!$query && !$body) {
                 continue;
             }
-            if ($input !== null) {
-                throw new LogicException("Use one mapped input DTO for {$controller->name}.");
+            if ($input !== null || ($get ? $body : $query)) {
+                return false;
             }
-
-            $key = $attribute === MapQueryString::class ? $mapping->newInstance()->key : null;
-            $input = new self($parameter, $key);
+            $input = new self($parameter, $query?->newInstance()->key);
         }
-
         return $input;
     }
 }

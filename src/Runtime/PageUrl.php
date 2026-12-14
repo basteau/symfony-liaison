@@ -47,6 +47,6 @@ final class PageUrl
             $router->setContext($context);
         }
 
-        return ($route['_liaison'] ?? false) && ($route['_format'] ?? null) !== 'json' ? $target : null;
+        return (bool) ($route['_liaison'] ?? false) && ($route['_format'] ?? null) !== 'json' ? $target : null;
     }
 }
