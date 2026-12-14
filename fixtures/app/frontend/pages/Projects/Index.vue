@@ -2,8 +2,7 @@
 import { Head, Link, useProp } from "@inertiajs/vue3";
 import { ref } from "vue";
 
-import { useRouter, useTranslator, usePoll } from "#liaison";
-import { useUpdatePreferences } from "#liaison/api";
+import { useRouter, useTranslator, usePoll, useMutation } from "#liaison";
 import * as Projects from "#liaison/Controller/Projects/ProjectsController";
 import type { ProjectView } from "#liaison/Dto/Frontend/ProjectView";
 
@@ -23,15 +22,20 @@ const { path } = useRouter();
 const { trans } = useTranslator();
 const compact = ref(initialCompact);
 
-const { http, execute, failure } = useUpdatePreferences({
-  compact: initialCompact,
-});
+const draftCompact = ref(initialCompact);
+const savedNotice = ref(false);
+
+const { mutate, failure, errors, isLoading } = useMutation(
+  Projects.updatePreferences
+);
 
 const save = async () => {
-  const saved = await execute();
+  savedNotice.value = false;
+  const saved = await mutate({ compact: draftCompact.value });
 
-  if (saved) {
+  if (saved !== undefined) {
     compact.value = saved.compact;
+    savedNotice.value = true;
   }
 };
 </script>
@@ -56,33 +60,27 @@ const save = async () => {
   <ProjectSearch />
   <section>
     <h2>{{ trans("ui.preferences") }}</h2>
-    <form :aria-busy="http.processing" @submit.prevent="save">
+    <form :aria-busy="isLoading" @submit.prevent="save">
       <div class="row">
         <label class="check">
           <input
-            v-model="http.compact"
+            v-model="draftCompact"
             type="checkbox"
-            :disabled="http.processing"
-            :aria-invalid="!!http.errors.compact"
+            :disabled="isLoading"
+            :aria-invalid="!!errors.compact"
             aria-describedby="compact-error"
           />
           {{ trans("ui.compact") }}
         </label>
-        <button
-          type="submit"
-          :disabled="http.processing || http.compact === compact"
-        >
-          {{ http.processing ? trans("ui.saving") : trans("ui.save") }}
+        <button type="submit" :disabled="isLoading || draftCompact === compact">
+          {{ isLoading ? trans("ui.saving") : trans("ui.save") }}
         </button>
       </div>
       <p id="compact-error" role="alert">
-        {{ http.errors.compact || http.errors._form }}
+        {{ errors.compact || errors._form }}
       </p>
       <p v-if="failure" role="alert">{{ trans("ui.save_failed") }}</p>
-      <p
-        v-else-if="http.recentlySuccessful && http.compact === compact"
-        role="status"
-      >
+      <p v-else-if="savedNotice && draftCompact === compact" role="status">
         {{ trans("ui.updated") }}
       </p>
     </form>

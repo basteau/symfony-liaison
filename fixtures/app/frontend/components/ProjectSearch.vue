@@ -1,60 +1,46 @@
 <script setup lang="ts">
 import { Link } from "@inertiajs/vue3";
-import { watch } from "vue";
+import { computed, ref } from "vue";
 
-import { useRouter, useTranslator } from "#liaison";
-import { useProjectSearch } from "#liaison/api";
+import { useQuery, useRouter, useTranslator } from "#liaison";
 import * as Projects from "#liaison/Controller/Projects/ProjectsController";
 
 const { path } = useRouter();
 const { trans } = useTranslator();
+const term = ref("");
+const trimmed = computed(() => term.value.trim());
 
-const { http, data, failure, clearResult, execute } = useProjectSearch({
-  q: "",
-});
-
-let timer: ReturnType<typeof setTimeout> | undefined;
-
-const search = () => {
-  clearTimeout(timer);
-
-  return execute();
-};
-
-watch(
-  () => http.q,
-  (query, _, onCleanup) => {
-    clearResult();
-
-    if (query?.trim()) {
-      timer = setTimeout(search, 250);
-      onCleanup(() => clearTimeout(timer));
-    }
+const { data, errors, failure, isLoading, refetch } = useQuery(
+  Projects.search,
+  {
+    query: () => ({ q: trimmed.value }),
+    enabled: () => trimmed.value !== "",
+    debounce: 250,
   }
 );
 </script>
 
 <template>
   <section>
-    <form role="search" :aria-busy="http.processing" @submit.prevent="search">
+    <form role="search" :aria-busy="isLoading" @submit.prevent="refetch()">
       <label for="q">{{ trans("ui.search") }}</label>
       <div class="row">
         <input
           id="q"
-          v-model="http.q"
+          v-model="term"
           type="search"
-          :aria-invalid="!!http.errors.q"
+          :aria-invalid="!!errors.q"
           aria-describedby="query-error"
         />
-        <button type="submit" :disabled="http.processing">
+        <button type="submit" :disabled="isLoading">
           {{ failure ? trans("ui.try_again") : trans("ui.search") }}
         </button>
       </div>
       <p id="query-error" role="alert">
-        {{ http.errors.q || http.errors._form }}
+        {{ errors.q || errors._form }}
       </p>
     </form>
-    <p v-if="http.processing" role="status">{{ trans("ui.searching") }}</p>
+    <p v-if="isLoading" role="status">{{ trans("ui.searching") }}</p>
     <p v-else-if="failure" role="alert">{{ trans("ui.search_failed") }}</p>
     <p v-else-if="data?.items.length === 0" role="status">
       {{ trans("ui.no_matches") }}

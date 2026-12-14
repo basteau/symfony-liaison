@@ -71,7 +71,9 @@ export const bindRouter = ({ routing, defaultLocale }: RoutingContext) => {
     // Unlocalized routes must not inherit _locale as an extra query parameter.
     const context = {
       ...routing,
-      parameters: endpoint.localized ? routing.parameters : {},
+      parameters: endpoint.localized
+        ? routing.parameters
+        : { _locale: undefined },
     };
 
     // SAFETY: RouteDefinitions emits the official UX Router token representation.

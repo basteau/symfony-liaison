@@ -158,7 +158,7 @@ final class ContractGenerator
             $types
             export { Deferred, Head, Link, router, usePage, usePoll, useProp } from '@kuleuven/liaison-vue'
             export { defineLiaison } from './context'
-            export { useRouter } from '@kuleuven/liaison-vue'
+            export { useRouter, useForm, useQuery, useMutation } from '@kuleuven/liaison-vue'
             export function useTranslator() { return { trans: useContext().trans } }
 
             type PagePath = {

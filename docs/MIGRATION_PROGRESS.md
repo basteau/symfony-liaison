@@ -52,3 +52,18 @@ locale options at the UX Router boundary. All six PHP-generated URL parity cases
 pass, including encoded values, keyed queries, real query/fragment variables,
 hosts/ports, defaults, locale fallback and base paths. Independent origin contexts
 remain isolated. Negative TypeScript cases and the browser journey pass.
+
+## Step 4: forms, reactive reads and intentional writes
+
+The fixture now uses bound `useForm`, automatic `useQuery` search and explicit
+`useMutation` preferences, with separate saved and editable preference state.
+The shared JSON transport uses Inertia's configured HTTP client directly. Reads
+use request identity plus abort signals; writes refuse overlap and survive unmount.
+
+Vue build/lint/typecheck and 32 runtime tests pass. Tests cover SSR idleness,
+enabled-before-input evaluation, debounce/refetch deduplication, ignored aborts,
+stale validation/finally state, null/empty/malformed JSON, retry, unmount, overlapping
+writes, double-submit cleanup, seeded optional form dirty/data state, and inline
+versus global form failure callbacks. The expanded browser journey passes automatic
+search, one-character validation, clearing, failed search/retry, rename/redirect/flash,
+preferences, hydration, concurrent SSR and fallback.
