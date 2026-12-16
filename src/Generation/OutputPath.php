@@ -31,7 +31,7 @@ final class OutputPath
 
     public static function check(string $path, bool $directory = false): void
     {
-        for ($current = $path; $current !== '.' && $current !== '/'; $current = dirname($current)) {
+        for ($current = $path; $current !== dirname($current); $current = dirname($current)) {
             if (is_link($current)) {
                 throw new LogicException("Refusing symlink in generated path: $current.");
             }

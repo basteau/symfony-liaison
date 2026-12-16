@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Tests;
 
+use InvalidArgumentException;
 use Kuleuven\Liaison\InstallCommand;
 use Kuleuven\Liaison\ProjectLayout;
 use PHPUnit\Framework\TestCase;
@@ -62,6 +63,37 @@ final class InstallCommandTest extends TestCase
         self::assertStringNotContainsString('Created', $this->installer->getDisplay());
     }
 
+    public function testGeneratedDirectoryCannotHideOrOverwriteSourceFiles(): void
+    {
+        foreach (['assets', 'assets/web', 'modules/Catalog', 'src/Dto'] as $directory) {
+            try {
+                new ProjectLayout('assets/web', $directory, pages: ['Catalog' => 'modules/Catalog/Pages']);
+                self::fail("Expected a dedicated generated directory, got $directory.");
+            } catch (InvalidArgumentException $error) {
+                self::assertStringContainsString('generated_dir', $error->getMessage());
+            }
+        }
+    }
+
+    public function testExistingIgnoreRulesSurviveInstallation(): void
+    {
+        $fs = new Filesystem();
+        $fs->dumpFile("$this->dir/frontend/.gitignore", '/local/');
+        $this->installer->execute([]);
+        $this->installer->execute([]);
+        self::assertSame("/local/\n/generated/\n", $fs->readFile("$this->dir/frontend/.gitignore"));
+    }
+
+    public function testInstallerDoesNotAppendThroughAnIgnoreFileSymlink(): void
+    {
+        $fs = new Filesystem();
+        $fs->dumpFile("$this->dir/host", 'host rules');
+        $fs->symlink("$this->dir/host", "$this->dir/frontend/.gitignore");
+        $this->installer->execute([]);
+        self::assertSame('host rules', $fs->readFile("$this->dir/host"));
+        self::assertStringContainsString('Skipped symlink', $this->installer->getDisplay());
+    }
+
     public function testMigratesOnlyPreviousDefaultAliases(): void
     {
         $fs = new Filesystem();
@@ -96,6 +128,7 @@ final class InstallCommandTest extends TestCase
         self::assertDirectoryDoesNotExist("$this->dir/frontend");
         self::assertFileExists("$this->dir/modules/Catalog/UI/About.vue");
         $fs = new Filesystem();
+        self::assertSame("/contracts/\n", $fs->readFile("$this->dir/assets/.gitignore"));
         self::assertStringContainsString('assets/web/app.ts', $fs->readFile("$this->dir/vite.config.mts"));
         self::assertStringContainsString(
             '../../modules/Catalog/UI/**/*.vue',

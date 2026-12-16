@@ -90,7 +90,7 @@ const { path } = useRouter()
 
 ### How local Flex installs work
 
-The [Flex recipe](recipes/kuleuven/liaison-bundle/0.1) is source for a [recipe repository](https://symfony.com/doc/current/setup/flex_private_recipes.html). It is unpublished. A Composer path repository alone does not distribute recipes. The recipe registers the bundle and supplies the Symfony defaults. Local installs use Flex’s bundle discovery. In both cases `liaison:install` creates the frontend after reading the configured paths. Ignore `/node_modules/` and `/public/build/` in the host app if needed. The starter ignores `frontend/generated/`.
+The [Flex recipe](recipes/kuleuven/liaison-bundle/0.1) is source for a [recipe repository](https://symfony.com/doc/current/setup/flex_private_recipes.html). It is unpublished. A Composer path repository alone does not distribute recipes. The recipe registers the bundle and supplies the Symfony defaults. Local installs use Flex’s bundle discovery. In both cases `liaison:install` creates the frontend after reading the configured paths. Ignore `/node_modules/` and `/public/build/` in the host app if needed. The installer adds the generated directory to its parent’s `.gitignore` and keeps existing rules.
 
 If the command is missing, check that Flex is active and compare your bundle registrations with [the example](fixtures/app/config/bundles.php). In an app without Flex, register Liaison, Reprise, UX Router, UX Translator and Twig there before running the installer.
 
@@ -108,7 +108,7 @@ Controllers can live anywhere Symfony registers routes. Liaison reads the final 
 
 For a conventional Symfony app, keep the defaults. For a layered or DDD app with a single namespace, point `dto_dirs` at the public view models, for example `[src/Sales/Application/View, src/Support/Application/View]`. Keep `page_dirs` at its default if the Vue pages live together. Controllers don’t need a directory setting.
 
-For vertical slices, keep a shared UI in `assets/web` and put each feature’s pages and read models together. Use project-relative paths, with no leading slash or `..`. After installing the Composer package and **before** running `liaison:install`, merge these keys into the app’s configuration:
+For vertical slices, keep a shared UI in `assets/web` and put each feature’s pages and read models together. Use project-relative paths, with no leading slash or `..`. Give generated files a dedicated directory that contains no frontend, page or DTO source directories. After installing the Composer package and **before** running `liaison:install`, merge these keys into the app’s configuration:
 
 ```yaml
 # config/packages/liaison.yaml
