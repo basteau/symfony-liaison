@@ -23,7 +23,7 @@ final class DtoFields
                 $case->value,
                 JSON_THROW_ON_ERROR,
             ), $name::cases());
-            return implode(' | ', $values) ?: 'never';
+            return $values ? implode(' | ', $values) : 'never';
         }
 
         if ($class->isEnum()) {

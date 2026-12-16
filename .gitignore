@@ -2,10 +2,17 @@ vendor/
 node_modules/
 .phpunit.cache/
 .phpunit.result.cache
+phpunit.xml
 .DS_Store
+auth.json
+.env
 .env.local
+.env.local.php
 .env.*.local
 /.devenv/
+/.devenv.flake.nix
+/devenv.local.nix
+/devenv.local.yaml
 /.direnv/
 /artifacts/
 /packages/vue/dist/

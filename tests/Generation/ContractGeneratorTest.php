@@ -120,6 +120,14 @@ final class ContractGeneratorTest extends TestCase
         );
     }
 
+    public function testZeroIsAValidSingleEnumValue(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('status', $this->route('status', 'GET', '/status')->setDefault('_format', 'json'));
+        $files = new ContractGenerator()->generate($routes);
+        self::assertSame("export type Status = 0\n", $files[$this->path(Status::class)]);
+    }
+
     public function testListErrorNamesTheDtoFieldAndShowsTheExpectedAnnotation(): void
     {
         $routes = new RouteCollection();
@@ -138,6 +146,11 @@ final class ContractGeneratorTest extends TestCase
             methods: [$verb],
         );
     }
+}
+
+enum Status: int
+{
+    case Pending = 0;
 }
 
 enum State: string
@@ -195,6 +208,11 @@ final class Blog
         $props = ['id' => $id];
 
         return $liaison->render($id ? 'Posts/Show' : 'Posts/Preview', $props);
+    }
+
+    public function status(): Status
+    {
+        return Status::Pending;
     }
 
     public function invalid(): InvalidList

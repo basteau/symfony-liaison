@@ -51,7 +51,12 @@ $changes = run($root, ...[
     'status',
     '--porcelain',
     '--',
-    ':(attr:!export-ignore)',
+    '.gitattributes',
+    'composer.json',
+    'README.md',
+    'src',
+    'install',
+    'templates',
     'packages/vue',
     'fixtures/app',
 ]);
@@ -124,7 +129,7 @@ foreach ([
     'vendor',
     'node_modules',
     '.github',
-    'docs/MIGRATION_PROGRESS.md',
+    'recipes',
 ] as $path) {
     if (file_exists("$out/bundle/$path")) {
         throw new RuntimeException("Unexpected PHP archive entry $path.");

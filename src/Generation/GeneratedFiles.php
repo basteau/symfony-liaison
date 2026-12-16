@@ -35,10 +35,9 @@ final class GeneratedFiles
             $current[strtolower($name)] = OutputPath::file($directory, $name);
         }
         $previous = array_map(static fn(mixed $name): string => OutputPath::file($directory, $name), $previous);
-        $filesystem = $this->filesystem;
         // Complete all writes before any pruning or manifest advancement.
         foreach ($files as $name => $source) {
-            $this->writeChanged($filesystem, $directory . '/' . $name, $source);
+            $this->writeChanged($directory . '/' . $name, $source);
         }
         // On a case-insensitive filesystem the old spelling can point to the file just written.
         foreach ($previous as $name) {
@@ -49,17 +48,13 @@ final class GeneratedFiles
                 }
             }
         }
-        $this->writeChanged(
-            $filesystem,
-            $manifest,
-            json_encode(array_keys($files), JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT) . "\n",
-        );
+        $this->writeChanged($manifest, json_encode(array_keys($files), JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT) . "\n");
     }
 
-    private function writeChanged(Filesystem $filesystem, string $file, string $source): void
+    private function writeChanged(string $file, string $source): void
     {
         if (!is_file($file) || file_get_contents($file) !== $source) {
-            $filesystem->dumpFile($file, $source);
+            $this->filesystem->dumpFile($file, $source);
         }
     }
 }

@@ -42,31 +42,8 @@ final class EndpointEmitter
                 $location = $this->location(array_first($routes)->controller);
                 TypeModule::checkExport($method, "$class::$method ($location)");
                 $path = "$base/$method.ts";
-                $module = new TypeModule($path, 'Endpoint');
-                $parts = [];
-                $entries = [];
-                foreach ($routes as $name => $family) {
-                    $symbol = count($routes) === 1 ? 'endpoint' : 'endpoint' . count($entries);
-                    $transport = Transport::forFamily($family);
-                    $doc = "$class::$method ($name), $location";
-                    if ($transport->diagnostic !== null) {
-                        $this->diagnostics[] = $doc . ': ' . $transport->diagnostic;
-                    }
-                    $wire = EndpointTypes::render($family, $transport, $types, $module);
-                    $parts[] = EndpointDefinition::render($family, $transport, $symbol, $doc, $wire);
-                    $entries[] = json_encode($name, JSON_THROW_ON_ERROR) . ": $symbol";
-                }
-                $parts[] = count($routes) === 1
-                    ? 'export default endpoint'
-                    : 'export default { ' . implode(', ', $entries) . ' } as const';
-                $this->put(
-                    $files,
-                    $locations,
-                    $path,
-                    "import type { Endpoint } from '@kuleuven/liaison-vue'\n" . $module->imports()
-                        . implode("\n", $parts),
-                    "$class::$method ($location)",
-                );
+                $source = $this->methodSource($path, $routes, $types, $location);
+                $this->put($files, $locations, $path, $source, "$class::$method ($location)");
                 $export = $method === '__invoke' ? 'default' : $method;
                 $exports[] = "export { default as $export } from './" . basename($base) . "/$method'";
             }
@@ -74,6 +51,29 @@ final class EndpointEmitter
         }
         ksort($files);
         return $files;
+    }
+
+    /** @param non-empty-array<string, RouteFamily> $routes */
+    private function methodSource(string $path, array $routes, TypeScript $types, string $location): string
+    {
+        $module = new TypeModule($path, 'Endpoint');
+        $single = count($routes) === 1;
+        $parts = [];
+        $entries = [];
+        foreach ($routes as $name => $family) {
+            $symbol = $single ? 'endpoint' : 'endpoint' . count($entries);
+            $transport = Transport::forFamily($family);
+            $doc = "{$family->class}::{$family->controller->name} ($name), $location";
+            if ($transport->diagnostic !== null) {
+                $this->diagnostics[] = $doc . ': ' . $transport->diagnostic;
+            }
+            $wire = EndpointTypes::render($family, $transport, $types, $module);
+            $parts[] = EndpointDefinition::render($family, $transport, $symbol, $doc, $wire);
+            $entries[] = json_encode($name, JSON_THROW_ON_ERROR) . ": $symbol";
+        }
+        $parts[] = $single ? 'export default endpoint' : 'export default { ' . implode(', ', $entries) . ' } as const';
+
+        return "import type { Endpoint } from '@kuleuven/liaison-vue'\n" . $module->imports() . implode("\n", $parts);
     }
 
     /** @param array<string, string> $files @param array<string, string> $locations */

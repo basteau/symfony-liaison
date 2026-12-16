@@ -31,11 +31,11 @@ final class InstallCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $fs = new Filesystem();
         $this->configurePackage($fs, $io);
+        $this->starter->ignoreGeneratedFiles($this->projectDir, $io);
 
         // Flex can supply the Symfony configuration. Only the installer knows the selected UI layout.
         $files = new Finder()
             ->files()
-            ->ignoreDotFiles(false)
             ->in(Starter::DIRECTORY)
             ->path('#^(config|frontend)/#');
         foreach ($files as $file) {
@@ -69,7 +69,6 @@ final class InstallCommand extends Command
         $destination = match ($path) {
             'frontend/pages/About.vue' => ($this->layout->pages['*'] ?? array_first($this->layout->pages))
                 . '/About.vue',
-            'frontend/.gitignore' => dirname($this->layout->generated) . '/.gitignore',
             default => str_starts_with($path, 'frontend/') ? $this->layout->frontend . substr($path, 8) : $path,
         };
         $target = $this->projectDir . '/' . $destination;

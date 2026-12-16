@@ -28,7 +28,8 @@ final readonly class ProjectLayout
     ) {
         $this->generated = $generated ?? "$frontend/generated";
         $this->pages = $pages ?: ['*' => "$frontend/pages"];
-        foreach ([$frontend, $this->generated, ...array_values($this->pages), ...$dtos] as $path) {
+        $sources = [$frontend, ...array_values($this->pages), ...$dtos];
+        foreach ([$this->generated, ...$sources] as $path) {
             if (
                 !preg_match('~^[\w@.-]+(?:/[\w@.-]+)*$~D', $path)
                 || Path::canonicalize($path) !== $path
@@ -36,6 +37,13 @@ final readonly class ProjectLayout
             ) {
                 throw new InvalidArgumentException("Expected a project-relative Liaison directory, got '$path'.");
             }
+        }
+        $conflict = array_find($sources, fn(string $dir): bool => Path::isBasePath(
+            strtolower($this->generated),
+            strtolower($dir),
+        ));
+        if ($conflict !== null) {
+            throw new InvalidArgumentException("liaison.generated_dir must not contain source directory '$conflict'.");
         }
         foreach ([...array_keys($this->pages), ...array_keys($namespaces)] as $prefix) {
             if ($prefix !== '*' && !preg_match('~^[\w-]+(?:/[\w-]+)*$~D', (string) $prefix)) {
@@ -62,11 +70,9 @@ final readonly class ProjectLayout
 
     public function isPublic(string $class): bool
     {
-        foreach ($this->namespaces as $namespace) {
-            if (str_starts_with($class, $namespace . '\\')) {
-                return true;
-            }
-        }
-        return false;
+        return array_any($this->namespaces, static fn(string $namespace): bool => str_starts_with(
+            $class,
+            $namespace . '\\',
+        ));
     }
 }
