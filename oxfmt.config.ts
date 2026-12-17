@@ -10,7 +10,7 @@ export default defineConfig({
     "**/var/**",
     "**/dist/**",
     "**/frontend/generated/**",
-    "**/public/build/**",
+    "**/public/liaison/**",
     "**/composer.{json,lock}",
     "**/pnpm-lock.yaml",
     "**/*.md",

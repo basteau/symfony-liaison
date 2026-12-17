@@ -25,6 +25,6 @@ export default defineConfig({
     "**/var/**",
     "**/dist/**",
     "**/frontend/generated/**",
-    "**/public/build/**",
+    "**/public/liaison/**",
   ],
 });

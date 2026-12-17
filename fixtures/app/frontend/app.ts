@@ -1,4 +1,4 @@
-import { mount } from "@kuleuven/liaison-vue";
+import { mount } from "#liaison-runtime";
 
 import liaison from "./liaison";
 

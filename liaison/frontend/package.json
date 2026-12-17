@@ -1,0 +1,26 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "php ../../bin/console liaison:generate",
+    "dev": "npm run generate && vite",
+    "build": "npm run generate && vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "build:ssr": "vite build --ssr ssr.ts --outDir dist",
+    "ssr": "node dist/ssr.js"
+  },
+  "dependencies": {
+    "@inertiajs/core": "^3.11.0",
+    "@inertiajs/vue3": "^3.11.0",
+    "@symfony/ux-router": "^3.9.0",
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@symfony/reprise": "^1.5.0",
+    "@types/node": "^24.0.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "typescript": "^6.0.0",
+    "vite": "^8.3.0",
+    "vue-tsc": "^3.3.0"
+  }
+}

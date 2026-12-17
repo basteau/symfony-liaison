@@ -9,9 +9,17 @@
     "types": ["node", "vite/client"],
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "#liaison-runtime": ["../../liaison/frontend/runtime/index.ts"],
+      "#liaison-server": ["../../liaison/frontend/runtime/server.ts"],
+      "#liaison": ["./frontend/generated/liaison.ts"],
+      "#liaison/*": ["./frontend/generated/App/*.ts"]
+    }
   },
-  "vueCompilerOptions": { "strictTemplates": true },
+  "vueCompilerOptions": {
+    "strictTemplates": true
+  },
   "include": [
     "frontend/**/*.ts",
     "frontend/**/*.vue",

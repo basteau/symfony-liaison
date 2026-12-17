@@ -3,26 +3,30 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "php:deps": "test -f vendor/autoload.php || composer install --no-interaction",
-    "setup": "composer install && composer --working-dir=fixtures/app install && pnpm run generate",
+    "setup": "composer install && composer --working-dir=fixtures/app install && pnpm generate",
     "serve": "pnpm --dir fixtures/app run serve",
-    "dev": "pnpm run build:vue && pnpm --dir fixtures/app run dev",
-    "generate": "pnpm run build:vue && pnpm --dir fixtures/app run generate",
-    "build:vue": "pnpm --dir packages/vue run build",
-    "build": "pnpm run build:vue && pnpm --dir fixtures/app run build",
+    "dev": "pnpm --dir fixtures/app run dev",
+    "generate": "pnpm --dir fixtures/app run generate",
+    "build": "pnpm --dir fixtures/app run build",
     "build:ssr": "pnpm run build && pnpm --dir fixtures/app run build:ssr",
-    "check:php": "pnpm run php:deps && pnpm --dir fixtures/app run php:deps && vendor/bin/mago fmt --check && vendor/bin/mago lint && vendor/bin/mago analyze && vendor/bin/phpunit && cd fixtures/app && vendor/bin/phpunit",
-    "check:vue": "pnpm run php:deps && pnpm run build && pnpm exec ultracite check && pnpm --dir fixtures/app run typecheck && pnpm --dir packages/vue run test",
+    "check:php": "vendor/bin/mago fmt --check && vendor/bin/mago lint && vendor/bin/mago analyze && vendor/bin/phpunit && cd fixtures/app && vendor/bin/phpunit",
+    "check:vue": "pnpm run build && pnpm exec ultracite check && pnpm --dir fixtures/app run typecheck && vitest run tests/vue",
     "check": "pnpm run check:vue && pnpm run check:php",
     "test:browser": "pnpm run build:ssr && pnpm --dir fixtures/app run test:browser",
-    "fix": "pnpm run php:deps && vendor/bin/mago fmt && pnpm exec ultracite fix",
-    "pack:local": "pnpm run build:vue && php scripts/package.php",
-    "release:check": "pnpm run check && pnpm run test:browser && php scripts/package.php --test"
+    "fix": "vendor/bin/mago fmt && pnpm exec ultracite fix",
+    "test:copy": "bash scripts/check-copy.sh",
+    "release:check": "pnpm run check && pnpm run test:browser && pnpm run test:copy"
   },
   "devDependencies": {
+    "@inertiajs/core": "^3.11.0",
+    "@inertiajs/vue3": "^3.11.0",
+    "@symfony/ux-router": "^3.9.0",
     "oxfmt": "0.80.0",
     "oxlint": "1.97.0",
-    "ultracite": "8.3.2"
+    "ultracite": "8.3.2",
+    "vite": "^8.3.0",
+    "vitest": "^5.0.0",
+    "vue": "^3.5.0"
   },
   "engines": {
     "node": "^24.15.0 || >=26"

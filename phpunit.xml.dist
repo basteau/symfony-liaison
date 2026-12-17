@@ -6,6 +6,6 @@
         </testsuite>
     </testsuites>
     <source>
-        <include><directory>src</directory></include>
+        <include><directory>liaison/src</directory></include>
     </source>
 </phpunit>

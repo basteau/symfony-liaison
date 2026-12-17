@@ -30,7 +30,7 @@ final class ContractGeneratorTest extends TestCase
         $routes->add('post_show', $this->route('show', 'GET', '/posts/{id}'));
         $routes->add('post_preview', $this->route('preview', 'GET', '/preview')->setOption('expose', false));
         $routes->add('other', new Route('/other'));
-        $files = new ContractGenerator()->generate($routes);
+        $files = (new ContractGenerator())->generate($routes);
         $source = $files[$this->path(Blog::class, 'show')];
         self::assertStringContainsString('"name":"post_show"', $source);
         self::assertStringContainsString('Endpoint<{ id: number }', $source);
@@ -45,7 +45,7 @@ final class ContractGeneratorTest extends TestCase
         $routes = new RouteCollection();
         $routes->add('rename_post', $this->route('rename', 'POST', '/posts/{id}'));
         $routes->add('search_posts', $this->route('search', 'GET', '/search')->setDefault('_format', 'json'));
-        $files = new ContractGenerator()->generate($routes);
+        $files = (new ContractGenerator())->generate($routes);
         self::assertStringContainsString(
             'export type RenameInput = { newTitle: string }',
             $files[$this->path(Rename::class)],
@@ -78,7 +78,7 @@ final class ContractGeneratorTest extends TestCase
 
     public function testDiscoversFrontendDtosAndTheirNestedTypesWithoutAnEndpoint(): void
     {
-        $files = new ContractGenerator()->generate(new RouteCollection(), __DIR__ . '/Frontend');
+        $files = (new ContractGenerator())->generate(new RouteCollection(), __DIR__ . '/Frontend');
         self::assertStringContainsString(
             'export type Feed = { posts: Post[] }',
             $files[$this->path(Frontend\Blog\Feed::class)],
@@ -91,7 +91,7 @@ final class ContractGeneratorTest extends TestCase
     {
         $routes = new RouteCollection();
         $routes->add('filter', $this->route('filter', 'GET', '/filter')->setDefault('_format', 'json'));
-        $files = new ContractGenerator()->generate($routes);
+        $files = (new ContractGenerator())->generate($routes);
         self::assertStringContainsString(
             'export type FilterInput = { q?: string }',
             $files[$this->path(Filter::class)],
@@ -105,7 +105,7 @@ final class ContractGeneratorTest extends TestCase
         $routes->add('lookup', $this->route('lookup', 'GET', '/lookup')->setDefault('_format', 'json'));
         $routes->add('browse', $this->route('browse', 'GET', '/browse'));
         $routes->add('archive', $this->route('archive', 'GET', '/archive'));
-        $files = new ContractGenerator()->generate($routes);
+        $files = (new ContractGenerator())->generate($routes);
         self::assertStringContainsString(
             '{ filter: FilterInput } | undefined',
             $files[$this->path(Blog::class, 'lookup')],
@@ -124,7 +124,7 @@ final class ContractGeneratorTest extends TestCase
     {
         $routes = new RouteCollection();
         $routes->add('status', $this->route('status', 'GET', '/status')->setDefault('_format', 'json'));
-        $files = new ContractGenerator()->generate($routes);
+        $files = (new ContractGenerator())->generate($routes);
         self::assertSame("export type Status = 0\n", $files[$this->path(Status::class)]);
     }
 
@@ -134,7 +134,7 @@ final class ContractGeneratorTest extends TestCase
         $routes->add('invalid', $this->route('invalid', 'GET', '/invalid')->setDefault('_format', 'json'));
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('InvalidList::items with /** @var list<Item> */');
-        new ContractGenerator()->generate($routes);
+        (new ContractGenerator())->generate($routes);
     }
 
     private function route(string $method, string $verb, string $path): Route

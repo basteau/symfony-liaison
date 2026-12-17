@@ -11,6 +11,23 @@ use Symfony\Component\Filesystem\Filesystem;
 
 final class GeneratedFilesTest extends TestCase
 {
+    public function testCollisionStopsBeforeChangingAnyFiles(): void
+    {
+        $directory = realpath(sys_get_temp_dir()) . '/liaison-collision-' . bin2hex(random_bytes(5));
+        $writer = new GeneratedFiles();
+        try {
+            $writer->write($directory, ['first.ts' => 'original']);
+            file_put_contents("$directory/host.ts", 'host');
+            $this->expectException(LogicException::class);
+            $this->expectExceptionMessage('Refusing to overwrite');
+            $writer->write($directory, ['first.ts' => 'changed', 'host.ts' => 'generated']);
+        } finally {
+            self::assertSame('original', file_get_contents("$directory/first.ts"));
+            self::assertSame('host', file_get_contents("$directory/host.ts"));
+            (new Filesystem())->remove($directory);
+        }
+    }
+
     public function testFailedWriteKeepsPreviousManifestAndNeverPrunesDirectories(): void
     {
         $directory = realpath(sys_get_temp_dir()) . '/liaison-failure-' . bin2hex(random_bytes(5));
@@ -22,7 +39,7 @@ final class GeneratedFilesTest extends TestCase
             $broken = $this->createStub(Filesystem::class);
             $broken->method('dumpFile')->willThrowException(new \RuntimeException('disk full'));
             try {
-                new GeneratedFiles($broken)->write($directory, ['new.ts' => 'new']);
+                (new GeneratedFiles($broken))->write($directory, ['new.ts' => 'new']);
                 self::fail('Expected write failure.');
             } catch (\RuntimeException $error) {
                 self::assertSame('disk full', $error->getMessage());
@@ -51,7 +68,7 @@ final class GeneratedFilesTest extends TestCase
             $writer->write($directory, ['App/show.ts' => 'current']);
             self::assertSame('current', file_get_contents("$directory/App/show.ts"));
         } finally {
-            new Filesystem()->remove($directory);
+            (new Filesystem())->remove($directory);
         }
     }
 

@@ -1,8 +1,13 @@
 php-version = "8.5"
 
 [source]
-paths = ["src", "tests", "scripts", "fixtures/app/src", "fixtures/app/tests"]
-# The fixture path repository links the entire root into its own vendor tree.
+paths = [
+  "liaison/src",
+  "tests",
+  "scripts",
+  "fixtures/app/src",
+  "fixtures/app/tests",
+]
 # Include only the extra Symfony packages used by the app and functional tests.
 includes = [
   "vendor",
@@ -11,3 +16,7 @@ includes = [
   "fixtures/app/vendor/symfony/security-bundle",
   "fixtures/app/vendor/symfony/security-http",
 ]
+
+[formatter]
+# The copied PHP also runs on Symfony 7.4 with PHP 8.2.
+parentheses-around-new-in-member-access = true
