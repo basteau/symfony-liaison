@@ -2,6 +2,10 @@
 
 Start with the [six-step quickstart](../README.md#add-one-page). Run PHP commands from your Symfony project root and frontend commands from `frontend/` unless stated otherwise. The [example app](../README.md#run-the-example) has its own instructions.
 
+- **Integrate** — [Routing](#routing-and-imports) · [Custom paths](#custom-folders-and-namespaces) · [Existing workflows](#existing-workflows) · [CSRF](#csrf-and-authentication)
+- **Build pages** — [Page data](#page-data) · [Forms and JSON](#forms-and-json-requests) · [Translations](#translations) · [Server rendering](#server-rendering)
+- **Verify** — [Routes](#check-a-route) · [Build](#check-the-build) · [Deployment](#deployment) · [Tests](#testing)
+
 ## Routing and imports
 
 Keep your existing Symfony routes. Choose which actions participate with two route settings.
@@ -13,7 +17,13 @@ Keep your existing Symfony routes. Choose which actions participate with two rou
 
 Set both flags on individual routes or a [dedicated route import](../fixtures/app/config/routes.yaml). Keep unrelated Twig pages and APIs outside that import. Continue to enforce permissions in Symfony.
 
-Use an ordinary `<a>` between Twig and Vue pages. From another Vue page, use Inertia’s `Link` to visit the quickstart page.
+Use an ordinary link between Twig and Vue pages so the browser loads the new layout. If you use Symfony UX Turbo, disable Turbo on links to Vue pages.
+
+```twig
+<a href="{{ path('liaison_demo') }}" data-turbo="false">About</a>
+```
+
+Between Vue pages, use Inertia’s `Link` with the generated controller import.
 
 ```vue
 <script setup lang="ts">
@@ -29,7 +39,24 @@ const { path } = useRouter()
 </template>
 ```
 
-Invokable controllers use a default export. Other methods use named exports. [TypeScript paths](../frontend/tsconfig.json) map these imports to generated files. By default, replace `App\` with `#liaison/` and change backslashes to slashes. Preserve the case of each name.
+Invokable controllers use a default export. Other methods use named exports. By default, replace `App\` with `#liaison/` and change backslashes to slashes. Preserve the case of each name.
+
+If your app uses another namespace, update the `#liaison/*` mapping in [frontend/tsconfig.json](../frontend/tsconfig.json). For `Company\Portal\Controller\`, use `["./generated/Company/Portal/*.ts"]` to keep the import above. If your controllers live outside `src/`, add their directory to the [Vite watcher](#pages-in-a-separate-module).
+
+### Use YAML routes
+
+1. Remove the quickstart controller’s `#[Route(...)]` attribute and its `use` statement.
+2. Import `Symfony\Component\HttpKernel\Attribute\AsController` and add `#[AsController]` above the class so Symfony can inject the action argument. For manually registered services, use the `controller.service_arguments` tag.
+3. Add the route to `config/routes.yaml` before any matching catch-all route.
+
+```yaml
+liaison_demo:
+  path: /liaison-demo
+  controller: App\Controller\LiaisonDemoController
+  methods: [GET]
+  defaults: { _liaison: true }
+  options: { expose: true }
+```
 
 ### Generate URLs
 
@@ -56,8 +83,9 @@ action(Projects.show, { id: '42' }) // { method: 'get', url: '/projects/42' }
 
 ### Check a route
 
-- **Wrong controller** — Run `php bin/console router:match /liaison-demo` with the actual URL path. Check prefixes, locales, and catch-all routes. Avoid loading the same routes twice.
-- **Missing import** — Check both flags and the controller name with `php bin/console debug:router liaison_demo`. Run `pnpm run generate` after PHP changes when Vite is stopped. Check the generated path and capitalization against your TypeScript aliases.
+- **Missing route** — Run `php bin/console debug:router`. Check that your app loads the controller’s directory and route attributes, or [register the route in YAML](#use-yaml-routes). Use the final name and path, including any prefixes or locale.
+- **Wrong controller** — Run `php bin/console router:match /liaison-demo` with the actual path. Move catch-all routes after specific routes or give the specific attribute route a higher `priority`. Load each route once.
+- **Missing import** — Check both flags and the controller name with `php bin/console debug:router liaison_demo`. Run `pnpm run generate` from `frontend/` when Vite is stopped. Check the generated path and capitalization against your TypeScript aliases.
 - **Invalid URL** — Symfony enforces route requirements. Without the PHP UX Router normalizer, the client skips regular expression checks.
 
 ### Use a controller service ID
@@ -225,11 +253,11 @@ To report form failures inline, return `false` from `onHttpException` and `onNet
 
 ## Custom folders and namespaces
 
-The PHP bundle and frontend can live in separate locations. By default, Symfony looks for pages in `frontend/pages` and writes TypeScript files to `frontend/generated`.
+Set `frontend_dir`, `page_dirs`, `generated_dir` and `dto_dirs` relative to the Symfony project root. The default page and output directories are `frontend/pages` and `frontend/generated`.
 
 ### Use a different frontend directory
 
-To use `web/`, copy the contents of [`frontend/`](../frontend) there. Add `frontend_dir` to `config/packages/liaison.yaml` alongside the quickstart import.
+If `frontend/` is taken, copy [`frontend/`](../frontend) as `web/` or another unused directory outside the public web root. Set `frontend_dir` in `config/packages/liaison.yaml` alongside the quickstart import.
 
 ```yaml
 imports: [{ resource: '../../liaison/config.yaml' }]
@@ -238,7 +266,7 @@ liaison:
   frontend_dir: web
 ```
 
-Run the frontend commands from `web/`. The page and generated directories follow `frontend_dir` automatically. Run `php bin/console debug:config liaison` to check your settings.
+Use `web/` wherever this guide says `frontend/`, including in CI and translation paths. The default page and generated directories follow `frontend_dir` automatically. Check the configuration with `php bin/console debug:config liaison`.
 
 For a nested directory such as `ui/web/`, set `frontend_dir: ui/web` and adjust the paths back to the Symfony root.
 
@@ -284,17 +312,26 @@ For the [catalog controller](#use-a-controller-service-id), you can keep the Vue
 
 Create `modules/Catalog/UI/Pages/Show.vue`. Call `$liaison->render('Catalog/Show')` from the controller. After `pnpm run build`, you can import `show` from `#liaison/Catalog/UI/BrowseController`. Run `pnpm run typecheck` to verify the aliases.
 
-### Package managers
+## Package managers
 
-The [frontend scripts](../frontend/package.json) work with pnpm, npm, Yarn, and Bun. Keep Node.js installed for code generation during builds and development. For example, with npm, run `npm install` and `npm run build` from your frontend directory.
+The [frontend scripts](../frontend/package.json) work with pnpm, npm, Yarn and Bun. Keep Node.js installed for builds and development. For example, with npm, run `npm install` and `npm run build` from your frontend directory.
 
-Commit your package manager’s lockfile. If the frontend belongs to a workspace, follow its install and lockfile conventions. If Yarn treats a standalone frontend as part of the parent project, create an empty `frontend/yarn.lock` before the first install.
+If the Symfony project already has a JavaScript workspace, choose one approach.
 
-### Existing workflows
+- **Keep the frontend independent.** With a parent `pnpm-workspace.yaml`, run `pnpm install --ignore-workspace` in `frontend/`. Use the same flag for `pnpm add` and CI installs. Commit `frontend/pnpm-lock.yaml`. For Yarn, create an empty `frontend/yarn.lock` before the first install.
+- **Join the workspace.** Include `frontend` in the workspace packages, install from the workspace root and commit its lockfile. Run the build and type check from `frontend/`.
+
+## Existing workflows
+
+**With AssetMapper, Encore or another Vite build**, keep your Twig layout and build commands. Liaison uses its own [Twig template](../liaison/templates/app.html.twig) and reads the Reprise manifest in `public/liaison/` directly. Run both builds when deploying.
+
+**With PHP in Docker**, change the `generate` script in `frontend/package.json` to use your usual console command. For example, `docker compose exec -T php php bin/console liaison:generate` assumes a running service named `php` with the project root as its working directory. Both environments need access to the same frontend files.
 
 **Without Flex**, register the bundle in your kernel. Load the equivalent of [config.yaml](../liaison/config.yaml) and enable Symfony’s serializer, validator, CSRF, and Twig services. Register your controller and route through your usual loaders.
 
-**For CI**, run these commands from the Symfony project root after `composer install`. The build calls Symfony to generate types before Vite runs.
+### Build in CI
+
+For a standalone frontend, run these commands from the Symfony project root after `composer install`. Use the same [workspace settings](#package-managers) as in development. Set `APP_ENV=prod` for production builds so Symfony loads the production routes and bundles.
 
 ```sh
 pnpm --dir frontend install --frozen-lockfile
@@ -302,17 +339,35 @@ pnpm --dir frontend run build
 pnpm --dir frontend run typecheck
 ```
 
+If PHP and Node run in separate stages, generate files before handing off to Node.
+
+1. In the PHP stage, warm the translation cache if you use [translations](#translations), then run `php bin/console liaison:generate`.
+2. Pass `frontend/generated/` along with the frontend sources to the Node stage.
+3. In `frontend/`, run `pnpm install --frozen-lockfile`, `pnpm exec vite build` and `pnpm run typecheck`. Calling Vite directly skips the PHP step in `pnpm run build`.
+
+### Customize the build or layout
+
 **To share a Vite build**, adapt the demo’s [Vite configuration](../fixtures/app/vite.config.ts) and [TypeScript aliases](../fixtures/app/tsconfig.json). Keep the `liaison` entry. Adjust the runtime paths and omit the demo’s `verifyGraph` plugin. Define each alias once in TypeScript to avoid conflicts with `package.json` imports.
 
 **To customize generation**, run `php bin/console liaison:generate` before Vite and type checking. For a different watcher command, use `liaison({ command: ['pnpm', 'run', 'generate'] })`. Remove the `liaison()` plugin if your own watcher runs generation.
 
 **To use your own Twig layout**, set `template` under `liaison`. Preserve the [bootstrap script, app element, and CSRF tag](../liaison/templates/app.html.twig). If the layout loads its own assets, set `entrypoints_file: ''` and use a release ID for `version`. Otherwise, Liaison uses the manifest hash to detect asset changes.
 
+### Check the build
+
+| Symptom | What to check |
+| --- | --- |
+| `php` or `bin/console` not found | Run `php bin/console liaison:generate` from the Symfony root. Check the relative path in [package.json](../frontend/package.json) or use your [container command](#existing-workflows). |
+| Unknown `liaison` command or configuration | Check the Composer mapping and bundle registration for the current environment. Run `composer dump-autoload` and `php bin/console cache:clear`. |
+| Missing `entrypoints.json` or a stopped Vite server | Run `pnpm run build` from `frontend/`. Check that PHP can read `public/liaison/entrypoints.json`. |
+| Blank page or missing scripts | Open the Symfony URL. Check the browser console and network requests. Verify the [public path](#other-paths) and that the server serves the built files. |
+| Works with built assets but fails with Vite | Check that the browser can reach Vite at the URL in the manifest. For HTTPS or custom hosts, configure [Vite’s server options](https://vite.dev/config/server-options) for your origin. |
+
 ## Translations
 
 Translations are optional. Symfony UX Translator 3 requires PHP 8.4 or later. These steps export public `ui.*` messages for Vue.
 
-1. Install the dependencies from your Symfony project root.
+1. Install the dependencies from your Symfony project root. Apply your [workspace settings](#package-managers) to `pnpm add`.
 
    ```sh
    composer require symfony/translation 'symfony/ux-translator:^3.9'
@@ -358,16 +413,14 @@ If Vite can’t resolve `translations/loader.js`, run `php bin/console debug:con
 
 ## CSRF and authentication
 
-The [quickstart settings](../liaison/config.yaml) use a dedicated stateless token. If you already configure stateless CSRF, you can merge the two settings manually.
+The [quickstart import](../liaison/config.yaml) adds `liaison` to Symfony’s stateless token IDs and enables [double-submit protection](https://symfony.com/doc/7.4/security/csrf.html#stateless-csrf-tokens) for Liaison writes. Keep the import if you use Symfony’s standard `csrf_protection_controller.js`. Keep your existing `check_header` setting. Verify the combined settings with `php bin/console debug:config framework csrf_protection`.
 
-1. Append `liaison` to the existing `stateless_token_ids` list under `framework.csrf_protection`.
-2. Set `csrf_id: liaison` under `liaison` in `config/packages/liaison.yaml`.
+Symfony remembers successful CSRF checks in the session. Mixing strategies can cause a 403 after a Twig form submission or login. Match the strategy your other forms use.
 
-For session-backed CSRF, enable sessions and use a token ID outside that list.
+- **Stateless forms using only origin checks** — Keep the import and add `liaison: { double_submit: false }` below it in `config/packages/liaison.yaml`.
+- **Session-backed protection for Liaison** — Replace the import with `liaison: { csrf_id: liaison_form, double_submit: false }`. Enable sessions and CSRF protection. Keep `liaison_form` out of `stateless_token_ids`.
 
-Symfony checks unsafe requests to participating routes before mapping payloads. The Twig shell supplies the token. Forms and mutations send it only to the same origin. Configure HTTPS and trusted proxies in the host app.
-
-If your app uses [double-submit protection](https://symfony.com/doc/7.4/security/csrf.html#stateless-csrf-tokens), set `double_submit: true` under `liaison`. Match `framework.csrf_protection.check_header` to your app’s policy. See the [browser test configuration](../fixtures/app/config/packages/browser/liaison.yaml).
+Symfony checks writes before mapping payloads. Forms and mutations send the token only to the same origin. If you get a 403, check the CSRF meta tag in the [Twig template](../liaison/templates/app.html.twig), the request origin and your trusted proxy settings. Test a Twig form and a Liaison write in the same session.
 
 For expired sessions, the [demo login entry point](../fixtures/app/src/Security/LoginEntryPoint.php) sends page visits to Twig login and returns HTTP 401 for JSON requests.
 
@@ -389,7 +442,7 @@ Open `/liaison-demo` directly and check the page source for `data-server-rendere
 
 To try SSR in the [demo](../README.md#run-the-example), stop the existing PHP server first. From the repository root, run `pnpm run build:ssr`, then `pnpm --dir fixtures/app run ssr`. In a second terminal, run `LIAISON_SSR=1 pnpm run serve`. Sign in and open `/projects`.
 
-### Deployment
+## Deployment
 
 Deploy `public/liaison/`, including the manifest, to your web server. If the manifest is missing or points to a stopped Vite server, run `pnpm run build` again.
 

@@ -4,3 +4,4 @@ framework:
 
 liaison:
   csrf_id: liaison
+  double_submit: true

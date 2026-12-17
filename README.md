@@ -8,13 +8,13 @@ Import controller methods in Vue for typed links, forms, and JSON requests.
 
 ## Add one page
 
-Start with a Symfony 7.4+ app using Twig and Composer 2. Use the PHP version your app requires (8.2+ for Symfony 7.4).
+Start with a Symfony 7.4+ app using Twig and Composer 2. The examples assume Symfony Flex, autowiring and route attributes. See [YAML routes](docs/guide.md#use-yaml-routes) or [existing workflows](docs/guide.md#existing-workflows) if your setup differs.
 
-We recommend Node.js 24 LTS (24.15 or later). The examples use pnpm, but you can use [your preferred package manager](docs/guide.md#package-managers).
+We recommend Node.js 24 LTS (24.15+) and pnpm. [Other package managers](docs/guide.md#package-managers) work too. The build runs Symfony’s console, so it needs access to your app’s PHP environment.
 
 ### 1. Copy two folders
 
-Copy [`liaison/`](liaison) (PHP and Twig) and [`frontend/`](frontend) (Vue and Vite) into **your Symfony project root**.
+Copy [`liaison/`](liaison) (PHP and Twig) and [`frontend/`](frontend) (Vue and Vite) into your Symfony project root. Keep your existing AssetMapper, Encore or Vite setup for Twig pages.
 
 If `frontend/`, `liaison/`, or `public/liaison/` already exists, [choose custom paths](docs/guide.md#custom-folders-and-namespaces) before copying.
 
@@ -22,7 +22,7 @@ Add `/public/liaison/` to your app’s `.gitignore`. The build creates this dire
 
 ### 2. Add the PHP dependencies
 
-Run this command from your Symfony project root. Keep existing constraints for compatible dependencies. Review any Symfony Flex recipe changes.
+Run commands from your Symfony project root. Omit packages already listed under `require` with compatible versions. Review any Symfony Flex recipe changes.
 
 ```sh
 composer require 'nikic/php-parser:^5.4' symfony/security-csrf symfony/serializer \
@@ -52,15 +52,17 @@ Kuleuven\Liaison\LiaisonBundle::class => ['all' => true],
 
 ### 4. Configure CSRF protection
 
-Create `config/packages/liaison.yaml` to import the [defaults](liaison/config.yaml). If you already configure stateless CSRF, [merge the settings](docs/guide.md#csrf-and-authentication) to keep your current token IDs.
+Create `config/packages/liaison.yaml` to import the [defaults](liaison/config.yaml).
 
 ```yaml
 imports: [{ resource: '../../liaison/config.yaml' }]
 ```
 
+Symfony adds `liaison` to the existing stateless token IDs. The defaults match Symfony’s JavaScript CSRF controller. If your forms use a different strategy, [check your CSRF settings](docs/guide.md#csrf-and-authentication).
+
 ### 5. Serve the Vue page
 
-Create `src/Controller/LiaisonDemoController.php`. This example serves [`About.vue`](frontend/pages/About.vue). Choose a different path or route name if either is taken.
+Create `src/Controller/LiaisonDemoController.php` to serve [`About.vue`](frontend/pages/About.vue). Use your app’s controller directory and namespace. Choose a different URL or route name if either is taken.
 
 ```php
 <?php
@@ -87,11 +89,13 @@ final class LiaisonDemoController
 }
 ```
 
-The `_liaison` flag enables request handling. Add `expose` to generate a typed Vue import for the route.
+The `_liaison` flag enables request handling. The `expose` option generates a typed Vue import for this route.
 
 ### 6. Build and verify
 
-Check that `php bin/console router:match /liaison-demo` selects `liaison_demo`. If another route matches, [check the route order](docs/guide.md#check-a-route).
+Check that `php bin/console router:match /liaison-demo` selects `liaison_demo`. If it doesn’t, [check the route](docs/guide.md#check-a-route) before building.
+
+If your project already has a `pnpm-workspace.yaml`, [choose how to install the frontend](docs/guide.md#package-managers) first.
 
 ```sh
 cd frontend
@@ -100,7 +104,9 @@ pnpm run build
 pnpm run typecheck
 ```
 
-Open `/liaison-demo` on your Symfony server. Look for **Symfony and Vue are connected.** Verify that an existing Twig page still works. Commit your changes, including `composer.lock` and your frontend lockfile.
+Open `/liaison-demo` on your Symfony server. Look for **Symfony and Vue are connected.** Verify that an existing Twig page still works. [Troubleshoot the build](docs/guide.md#check-the-build) if the page fails to load.
+
+Commit both folders, your Symfony changes, `composer.lock` and your frontend lockfile. The copied `frontend/.gitignore` excludes dependencies and generated files.
 
 ## Next steps
 
@@ -108,7 +114,7 @@ Run `pnpm run dev` from `frontend` for hot reload. Keep your Symfony server runn
 
 | Task | Example |
 | --- | --- |
-| Link to your new page | [Import the controller in Vue](docs/guide.md#routing-and-imports) |
+| Link to your new page | [From Twig, Turbo or Vue](docs/guide.md#routing-and-imports) |
 | Defer props and submit a form | [Project details](fixtures/app/frontend/pages/Projects/Show.vue) |
 | Search with `useQuery` | [Project search](fixtures/app/frontend/components/ProjectSearch.vue) |
 | Save with `useMutation` or poll for updates | [Project list](fixtures/app/frontend/pages/Projects/Index.vue) |
