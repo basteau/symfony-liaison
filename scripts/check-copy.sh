@@ -57,7 +57,7 @@ php -d display_errors=stderr request.php /about > ../before
 grep -q 'Legacy page' ../before
 
 # Copy tracked working files so this check also covers uncommitted edits.
-(cd "$root" && git ls-files -z liaison | tar -cf - --null -T -) | tar -xk
+(cd "$root" && git ls-files -z liaison frontend | tar -cf - --null -T -) | tar -xk
 composer require 'nikic/php-parser:^5.4' symfony/security-csrf symfony/serializer symfony/validator symfony/property-access symfony/http-client-contracts
 php <<'PHP'
 <?php
@@ -79,11 +79,11 @@ php bin/console router:match /liaison-demo
 php -d display_errors=stderr request.php /about > ../after
 cmp ../before ../after
 (
-    cd liaison/frontend
-    npm install --no-fund
-    npm run build
-    npm run typecheck
-    npm run build:ssr
+    cd frontend
+    pnpm install --no-frozen-lockfile
+    pnpm run build
+    pnpm run typecheck
+    pnpm run build:ssr
     test -f generated/App/Controller/LiaisonDemoController.ts
     test ! -f generated/App/Controller/LegacyController.ts
 )

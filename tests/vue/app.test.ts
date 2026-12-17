@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { createSSRApp, defineComponent } from "vue";
 import type { DefineComponent } from "vue";
 
-import { preparePage } from "../../liaison/frontend/runtime/app.js";
-import type { LiaisonOptions } from "../../liaison/frontend/runtime/app.js";
-import { readContext } from "../../liaison/frontend/runtime/context.js";
+import { preparePage } from "../../frontend/runtime/app.js";
+import type { LiaisonOptions } from "../../frontend/runtime/app.js";
+import { readContext } from "../../frontend/runtime/context.js";
 
 // SAFETY: Model the default SFC export returned by Vite's typed glob.
 const pageComponent = () => defineComponent({}) as DefineComponent;

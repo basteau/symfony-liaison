@@ -2,27 +2,27 @@
 
 Add Vue 3 pages to a Symfony app one route at a time. Inertia v3 connects each page to its controller. Symfony handles routing, validation, and access control. Existing Twig pages keep their layout and assets.
 
-Copy the source into your app and import controller methods in Vue for typed links, forms, and JSON requests. Composer and npm install the third-party dependencies.
+Import controller methods in Vue for typed links, forms, and JSON requests.
 
 [Run the example](#run-the-example) to try Liaison before adding it to your app.
 
 ## Add one page
 
-Start with a Symfony 7.4+ app using Twig, a compatible PHP version, and Composer 2. Symfony 7.4 supports PHP 8.2. For the frontend, we recommend Node.js 24 LTS (24.15 or later) with npm.
+Start with a Symfony 7.4+ app using Twig and Composer 2. Use the PHP version your app requires (8.2+ for Symfony 7.4).
 
-Start in **your Symfony project root**. The examples use Symfony’s standard directories.
+We recommend Node.js 24 LTS (24.15 or later). The examples use pnpm, but you can use [your preferred package manager](docs/guide.md#package-managers).
 
-### 1. Copy the folder
+### 1. Copy two folders
 
-Copy only [`liaison/`](liaison) into your Symfony project, **next to `composer.json`**. On GitHub, choose **Code → Download ZIP** and unzip it first.
+Copy [`liaison/`](liaison) (PHP and Twig) and [`frontend/`](frontend) (Vue and Vite) into **your Symfony project root**.
 
-If either `liaison/` or `public/liaison/` already exists, [choose different paths](docs/guide.md#custom-folders-and-namespaces) before copying.
+If `frontend/`, `liaison/`, or `public/liaison/` already exists, [choose custom paths](docs/guide.md#custom-folders-and-namespaces) before copying.
 
 Add `/public/liaison/` to your app’s `.gitignore`. The build creates this directory automatically.
 
 ### 2. Add the PHP dependencies
 
-Keep existing constraints for compatible dependencies. Review any Symfony Flex recipe changes.
+Run this command from your Symfony project root. Keep existing constraints for compatible dependencies. Review any Symfony Flex recipe changes.
 
 ```sh
 composer require 'nikic/php-parser:^5.4' symfony/security-csrf symfony/serializer \
@@ -60,7 +60,7 @@ imports: [{ resource: '../../liaison/config.yaml' }]
 
 ### 5. Serve the Vue page
 
-Create `src/Controller/LiaisonDemoController.php`. This example serves [`About.vue`](liaison/frontend/pages/About.vue). Choose a different path or route name if either is taken.
+Create `src/Controller/LiaisonDemoController.php`. This example serves [`About.vue`](frontend/pages/About.vue). Choose a different path or route name if either is taken.
 
 ```php
 <?php
@@ -94,17 +94,17 @@ The `_liaison` flag enables request handling. Add `expose` to generate a typed V
 Check that `php bin/console router:match /liaison-demo` selects `liaison_demo`. If another route matches, [check the route order](docs/guide.md#check-a-route).
 
 ```sh
-cd liaison/frontend
-npm install
-npm run build
-npm run typecheck
+cd frontend
+pnpm install
+pnpm run build
+pnpm run typecheck
 ```
 
-Open `/liaison-demo` on your Symfony server. Look for **Symfony and Vue are connected.** Verify that an existing Twig page still works. Commit your changes, including `composer.lock` and `liaison/frontend/package-lock.json`.
+Open `/liaison-demo` on your Symfony server. Look for **Symfony and Vue are connected.** Verify that an existing Twig page still works. Commit your changes, including `composer.lock` and your frontend lockfile.
 
 ## Next steps
 
-Run `npm run dev` from `liaison/frontend` for hot reload. Keep your Symfony server running. After stopping Vite, run `npm run build` to switch back to built assets.
+Run `pnpm run dev` from `frontend` for hot reload. Keep your Symfony server running. After stopping Vite, run `pnpm run build` to switch back to built assets.
 
 | Task | Example |
 | --- | --- |

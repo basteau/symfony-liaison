@@ -237,7 +237,7 @@ importers:
         specifier: ^3.3.0
         version: 3.4.1(typescript@6.0.3)
 
-  liaison/frontend:
+  frontend:
     dependencies:
       '@inertiajs/core':
         specifier: ^3.11.0

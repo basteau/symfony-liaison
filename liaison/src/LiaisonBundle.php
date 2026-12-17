@@ -45,7 +45,7 @@ final class LiaisonBundle extends AbstractBundle
             ->defaultValue('%kernel.project_dir%/public/liaison/entrypoints.json')
             ->end()
             ->scalarNode('frontend_dir')
-            ->defaultValue('liaison/frontend')
+            ->defaultValue('frontend')
             ->cannotBeEmpty()
             ->end()
             ->scalarNode('generated_dir')

@@ -19,7 +19,7 @@ final readonly class ProjectLayout
      * @param array<string, string> $pages
      */
     public function __construct(
-        public string $frontend = 'liaison/frontend',
+        public string $frontend = 'frontend',
         ?string $generated = null,
         public array $dtos = [],
         array $pages = [],

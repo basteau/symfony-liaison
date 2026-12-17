@@ -3,9 +3,9 @@ import { router } from "@inertiajs/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSSRApp, nextTick } from "vue";
 
-import { installLiaison } from "../../liaison/frontend/runtime/context.js";
-import type { Endpoint } from "../../liaison/frontend/runtime/endpoint.js";
-import { useForm } from "../../liaison/frontend/runtime/form.js";
+import { installLiaison } from "../../frontend/runtime/context.js";
+import type { Endpoint } from "../../frontend/runtime/endpoint.js";
+import { useForm } from "../../frontend/runtime/form.js";
 
 const endpoint: Endpoint<
   undefined,

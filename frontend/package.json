@@ -2,9 +2,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "generate": "php ../../bin/console liaison:generate",
-    "dev": "npm run generate && vite",
-    "build": "npm run generate && vite build",
+    "generate": "php ../bin/console liaison:generate",
+    "dev": "node --run generate && vite",
+    "build": "node --run generate && vite build",
     "typecheck": "vue-tsc --noEmit",
     "build:ssr": "vite build --ssr ssr.ts --outDir dist",
     "ssr": "node dist/ssr.js"
