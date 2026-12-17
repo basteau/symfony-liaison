@@ -377,6 +377,10 @@ For SSR, deploy `liaison/frontend/dist/`, the frontend package files, and runtim
 
 Replace `renderer` with your internal service name. To change the port, set `LIAISON_SSR_PORT` and update `ssr_url`. Each Node worker renders one page at a time because Inertia Vue shares page and head state across renders.
 
+## Update your copy
+
+Record the Liaison revision you copied in your app’s commit message. When you want an update, [compare revisions on GitHub](https://github.com/basteau/symfony-liaison/compare) and review changes under `liaison/`. Merge the changes you need, then [rebuild and verify](../README.md#6-build-and-verify) your app.
+
 ## Testing
 
 Follow the [example setup](../README.md#run-the-example) in this repository. Run `pnpm run check` for lint, type checks, and PHP and Vue tests.
