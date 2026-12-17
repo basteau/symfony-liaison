@@ -1,12 +1,19 @@
 # Liaison developer guide
 
-[Quickstart](../README.md) · [Routing](#routing-and-imports) · [Page data](#page-data) · [Requests](#forms-and-json-requests) · [Configuration](#custom-folders-and-namespaces) · [SSR](#server-rendering) · [Upgrades](migration.md) · [Testing](#testing)
+Start with the [six-step quickstart](../README.md#add-one-page). Run PHP commands from your Symfony project root and npm commands from `liaison/frontend`. Run pnpm commands for the [example app](../README.md#run-the-example) from this repository’s root.
 
 ## Routing and imports
 
-Run PHP commands from the Symfony root and npm commands from `liaison/frontend`. Symfony owns all routes. Set `defaults: { _liaison: true }` to enable request handling and `options: { expose: true }` to generate a Vue binding. Apply both to a [dedicated import](../fixtures/app/config/routes.yaml) or individual routes. Keep unrelated Twig pages and APIs outside that import.
+Keep your existing Symfony routes. Choose which actions participate with two route settings.
 
-Use a normal `<a>` to cross between Twig and Vue. For the [quickstart](../README.md) page, use this link from another Vue page.
+| Setting | Effect |
+| --- | --- |
+| `defaults: { _liaison: true }` | Enable Liaison request handling, including CSRF checks on writes. |
+| `options: { expose: true }` | Generate a TypeScript import when `_liaison` is also enabled. |
+
+Set both flags on individual routes or a [dedicated route import](../fixtures/app/config/routes.yaml). Keep unrelated Twig pages and APIs outside that import. Continue to enforce permissions in Symfony.
+
+Use an ordinary `<a>` between Twig and Vue pages. From another Vue page, use Inertia’s `Link` to visit the quickstart page.
 
 ```vue
 <script setup lang="ts">
@@ -24,7 +31,9 @@ const { path } = useRouter()
 
 Invokable controllers use a default export. Other methods use named exports. [TypeScript paths](../liaison/frontend/tsconfig.json) map these imports to generated files. By default, replace `App\` with `#liaison/` and change backslashes to slashes. Preserve the case of each name.
 
-Call composables in Vue setup. These examples use the fixture’s [ProjectsController](../fixtures/app/src/Controller/Projects/ProjectsController.php).
+### Generate URLs
+
+The project examples below use the demo’s [ProjectsController](../fixtures/app/src/Controller/Projects/ProjectsController.php) and [DTOs](../fixtures/app/src/Dto). The copied folder includes only the About page. Put the TypeScript examples in Vue’s `<script setup lang="ts">` block.
 
 ```ts
 import { router } from '@inertiajs/vue3'
@@ -42,12 +51,20 @@ action(Projects.show, { id: '42' }) // { method: 'get', url: '/projects/42' }
 
 - Pass path and host variables first, then options. For static routes, pass options directly. If all variables have defaults, use `{}` before options.
 - Put extra parameters in `query`. Use `locale` only on localized routes.
-- A single route can change its name without breaking the method import. If several routes share a method, select one by name, such as `Projects.show['project_archive']`.
+- A single route can change its name without breaking the method import. If several routes share a method, select the route by name with `Projects.show[routeName]`.
 - `action()` returns a method and URL. Use a form or mutation to send a write with CSRF protection.
 
-**Missing an import?** Run `php bin/console debug:router`. Check the controller class, `_liaison` and `expose` flags, namespace mapping and capitalization. Then run `npm run generate` and read the diagnostics. Symfony enforces route requirements. Without the PHP UX Router normalizer, the client leaves regex checks to Symfony.
+### Check a route
 
-**Custom routes.** Check `php bin/console router:match /your/path` for prefixes, locale and catch-all order. Avoid importing the same action twice. For service IDs, give the generator a class to inspect while keeping the existing service and URL.
+- **Wrong controller** — Run `php bin/console router:match /liaison-demo` with the actual URL path. Check prefixes, locales, and catch-all routes. Avoid loading the same routes twice.
+- **Missing import** — Check both flags and the controller name with `php bin/console debug:router liaison_demo`. Run `npm run generate` after PHP changes when Vite is stopped. Check the generated path and capitalization against your TypeScript aliases.
+- **Invalid URL** — Symfony enforces route requirements. Without the PHP UX Router normalizer, the client skips regular expression checks.
+
+### Use a controller service ID
+
+If a route uses a service ID, set `liaison_controller` to the class and method the service calls. The generator inspects the signature. Symfony continues to invoke the existing service.
+
+This example assumes you registered `catalog.browser` and mapped `Company\` to `modules/`. Add the route to `config/routes.yaml` or your usual route file.
 
 ```yaml
 catalog_show:
@@ -58,11 +75,11 @@ catalog_show:
   options: { expose: true, liaison_controller: 'Company\Catalog\UI\BrowseController::show' }
 ```
 
-Use a class with the signature Symfony actually calls. For closures or dynamic handlers without a stable signature, omit `expose` and pass a URL from PHP.
+For a closure or dynamic handler without a stable signature, omit `expose` and pass a URL from PHP.
 
 ## Page data
 
-Pass named props to `render()`. A closure lets Symfony skip unrequested data on partial reloads. Wrap it in `defer()` to fetch it after the first render. Check authorization before returning the page.
+Check access before returning a page. Pass named props to `render()`, as in the demo’s `show()` action. A closure lets Symfony skip unrequested data on partial reloads. Wrap it in `defer()` to fetch it after the first render.
 
 ```php
 return $liaison->render('Projects/Show', [
@@ -71,7 +88,9 @@ return $liaison->render('Projects/Show', [
 ]);
 ```
 
-In [Show.vue](../fixtures/app/frontend/pages/Projects/Show.vue), mark deferred props optional and use Inertia’s `<Deferred>` for the loading state. Use `| null` for a value that can be present but null.
+In [Show.vue](../fixtures/app/frontend/pages/Projects/Show.vue), mark deferred props optional and use Inertia’s `<Deferred>` for the loading state. Use `| null` for values that can be present but null.
+
+The demo registers its page data transfer objects (DTOs) with `dto_dirs: [src/Dto/Frontend]` under `liaison` in [its configuration](../fixtures/app/config/packages/liaison.yaml). Configure your own public DTO directories before importing those types.
 
 ```ts
 import type { ActivityList } from '#liaison/Dto/Frontend/ActivityList'
@@ -83,21 +102,23 @@ const { project, activity } = defineProps<{
 }>()
 ```
 
-The generator follows mapped request DTOs, JSON return types and their nested DTOs. For extra public page DTOs set `liaison.dto_dirs: [src/Dto/Frontend]`. It supports typed public properties, nullable values, backed enums, Serializer `Ignore` and `SerializedName`, and PHPDoc `list<T>`. Input types have an `Input` suffix in the same module.
+The generator follows mapped request DTOs, JSON return types, and nested DTOs automatically. It supports typed public properties, nullable values, backed enums, Serializer `Ignore` and `SerializedName`, and PHPDoc `list<T>`. Input types have an `Input` suffix in the same module.
 
-Vue prop names and PHP array keys are declared separately. Development warnings flag missing required props. Test custom serialization and nested response shapes in [Symfony](../fixtures/app/tests/MixedApplicationTest.php).
+Keep Vue prop names in sync with the keys in `render()`. Development warnings flag missing required props. Test custom serialization and nested responses in [Symfony](../fixtures/app/tests/MixedApplicationTest.php).
 
 ### Shared props and flash
 
 Implement [SharedProps](../liaison/src/SharedProps.php) on an autoconfigured service or tag it `liaison.shared_props`. Return only browser-safe data. Keep keys unique and avoid the reserved `errors` and `liaison` keys. Avoid session reads on stateless routes.
 
-Before a redirect, call `$this->addFlash('liaison', ['saved' => true])`. Read `usePage().flash.saved` on the next full visit. Strings appear as `flash.message`. Prefetches and partial reloads leave flash untouched.
+In a controller that extends `AbstractController`, call `$this->addFlash('liaison', ['saved' => true])` before redirecting. Import `usePage` from `@inertiajs/vue3`. Read `usePage().flash.saved` on the next full visit. Strings appear as `flash.message`. Prefetches and partial reloads leave flash untouched.
 
-See the [shared viewer](../fixtures/app/src/SharedPageProps.php), [Inertia types](../fixtures/app/frontend/inertia.d.ts) and [persistent layout](../fixtures/app/frontend/layouts/AppLayout.vue). Set a default layout with `defineLiaison({ layout: AppLayout })` in [frontend/liaison.ts](../fixtures/app/frontend/liaison.ts).
+See the [shared viewer](../fixtures/app/src/SharedPageProps.php), [Inertia types](../fixtures/app/frontend/inertia.d.ts) and [persistent layout](../fixtures/app/frontend/layouts/AppLayout.vue). In `liaison/frontend/liaison.ts`, [import your layout](../fixtures/app/frontend/liaison.ts) and pass it to `defineLiaison({ layout: AppLayout })`.
 
 ### Polling and live updates
 
-For periodic updates, use `usePoll<Props>(30_000, { only: ['projects'] })`. Polling pauses in hidden tabs and waits the full interval after each response. It stops on unmount and stays idle during SSR. Read `polling` for timer state and `useProp('projects').loading` for request state. See [Index.vue](../fixtures/app/frontend/pages/Projects/Index.vue).
+For periodic updates, import `usePoll` from `#liaison`. In a page with a `Props` type, call `usePoll<Props>(30_000, { only: ['projects'] })`. Polling pauses in hidden tabs and waits the full interval after each response. It stops on unmount and stays idle during SSR.
+
+Read `polling` from the returned object for timer state. Import `useProp` from `@inertiajs/vue3` for `useProp('projects').loading`. See [Index.vue](../fixtures/app/frontend/pages/Projects/Index.vue).
 
 If your app already publishes events, use [Inertia live props](https://laravel.com/inertia/docs/live-props) instead of polling the same data. For [Mercure](https://symfony.com/doc/current/mercure.html), match the publisher’s topic and event.
 
@@ -132,17 +153,19 @@ export default defineLiaison({
 
 ## Forms and JSON requests
 
-Declare one HTTP method and one mapped input per route for typed requests. A route with ambiguous inputs, multiple verbs or an opaque response can still generate a URL.
+Declare one HTTP method and a concrete return type per route. Map at most one input DTO. A route with ambiguous inputs, multiple verbs, or an unspecified response type can still generate a URL.
+
+These examples use the demo’s [controller actions](../fixtures/app/src/Controller/Projects/ProjectsController.php). For writes, use POST, PUT, PATCH, or DELETE.
 
 | Helper | Symfony declaration | When it runs |
 | --- | --- | --- |
 | `useForm` | Write with `#[MapRequestPayload]` returning `RedirectResponse` | On `form.submit()` |
-| `useQuery` | GET with `format: 'json'`, `#[MapQueryString]` and a result DTO | After mount and when the URL changes |
-| `useMutation` | Write with `format: 'json'`, `#[MapRequestPayload]` and a result DTO | On `mutate()` |
+| `useQuery` | GET with `format: 'json'`, `#[MapQueryString]`, and a result DTO | After mount and when the URL changes |
+| `useMutation` | Write with `format: 'json'`, `#[MapRequestPayload]`, and a result DTO | On `mutate()` |
 
 ### Submit a form
 
-Initialize each editable field, including optional fields whose initial value is `undefined`. Inertia tracks only initialized fields in `data()` and `isDirty`. Avoid names that conflict with Inertia form properties.
+This example uses the `project` prop from [Page data](#page-data). Initialize every editable field, including optional fields that start as `undefined`. Inertia tracks only initialized fields in `data()` and `isDirty`. Avoid names that conflict with Inertia form properties.
 
 ```ts
 import { useForm } from '#liaison'
@@ -169,9 +192,9 @@ const { data, errors, failure, isLoading, refetch } = useQuery(search, {
 })
 ```
 
-Pass values, refs or getters for `params`, `query` and `enabled`. A changed URL or disabled query clears stale results. `refetch()` skips the debounce delay and reuses an identical request in progress. See [ProjectSearch.vue](../fixtures/app/frontend/components/ProjectSearch.vue).
+Pass values, refs, or getters for `params`, `query`, and `enabled`. A changed URL or disabled query clears stale results. `refetch()` skips the debounce delay and reuses an identical request in progress. See [ProjectSearch.vue](../fixtures/app/frontend/components/ProjectSearch.vue).
 
-For `#[MapQueryString(key: 'filter')]`, pass `query: { filter: { q: 'Vue' } }` and read `errors.value['filter.q']`. Nullable or defaulted controller arguments make the query optional.
+For `#[MapQueryString(key: 'filter')]`, pass `query: { filter: { q: 'Vue' } }` and read `errors.value['filter.q']`. A nullable query DTO or one with a default value makes the query optional.
 
 ### Save without navigating
 
@@ -183,128 +206,187 @@ const { mutate, isLoading, errors, failure } = useMutation(updatePreferences)
 const save = (compact: boolean) => mutate({ compact })
 ```
 
-Keep the draft separate from the [last saved value](../fixtures/app/frontend/pages/Projects/Index.vue). The same mutation refuses overlapping submissions. Unmounting leaves writes in progress. Writes never retry automatically.
+Keep the draft separate from the [last saved value](../fixtures/app/frontend/pages/Projects/Index.vue). While a write is pending, another call to the same `mutate()` returns `undefined`. Unmounting leaves writes in progress. Writes never retry automatically.
 
 ### Validation and failures
 
-| State in setup | Form | Query or mutation |
+| State in setup | Rename form | Search query |
 | --- | --- | --- |
 | Loading | `form.processing` | `isLoading.value` |
 | Field invalid | `form.errors.name` | `errors.value.q` |
 | Whole input invalid | `form.errors._form` | `errors.value._form` |
 | HTTP or network failure | `form.failure?.status` | `failure.value?.status` |
 
-Vue unwraps refs in templates. Mapped validation errors expose the first message per field. Network failures have status `null`. Handled JSON failures and superseded reads resolve to `undefined`. A successful JSON `null` is a valid result.
+For the preferences mutation, the field error is `errors.value.compact`. Vue unwraps refs in templates.
+
+Mapped validation errors expose the first message per field. Network failures have status `null`. Handled JSON failures and superseded reads resolve to `undefined`. A successful JSON `null` is a valid result.
 
 To report form failures inline, return `false` from `onHttpException` and `onNetworkError` to suppress the global notice, as in the [rename form](../fixtures/app/frontend/pages/Projects/Show.vue).
 
 ## Custom folders and namespaces
 
-Paths in Symfony config are relative to `kernel.project_dir`. Run `php bin/console debug:config liaison` to see the merged settings. Keep generated files in a dedicated directory. The generator tracks its files in `.liaison-manifest.json` and refuses symlinks or conflicting files.
+Set directory paths relative to the Symfony project root. Add settings under `liaison` in `config/packages/liaison.yaml`, alongside the existing `imports` block. Run `php bin/console debug:config liaison` to check the merged configuration.
 
-| Change | Update together |
+| Change | Settings to update |
 | --- | --- |
-| Move `liaison/` | Composer PSR-4 path, config import and `liaison.frontend_dir` (default `liaison/frontend`). Keep `src/` and `templates/` together. Exclude the copied PHP from broad host service scans. |
-| Move the frontend | `frontend_dir`, relative console path in [package.json](../liaison/frontend/package.json), Vite output and `liaison({ projectDir: '../..' })`. Pages default to `<frontend_dir>/pages`. |
-| Move generated code | `generated_dir` (default `<frontend_dir>/generated`), TypeScript paths, ignore rules and any translation dump path. |
-| Change public paths | [Vite](../liaison/frontend/vite.config.mts) Reprise `outputPath` and `publicPath`, the ignored directory and `liaison.entrypoints_file` (default `%kernel.project_dir%/public/liaison/entrypoints.json`). Use a dedicated URL prefix. |
+| Move `liaison/` | Update the Composer mapping, config import, and `frontend_dir` (default `liaison/frontend`). Keep `src/` and `templates/` together. Exclude the copied PHP from broad service scans. |
+| Move the frontend | Update `frontend_dir`, the console path in [package.json](../liaison/frontend/package.json), and Vite’s output path and `liaison({ projectDir: '../..' })`. Pages default to `<frontend_dir>/pages`. |
+| Move generated code | Update `generated_dir` (default `<frontend_dir>/generated`), [TypeScript paths](../liaison/frontend/tsconfig.json), ignore rules, and any translation dump path. |
+| Change public paths | Update Reprise’s `outputPath` and `publicPath` in [Vite](../liaison/frontend/vite.config.mts), your ignore rule, and `entrypoints_file` (default `%kernel.project_dir%/public/liaison/entrypoints.json`). |
+
+Use a dedicated directory for generated files. The generator tracks them in `.liaison-manifest.json`. It refuses symlinks and stops if a new filename conflicts with an existing file outside that manifest.
 
 ### Pages in a separate module
 
-Keep the existing Composer mapping for `Company\` to `modules/`. Add to `config/packages/liaison.yaml` alongside the import.
+For the [catalog controller](#use-a-controller-service-id), you can keep the Vue page and its DTOs in `modules/Catalog/UI/`.
 
-```yaml
-liaison:
-  page_dirs:
-    '*': liaison/frontend/pages
-    Catalog: modules/Catalog/UI/Pages
-  dto_dirs: [modules/Catalog/UI/View]
-```
+1. Map page names and DTO directories in `config/packages/liaison.yaml`. The `*` entry keeps the original pages available.
 
-Now `render('Catalog/Show')` loads `modules/Catalog/UI/Pages/Show.vue`. Merge these entries into `compilerOptions.paths` in the frontend tsconfig and add `../../modules/**/*.vue` to its `include` array.
+   ```yaml
+   liaison:
+     page_dirs:
+       '*': liaison/frontend/pages
+       Catalog: modules/Catalog/UI/Pages
+     dto_dirs: [modules/Catalog/UI/View]
+   ```
 
-```json
-{
-  "#liaison/Catalog/*": ["./generated/Company/Catalog/*.ts"],
-  "vue": ["./node_modules/vue"],
-  "@inertiajs/vue3": ["./node_modules/@inertiajs/vue3"]
-}
-```
+2. Add `../../modules/**/*.vue` to `include` in `liaison/frontend/tsconfig.json`. Merge these entries into `compilerOptions.paths`.
 
-For this isolated build, create `modules/tsconfig.json` with `{"extends":"../liaison/frontend/tsconfig.json"}`. If modules already share a workspace, merge the relevant aliases into their existing config and resolve one copy of Vue and Inertia. Import `show` from `#liaison/Catalog/UI/BrowseController`. Pass `liaison({ watch: ['src', 'modules', 'config', 'translations'] })` to Vite to watch the module too.
+   ```json
+   {
+     "#liaison/Catalog/*": ["./generated/Company/Catalog/*.ts"],
+     "vue": ["./node_modules/vue"],
+     "@inertiajs/vue3": ["./node_modules/@inertiajs/vue3"]
+   }
+   ```
+
+3. Create `modules/tsconfig.json` with `{"extends":"../liaison/frontend/tsconfig.json"}`. If you already have a workspace configuration, merge the aliases there. Resolve one copy of Vue and Inertia across both directories.
+4. In `liaison/frontend/vite.config.mts`, replace `liaison()` with `liaison({ watch: ['src', 'modules', 'config', 'translations'] })`. Restart Vite to watch PHP changes in the module.
+
+Create `modules/Catalog/UI/Pages/Show.vue`. Call `$liaison->render('Catalog/Show')` from the controller. After `npm run build`, you can import `show` from `#liaison/Catalog/UI/BrowseController`. Run `npm run typecheck` to verify the aliases.
 
 ### Existing workflows
 
-- **Without Flex** register the bundle in your kernel, load the equivalent of [config.yaml](../liaison/config.yaml) and enable Symfony’s serializer, validator, CSRF and Twig services. Register your controller and route through your usual loaders.
-- **Existing builds** can run `npm --prefix liaison/frontend ci` and `npm --prefix liaison/frontend run build` as separate steps after Composer install. For a shared Vite build see the [fixture config](../fixtures/app/vite.config.ts) and [aliases](../fixtures/app/tsconfig.json). Keep the `liaison` entry, adjust the runtime paths and omit the fixture’s graph check. Avoid duplicate aliases in `package.json#imports`.
-- **Custom generation** can run `php bin/console liaison:generate` anywhere in the pipeline before Vite and type checking. For a different runner pass `liaison({ command: ['pnpm', 'run', 'generate'] })` or remove the watcher and run your own. Restart Vite after changing its config.
-- **Custom Twig shell** set `liaison.template`, preserving the [bootstrap and CSRF tag](../liaison/templates/app.html.twig). If the shell supplies its own assets, set `entrypoints_file: ''` and set `version` to a release ID. Otherwise the manifest hash versions Inertia visits. Run `npm run build` if the manifest is missing or points to a stopped Vite server.
+**Without Flex**, register the bundle in your kernel. Load the equivalent of [config.yaml](../liaison/config.yaml) and enable Symfony’s serializer, validator, CSRF, and Twig services. Register your controller and route through your usual loaders.
+
+**For CI**, commit the frontend lockfile. Run these commands from the Symfony project root after `composer install`. The build calls Symfony to generate types before Vite runs.
+
+```sh
+npm --prefix liaison/frontend ci
+npm --prefix liaison/frontend run build
+npm --prefix liaison/frontend run typecheck
+```
+
+**To share a Vite build**, adapt the demo’s [Vite configuration](../fixtures/app/vite.config.ts) and [TypeScript aliases](../fixtures/app/tsconfig.json). Keep the `liaison` entry. Adjust the runtime paths and omit the demo’s `verifyGraph` plugin. Define each alias once in TypeScript to avoid conflicts with `package.json` imports.
+
+**To customize generation**, run `php bin/console liaison:generate` before Vite and type checking. For a different watcher command, use `liaison({ command: ['pnpm', 'run', 'generate'] })`. Remove the `liaison()` plugin if your own watcher runs generation.
+
+**To use your own Twig layout**, set `template` under `liaison`. Preserve the [bootstrap script, app element, and CSRF tag](../liaison/templates/app.html.twig). If the layout loads its own assets, set `entrypoints_file: ''` and use a release ID for `version`. Otherwise, Liaison uses the manifest hash to detect asset changes.
 
 ## Translations
 
-The default build sends no catalogs. For Symfony UX Translator 3 on PHP 8.4+, run `composer require symfony/translation 'symfony/ux-translator:^3.9'` and `npm install '@symfony/ux-translator@^3.9'` in their respective directories. Check Flex changes to your import map and register the bundle as in the [fixture](../fixtures/app/config/bundles.php) if needed.
+Translations are optional. Symfony UX Translator 3 requires PHP 8.4 or later. These steps export public `ui.*` messages for Vue.
 
-Set `liaison.translations: true`. Edit the existing `ux_translator` config so there is one dump path. Only export public messages.
+1. Install the dependencies from your Symfony project root.
 
-```yaml
-ux_translator:
-  dump_directory: '%kernel.project_dir%/liaison/frontend/generated/translations'
-  domains: [messages]
-  keys_patterns: ['ui.*']
-```
+   ```sh
+   composer require symfony/translation 'symfony/ux-translator:^3.9'
+   npm --prefix liaison/frontend install '@symfony/ux-translator@^3.9'
+   ```
 
-Add [catalogs](../fixtures/app/translations) and change the frontend `generate` script to `php ../../bin/console ux:translator:warm-cache && php ../../bin/console liaison:generate`. Run `npm run build`. Keep ordinary placeholders exactly as written. Use bare names for ICU parameters.
+2. Review Flex changes to `importmap.php`. Without Flex, [register the translator bundle](../fixtures/app/config/bundles.php). In `config/packages/liaison.yaml`, add `translations: true` under `liaison`.
+3. Edit `config/packages/ux_translator.yaml`. Replace the default dump path so Vite can find the generated loader.
 
-```ts
+   ```yaml
+   ux_translator:
+     dump_directory: '%kernel.project_dir%/liaison/frontend/generated/translations'
+     domains: [messages]
+     keys_patterns: ['ui.*']
+   ```
+
+4. Add `ui.greeting: "Hello, %name%!"` to `translations/messages.en.yaml` for English. Add the same key to your other [message catalogs](../fixtures/app/translations).
+5. In `liaison/frontend/package.json`, update the `generate` script to warm the translation cache first.
+
+   ```json
+   {
+     "generate": "php ../../bin/console ux:translator:warm-cache && php ../../bin/console liaison:generate"
+   }
+   ```
+
+Try this in `liaison/frontend/pages/About.vue`. Run `npm run build` and `npm run typecheck` from `liaison/frontend`. Open the English page and look for **Hello, Ada!**
+
+```vue
+<script setup lang="ts">
 import { useTranslator } from '#liaison'
 
 const { trans } = useTranslator()
-trans('ui.greeting', { '%name%': 'Ada' })
-trans('ui.project_count', { count: 2 })
+</script>
+
+<template>
+  <h1>{{ trans('ui.greeting', { '%name%': 'Ada' }) }}</h1>
+</template>
 ```
 
-Use a normal document link to change languages so the new locale’s catalog loads. If Vite cannot resolve `translations/loader.js`, run `php bin/console debug:config ux_translator` and verify that `dump_directory` points to `<generated_dir>/translations`.
+Keep the percent signs for ordinary placeholders. For [ICU messages](../fixtures/app/translations/messages+intl-icu.en.yaml), use bare names such as `{ count: 2 }`. Use a regular link to change languages so the new document loads the correct catalog.
+
+If Vite can’t resolve `translations/loader.js`, run `php bin/console debug:config ux_translator`. Check that `dump_directory` points to `<generated_dir>/translations` and rerun the build.
 
 ## CSRF and authentication
 
-The [defaults](../liaison/config.yaml) use a dedicated stateless token. To merge manually, append `liaison` to `framework.csrf_protection.stateless_token_ids` and set `liaison.csrf_id: liaison`. For session-backed CSRF, use an enabled session and a token ID outside that list.
+The [quickstart settings](../liaison/config.yaml) use a dedicated stateless token. If you already configure stateless CSRF, you can merge the two settings manually.
 
-Symfony checks unsafe main requests in the Liaison route group before mapping payloads. The Twig shell supplies the token. Forms and mutations send it only to the same origin. Configure HTTPS and trusted proxies in the host app, and enforce authorization in Symfony.
+1. Append `liaison` to the existing `stateless_token_ids` list under `framework.csrf_protection`.
+2. Set `csrf_id: liaison` under `liaison` in `config/packages/liaison.yaml`.
 
-If your app uses Symfony’s [double-submit protection](https://symfony.com/doc/7.4/security/csrf.html#stateless-csrf-tokens), set `liaison.double_submit: true` and match `framework.csrf_protection.check_header` to your host’s policy. See the [browser configuration](../fixtures/app/config/packages/browser/liaison.yaml).
+For session-backed CSRF, enable sessions and use a token ID outside that list.
 
-Keep unrelated APIs and Twig routes outside the Liaison group. The [example login entry point](../fixtures/app/src/Security/LoginEntryPoint.php) sends expired page visits to Twig login and returns HTTP 401 for JSON requests.
+Symfony checks unsafe requests to participating routes before mapping payloads. The Twig shell supplies the token. Forms and mutations send it only to the same origin. Configure HTTPS and trusted proxies in the host app.
+
+If your app uses [double-submit protection](https://symfony.com/doc/7.4/security/csrf.html#stateless-csrf-tokens), set `double_submit: true` under `liaison`. Match `framework.csrf_protection.check_header` to your app’s policy. See the [browser test configuration](../fixtures/app/config/packages/browser/liaison.yaml).
+
+For expired sessions, the [demo login entry point](../fixtures/app/src/Security/LoginEntryPoint.php) sends page visits to Twig login and returns HTTP 401 for JSON requests.
 
 ## Server rendering
 
-SSR is off by default. In your app, install `symfony/http-client`, set `liaison.ssr: true`, run `npm run build && npm run build:ssr`, then start `npm run ssr`. Override individual pages with `$liaison->render('About', ssr: false)`.
+Server-side rendering (SSR) is optional. Only initial document GET requests call the renderer. Inertia visits receive JSON. If the renderer times out or fails, PHP falls back to browser rendering.
 
-Only initial document GETs call the renderer. Inertia visits receive JSON. On timeout or renderer failure, PHP falls back to browser rendering.
+1. Run `composer require symfony/http-client` from your Symfony project root.
+2. Set `ssr: true` under `liaison` in `config/packages/liaison.yaml`.
+3. From `liaison/frontend`, build both targets and start the renderer.
 
-Try SSR in the example app from the **repository root**.
+   ```sh
+   npm run build
+   npm run build:ssr
+   npm run ssr
+   ```
 
-```sh
-pnpm run build:ssr
-pnpm --dir fixtures/app run ssr
-# In another terminal
-LIAISON_SSR=1 pnpm run serve
-```
+Open `/liaison-demo` directly and check the page source for `data-server-rendered`. Stop the renderer and reload to verify fallback. To skip SSR for a page, return `$liaison->render('About', ssr: false)`.
+
+To try SSR in the [demo](../README.md#run-the-example), stop the existing PHP server first. From the repository root, run `pnpm run build:ssr`, then `pnpm --dir fixtures/app run ssr`. In a second terminal, run `LIAISON_SSR=1 pnpm run serve`. Sign in and open `/projects`.
 
 ### Deployment
 
-Deploy `public/liaison/` including the manifest to the web tier. For SSR deploy `liaison/frontend/dist/`, the frontend package files and runtime dependencies from the same revision. Run `node dist/ssr.js` from `liaison/frontend`. Keep the renderer private.
+Deploy `public/liaison/`, including the manifest, to your web server. If the manifest is missing or points to a stopped Vite server, run `npm run build` again.
 
-| Setup | PHP configuration | Node configuration |
+For SSR, deploy `liaison/frontend/dist/`, the frontend package files, and runtime dependencies from the same revision. Run `node dist/ssr.js` from `liaison/frontend`. Keep the renderer private.
+
+| Setup | Symfony setting under `liaison` | Node environment |
 | --- | --- | --- |
-| Shared network namespace | Default URL `http://127.0.0.1:13714` | Defaults |
-| Separate containers | `liaison.ssr_url: 'http://renderer:13714'` | `LIAISON_SSR_HOST=0.0.0.0` |
+| Same host | Default URL `http://127.0.0.1:13714` | Defaults |
+| Separate containers | `ssr_url: 'http://renderer:13714'` | `LIAISON_SSR_HOST=0.0.0.0` |
 
-Use your internal service name in place of `renderer`. To change the port, set `LIAISON_SSR_PORT` and update the PHP URL. The [fixture configuration](../fixtures/app/config/packages/liaison.yaml) reads `LIAISON_SSR` and `LIAISON_SSR_URL` from the environment.
-
-Each Node worker renders one page at a time because Inertia Vue shares page and head state across renders. Defer slow props or add workers for more concurrency. Check a direct page response for `data-server-rendered`, then stop the renderer and reload to verify fallback.
+Replace `renderer` with your internal service name. To change the port, set `LIAISON_SSR_PORT` and update `ssr_url`. Each Node worker renders one page at a time because Inertia Vue shares page and head state across renders.
 
 ## Testing
 
-From the repository root follow [the example setup](../README.md#run-the-example). Use `pnpm run check` for lint, type checks, PHP and Vue tests. Install Chromium once with `pnpm --dir fixtures/app exec playwright install chromium`. The [browser suite](../fixtures/app/tests/browser/journey.test.ts) uses ports 8137 and 13714.
+Follow the [example setup](../README.md#run-the-example) in this repository. Run `pnpm run check` for lint, type checks, and PHP and Vue tests.
 
-Run `pnpm run release:check` for all suites including a [fresh Symfony 7.4 app](../scripts/check-copy.sh). Run `bash scripts/check-copy.sh 8.2` for Symfony 8.2. These checks download public dependencies and publish nothing.
+For the [browser suite](../fixtures/app/tests/browser/journey.test.ts), keep ports 8137 and 13714 free. Install Chromium once with `pnpm --dir fixtures/app exec playwright install chromium`.
+
+| Command from the repository root | Coverage |
+| --- | --- |
+| `pnpm run test:browser` | Login, navigation, validation, JSON requests, SSR, and fallback |
+| `pnpm run release:check` | All checks above and a [fresh Symfony 7.4 app](../scripts/check-copy.sh) |
+| `bash scripts/check-copy.sh 8.2` | The same quickstart in a fresh Symfony 8.2 app |
+
+The fresh-app checks download dependencies and compare an existing Twig page before and after the integration.

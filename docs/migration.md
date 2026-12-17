@@ -1,38 +1,46 @@
-# Owning the integration
+# Migrate to the copy-in starter
 
-New app integration? Start with the [six-step quickstart](../README.md#add-one-page).
+Use this guide if your app depends on `kuleuven/liaison-bundle` and `@kuleuven/liaison-vue`. For a new integration, follow the [six-step quickstart](../README.md#add-one-page).
 
-The application owns the PHP bundle, Twig shell, Vue runtime and build configuration. This removes private package distribution and lets teams change individual files. Each team also takes responsibility for reviewing upstream fixes, updating third-party dependencies and testing its copy. A shared package can still be easier for many applications that must stay on the same release.
+Your app now owns the PHP bundle, Twig shell, Vue runtime, and build configuration. You can edit them directly and skip private package distribution. You also take responsibility for reviewing upstream fixes and updating dependencies.
 
-## Move from the packaged version
+## Replace the packages
 
-Work on a branch. Keep a working build and a sample Twig response for comparison.
+Work on a branch. Save a working build and the HTML of an existing Twig page for comparison.
 
-1. Copy [`liaison/`](../liaison) and add the [PHP requirements](../README.md#2-add-the-php-dependencies) directly to the host app. Keep any optional Symfony packages your app uses.
-2. Remove `kuleuven/liaison-bundle` and its path repository. Check Flex’s changes. Restore your app’s config, add the local PSR-4 mapping and register `LiaisonBundle` once. Run `composer dump-autoload`.
-3. Keep your routes and controllers. For the previous layout, set `frontend_dir: frontend` and `dto_dirs: [src/Dto/Frontend]`. Move `namespaces` mappings to [TypeScript paths](guide.md#custom-folders-and-namespaces) and remove the YAML key. Enable [translations](guide.md#translations) if used.
-4. Either move your pages, layout and customizations into the copied frontend or [merge with your build](guide.md#existing-workflows). Replace the old Vue package imports using the table below. Remove `@kuleuven/liaison-vue` and `liaison:install` from dependencies and scripts.
-5. Check the entry name (`liaison`), manifest location and CSRF settings. Run generation, type checks and the client build. Test a direct load, an Inertia visit, an invalid submission and a legacy Twig page. Deploy PHP, assets and any SSR build together. Roll back the same set if a check fails.
+1. Copy [`liaison/`](../liaison) next to your app’s `composer.json`. Add the [PHP dependencies](../README.md#2-add-the-php-dependencies) directly to the app. Keep any optional Symfony packages your app uses.
+2. Keep your controllers and routes. Move any `liaison.namespaces` mappings to [TypeScript paths](guide.md#custom-folders-and-namespaces). Remove the YAML key before switching bundles so Symfony can load the new configuration.
+3. Add the [local PSR-4 mapping](../README.md#3-register-the-local-bundle). Run `composer remove kuleuven/liaison-bundle` and remove its path repository from `composer.json`. Check Flex’s changes. Keep exactly one `LiaisonBundle` entry in `config/bundles.php` and run `composer dump-autoload`.
+4. Check [CSRF settings](guide.md#csrf-and-authentication). If you use `src/Dto/Frontend`, set `dto_dirs: [src/Dto/Frontend]` under `liaison`. Re-enable [translations](guide.md#translations) and [server rendering](guide.md#server-rendering) if needed.
+5. Choose a frontend layout below. Replace old imports and remove `@kuleuven/liaison-vue` from your dependencies. Remove calls to `liaison:install` from scripts and deployment jobs.
+
+### Choose a frontend layout
+
+- **Use the included build.** Move your pages, layout, and customizations into `liaison/frontend`. Keep the starter’s default `frontend_dir`. Ignore `/public/liaison/` in Git.
+- **Keep your current build.** For the old `frontend/` layout, set `frontend_dir: frontend` under `liaison`. Merge the [frontend dependencies](../liaison/frontend/package.json) and adapt your [Vite configuration and aliases](guide.md#existing-workflows). Keep your existing package manager and lockfile.
 
 | Old import | Local replacement |
 | --- | --- |
 | `@kuleuven/liaison-vue` | `#liaison-runtime` |
 | `@kuleuven/liaison-vue/server` | `#liaison-server` |
-| `@kuleuven/liaison-vue/vite` | Relative path to `runtime/vite.ts` from Vite config |
+| `@kuleuven/liaison-vue/vite` | Relative path to `runtime/vite.ts` from your Vite config |
+
+## Verify the migration
+
+Check that the Vite entry is named `liaison` and the manifest path matches `entrypoints_file`. For the included build, follow [Build and verify](../README.md#6-build-and-verify) with an existing route. For a shared build, reinstall dependencies and regenerate bindings before type checking and building.
+
+Compare the original Twig page with its saved HTML. Test a direct Vue page load, an Inertia visit, and an invalid form submission.
+
+Deploy PHP, client assets, and any SSR build together. Roll back the same set if a check fails.
 
 ## Review future updates
 
-Record the source revision in your integration commit with `git -C ../symfony-liaison rev-parse HEAD`. From the app root, substitute that revision for `OLD` and a reviewed revision for `NEW`.
+Record the Liaison revision you copied in your app’s commit message. [Compare revisions on GitHub](https://github.com/basteau/symfony-liaison/compare) and review changes under `liaison/`.
 
-```sh
-git -C ../symfony-liaison diff OLD NEW -- liaison
-```
+Merge the changes you want into your source files. Review [dependency changes](../liaison/frontend/package.json) and refresh lockfiles. Regenerate bindings and repeat the migration checks.
 
-Merge the changes you want. Review [dependency changes](../liaison/frontend/package.json), refresh lockfiles, rebuild and repeat the integration checks. Keep your changes in source files. The generator owns `generated/`.
+## Design choices
 
-## Design and verification
-
-- [shadcn/ui](https://ui.shadcn.com/docs/cli) inspired the source preview and update diff. Its [registry format](https://ui.shadcn.com/docs/registry/registry-item-json) separates source files and runtime and build dependencies. Git and a private frontend manifest cover those needs here.
-- [TanStack Start](https://github.com/TanStack/router/blob/main/docs/start/framework/react/build-from-scratch.md) inspired explicit entry points and per-request context. Liaison generates bindings from [Symfony’s final route collection](https://symfony.com/doc/7.4/routing.html) and loads Vue pages on demand.
-- [Symfony 7.4](https://symfony.com/releases/7.4) supports PHP 8.2. The PHP Reprise and UX 3 packages tested require PHP 8.4+. The default [Vite integration](https://vite.dev/guide/backend-integration.html) uses the Reprise plugin and a dedicated manifest. Installing PHP Reprise through Flex in a test app also changed the host Twig layout.
-- [Fresh-app checks](../scripts/check-copy.sh) compare the original Twig response and asset files before and after the copy on Symfony 7.4 and 8.2. The [fixture](../fixtures/app) exercises a shared build, translations, login, forms and SSR. A separate Symfony 7.4 trial verified a service-ID route and external Vue module in Chromium with both dev and built assets.
+- [shadcn/ui](https://ui.shadcn.com/docs/cli) inspired source ownership and reviewing diffs before updates. The [registry format](https://ui.shadcn.com/docs/registry/registry-item-json) separates source files, dependencies, and development tools.
+- [TanStack Start](https://github.com/TanStack/router/blob/main/docs/start/framework/react/build-from-scratch.md) inspired explicit entry points and per-request context. Liaison generates bindings from [Symfony’s routes](https://symfony.com/doc/7.4/routing.html) and loads Vue pages on demand.
+- [Symfony 7.4](https://symfony.com/releases/7.4) supports PHP 8.2. The PHP Reprise and UX 3 versions we tested require PHP 8.4 or later. Using the Reprise [Vite plugin](https://vite.dev/guide/backend-integration.html) with a dedicated manifest keeps the host Twig layout independent.
