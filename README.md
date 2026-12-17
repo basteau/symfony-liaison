@@ -4,7 +4,7 @@ Add Vue 3 pages to a Symfony app one route at a time. Inertia v3 connects each p
 
 Copy the source into your app and import controller methods in Vue for typed links, forms, and JSON requests. Composer and npm install the third-party dependencies.
 
-You can [try the example](#run-the-example) first or [migrate from the packaged version](docs/migration.md).
+[Run the example](#run-the-example) to try Liaison before adding it to your app.
 
 ## Add one page
 
