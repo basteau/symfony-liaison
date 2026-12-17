@@ -1,53 +1,60 @@
 # Symfony Liaison
 
-Build Vue 3 pages in Symfony with Inertia v3. Define routes, DTOs and validation in PHP, then import controller methods in Vue for typed links, forms and JSON requests. Existing Twig pages and APIs can stay in the same app.
+Add Vue 3 pages to a Symfony app one route at a time. Symfony handles routing, validation and access control. Inertia v3 connects each page to its controller. Import PHP controller methods in Vue for typed links, forms and JSON requests.
 
-[Run the example](#run-the-example) · [Install in your app](#install-in-your-app) · [Choose a helper](#choose-a-helper) · [Developer guide](docs/guide.md)
+You own the [source](liaison). There’s no Liaison package to publish or install. The included Vite build leaves your Twig layout, AssetMapper and existing frontend scripts alone.
 
-## Run the example
+[Custom layouts](docs/guide.md#custom-folders-and-namespaces) · [Developer guide](docs/guide.md) · [Migrating](docs/migration.md) · [Run the example](#run-the-example)
 
-Use `devenv shell` or install PHP 8.5 with Intl, PDO SQLite and ZIP, Composer 2, Node.js (`^24.15.0 || >=26`) and pnpm 12.
+## Add one page
 
-Run these commands from the **repository root**.
+Start in your **Symfony app root** with Symfony 7.4+ and Twig, a compatible PHP version (8.2+ on 7.4), Composer 2 and Node 24.15+ LTS or 26+ with npm. These examples use the standard Symfony directory layout and a checkout of this repository next door.
 
-```sh
-pnpm install --frozen-lockfile
-pnpm run build
-pnpm run serve
-```
+### 1. Copy the source
 
-Open [the login page](http://127.0.0.1:8000/login). Sign in as `alice` with password `demo` to rename a project, or as `viewer` with the same password to test read-only access. These accounts are for local development only.
-
-For hot reload, keep the PHP server running and start `pnpm dev` in a second terminal.
-
-## Install in your app
-
-Start with Symfony 7.4 or 8.x, PHP 8.5 and Flex. The [Symfony bundle](composer.json) and [Vue package](packages/vue) are unpublished. Clone this repository next to your app, then run these commands **from your Symfony app root**.
+Review the list first. Reserve `liaison/` and `public/liaison/` for this integration. If either is taken, [choose different paths](docs/guide.md#custom-folders-and-namespaces).
 
 ```sh
-pnpm --dir ../symfony-liaison install --frozen-lockfile
-pnpm --dir ../symfony-liaison run build:vue
-composer config repositories.liaison path ../symfony-liaison
-composer require 'kuleuven/liaison-bundle:*@dev'
+git -C ../symfony-liaison ls-tree -r --name-only HEAD liaison
+test ! -e liaison && test ! -e public/liaison &&
+  git -C ../symfony-liaison archive HEAD liaison | tar -xk
 ```
 
-Configure any [custom folders or namespaces](docs/guide.md#custom-folders-and-namespaces) before installing the [Vue starter](install/frontend).
+Add `/public/liaison/` to your app’s `.gitignore`. The copied [frontend ignore file](liaison/frontend/.gitignore) covers local dependencies and generated code.
+
+### 2. Add the PHP dependencies
+
+Keep existing constraints for packages you already use. Review any Symfony Flex recipe changes.
 
 ```sh
-php bin/console liaison:install
-pnpm install
+composer require 'nikic/php-parser:^5.4' symfony/security-csrf symfony/serializer symfony/validator symfony/property-access symfony/http-client-contracts
 ```
 
-**Check the translation directory before building.** If Flex created `config/packages/ux_translator.yaml`, set its `dump_directory` to match [Liaison’s configuration](install/config/packages/liaison.yaml). The Flex default of `var/translations` leaves Vite unable to find `translations/loader.js`.
+### 3. Register the local bundle
+
+Add this mapping alongside your existing `autoload.psr-4` entries in `composer.json`, then run `composer dump-autoload`.
+
+```json
+{ "Kuleuven\\Liaison\\": "liaison/src/" }
+```
+
+Add this line inside the array in `config/bundles.php`.
+
+```php
+Kuleuven\Liaison\LiaisonBundle::class => ['all' => true],
+```
+
+### 4. Enable CSRF protection
+
+Create `config/packages/liaison.yaml` to import the [defaults](liaison/config.yaml). If you already configure stateless CSRF, keep your current IDs and [merge the settings](docs/guide.md#csrf-and-authentication).
 
 ```yaml
-ux_translator:
-  dump_directory: '%kernel.project_dir%/frontend/generated/translations'
+imports: [{ resource: '../../liaison/config.yaml' }]
 ```
 
-### Render your first page
+### 5. Choose a route
 
-The installer creates [About.vue](install/frontend/pages/About.vue). Add `src/Controller/AboutController.php` to serve it.
+Create `src/Controller/LiaisonDemoController.php` or adapt an existing action. Choose an unused path and name. Only routes with both flags get TypeScript bindings.
 
 ```php
 <?php
@@ -58,15 +65,10 @@ use Kuleuven\Liaison\Liaison;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-final class AboutController
+final class LiaisonDemoController
 {
-    #[Route(
-        '/about',
-        name: 'about',
-        methods: ['GET'],
-        defaults: ['_liaison' => true],
-        options: ['expose' => true],
-    )]
+    #[Route('/liaison-demo', name: 'liaison_demo', methods: ['GET'],
+        defaults: ['_liaison' => true], options: ['expose' => true])]
     public function __invoke(Liaison $liaison): Response
     {
         return $liaison->render('About');
@@ -74,54 +76,39 @@ final class AboutController
 }
 ```
 
-Run `pnpm build && pnpm typecheck`, then open `/about` on your Symfony server. You should see **Symfony and Vue are connected.**
+### 6. Build and verify
 
-`_liaison` enables request handling. `expose` makes the route available in Vue. You can also set both flags on a [route import](fixtures/app/config/routes.yaml).
-
-### Link to the page
-
-In another Vue page, import the controller by its PHP namespace. An invokable controller has a default export. Other methods use named exports.
-
-```vue
-<script setup lang="ts">
-import { Link } from '@inertiajs/vue3'
-import { useRouter } from '#liaison'
-import about from '#liaison/Controller/AboutController'
-
-const { path } = useRouter()
-</script>
-
-<template>
-  <Link :href="path(about)">About</Link>
-</template>
+```sh
+php bin/console router:match /liaison-demo
+cd liaison/frontend
+npm install
+npm run build
+npm run typecheck
 ```
 
-Run `pnpm generate` after changing routes, DTOs or translations. `pnpm dev` watches these files automatically. Edit `frontend/liaison.ts` for app settings and leave `frontend/generated/` to the generator.
+Open `/liaison-demo` on your Symfony server. You should see **Symfony and Vue are connected.** Check an existing Twig page too. Commit the copied source and both lockfiles.
 
-## Choose a helper
+Run `npm run dev` in `liaison/frontend` for hot reload. Edit [About.vue](liaison/frontend/pages/About.vue) and run `npm run generate` after PHP changes when Vite is stopped. Run `npm run build` again to switch back to built assets.
 
-Import the Vue helpers from `#liaison`. See the [example controller](fixtures/app/src/Controller/Projects/ProjectsController.php) for the corresponding PHP routes.
+## Next steps
 
-| Task | API | Working example |
-| --- | --- | --- |
-| Render a page and defer slow props | `$liaison->render()`, `$liaison->defer()` | [Project details](fixtures/app/frontend/pages/Projects/Show.vue) |
-| Build a path or absolute URL | `useRouter()` | [Project links](fixtures/app/frontend/pages/Projects/Index.vue) |
-| Submit a form and follow a redirect | `useForm()` | [Rename a project](fixtures/app/frontend/pages/Projects/Show.vue) |
-| Fetch JSON when input changes | `useQuery()` | [Search as you type](fixtures/app/frontend/components/ProjectSearch.vue) |
-| Save JSON without navigating | `useMutation()` | [Save preferences](fixtures/app/frontend/pages/Projects/Index.vue) |
-| Refresh selected page props | `usePoll()` | [Refresh the list](fixtures/app/frontend/pages/Projects/Index.vue) |
-
-See the [developer guide](docs/guide.md) for [validation](docs/guide.md#validation-and-failures), [translations](docs/guide.md#translations), [CSRF](docs/guide.md#csrf-and-authentication), [server rendering](docs/guide.md#server-rendering) and [upgrades](docs/guide.md#upgrades).
-
-## Working on Liaison
-
-Use these scripts at the repository root when developing the packages.
-
-| Command | Purpose |
+| Task | Example |
 | --- | --- |
-| `pnpm run setup` | Install both sets of PHP dependencies and regenerate types |
-| `pnpm run check` | Build, lint, typecheck and run PHP and Vue tests |
-| `pnpm run test:browser` | Test navigation, validation, hydration and SSR fallback |
-| `pnpm run release:check` | Run all checks and install the committed packages in a fresh app |
+| Link to a route with `useRouter` | [Typed imports](docs/guide.md#routing-and-imports) |
+| Defer props and submit a form | [Project details](fixtures/app/frontend/pages/Projects/Show.vue) |
+| Search with `useQuery` | [Project search](fixtures/app/frontend/components/ProjectSearch.vue) |
+| Save with `useMutation` or poll for updates | [Project list](fixtures/app/frontend/pages/Projects/Index.vue) |
+| Add optional features | [Translations](docs/guide.md#translations) · [SSR](docs/guide.md#server-rendering) |
 
-[Browser prerequisites and package checks](docs/guide.md#testing-the-packages) · [CI matrix](.github/workflows/verify.yml)
+## Run the example
+
+From **this repository** use `devenv shell` or PHP 8.5 with Intl, PDO SQLite and ZIP, Composer 2, Node 24.15+ LTS or 26+ and pnpm 12.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run setup
+pnpm run build
+pnpm run serve
+```
+
+Open [the local login](http://127.0.0.1:8000/login). Sign in as `alice` to edit or `viewer` for read-only access. Both demo accounts use `demo`. For hot reload run `pnpm dev` in another terminal.

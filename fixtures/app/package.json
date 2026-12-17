@@ -2,10 +2,6 @@
   "name": "@kuleuven/liaison-fixture",
   "private": true,
   "type": "module",
-  "imports": {
-    "#liaison": "./frontend/generated/liaison.ts",
-    "#liaison/*": "./frontend/generated/App/*.ts"
-  },
   "scripts": {
     "php:deps": "test -f vendor/autoload.php || composer install --no-interaction",
     "serve": "pnpm run php:deps && php -S 127.0.0.1:8000 -t public",
@@ -20,7 +16,6 @@
   "dependencies": {
     "@inertiajs/core": "^3.11.0",
     "@inertiajs/vue3": "^3.11.0",
-    "@kuleuven/liaison-vue": "workspace:*",
     "@symfony/ux-router": "^3.9.0",
     "@symfony/ux-translator": "^3.9.0",
     "vue": "^3.5.0"

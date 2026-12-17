@@ -6,13 +6,27 @@ permissions:
   contents: read
 
 jobs:
-  consumer:
+  quickstart:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        symfony: ["7.4", "8.x"]
-        node: ["24.15.0", "26"]
+        include:
+          - { symfony: "7.4", php: "8.2", node: "24.15.0" }
+          - { symfony: "8.2", php: "8.5", node: "26" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: bash scripts/check-copy.sh ${{ matrix.symfony }}
+
+  workspace:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -22,12 +36,10 @@ jobs:
           coverage: none
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node }}
+          node-version: "24.15.0"
       - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
       - run: pnpm run setup
-      - run: vendor/bin/phpunit
-      - run: pnpm run check:vue
+      - run: pnpm run check
       - run: pnpm --dir fixtures/app exec playwright install --with-deps chromium
-      - name: Verify installed packages, browser and slice layout
-        run: php scripts/package.php --test --browser ${{ matrix.symfony == '8.x' && '--symfony8' || '' }}
+      - run: pnpm run test:browser

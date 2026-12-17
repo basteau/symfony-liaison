@@ -60,12 +60,33 @@ final class ModulesTest extends TestCase
         );
     }
 
+    public function testServiceIdAndExplicitExposureWithoutLeakingControllerDefaults(): void
+    {
+        $routes = new RouteCollection();
+        $route = $this
+            ->route()
+            ->setDefault('_controller', 'catalog.browser::show')
+            ->setDefault('_liaison', '1')
+            ->setDefault('internal', 'never_export')
+            ->setOption('liaison_controller', ModuleController::class . '::show');
+        $routes->add('catalog_show', $route);
+        $routes->add('legacy', $this->route()->setDefault('_liaison', 'false'));
+        $routes->add('hidden', $this->route()->setOption('expose', 'false'));
+        $files = (new ContractGenerator())->generate($routes);
+        $source = $files[$this->module('show')];
+        self::assertStringContainsString('catalog_show', $source);
+        self::assertStringNotContainsString('never_export', $source);
+        self::assertStringNotContainsString('legacy', $source);
+        self::assertStringNotContainsString('hidden', $source);
+        self::assertSame('catalog.browser::show', $route->getDefault('_controller'));
+    }
+
     public function testUnsupportedVerbsRemainUrlOnly(): void
     {
         $routes = new RouteCollection();
         $routes->add('options', $this->route()->setMethods(['OPTIONS']));
         $routes->add('mixed', $this->route()->setMethods(['GET', 'POST']));
-        $source = new ContractGenerator()->generate($routes)[$this->module('show')];
+        $source = (new ContractGenerator())->generate($routes)[$this->module('show')];
         self::assertStringContainsString('"method":null,"capability":"url"', $source);
         self::assertStringContainsString('"method":"options","capability":"url"', $source);
         self::assertStringContainsString('URL still available', $source);
@@ -83,7 +104,6 @@ final class ModulesTest extends TestCase
             'assets/contracts',
             ['tests/Generation/Frontend'],
             ['Store' => 'features/Store/Views'],
-            ['*' => __NAMESPACE__],
         );
         $generator = new ContractGenerator($layout, dirname(__DIR__, 2));
         $files = $generator->generate($routes, defaultLocale: 'nl');
@@ -115,7 +135,7 @@ final class ModulesTest extends TestCase
         $routes->add('write_both', $this->route('mixed')->setMethods(['POST']));
         $routes->add('opaque', $this->route()->setMethods(['POST']));
         $routes->add('two_verbs', $this->route()->setMethods(['POST', 'HEAD']));
-        $files = new ContractGenerator()->generate($routes);
+        $files = (new ContractGenerator())->generate($routes);
         self::assertSame(2, substr_count($files[$this->module('mixed')], ' */'));
         self::assertSame(2, substr_count($files[$this->module('mixed')], '"capability":"url"'));
         self::assertStringContainsString('RedirectResponse for useForm', $files[$this->module('show')]);
@@ -128,7 +148,7 @@ final class ModulesTest extends TestCase
         $routes->add('invalid', $this->route('while'));
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('ModuleController::while (tests/Generation/ModulesTest.php:');
-        new ContractGenerator()->generate($routes);
+        (new ContractGenerator())->generate($routes);
     }
 
     public function testLocalizedSignaturesCannotDisagree(): void
@@ -142,7 +162,7 @@ final class ModulesTest extends TestCase
             ->setDefault('_locale', 'fr'));
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('Incompatible localized signature');
-        new ContractGenerator()->generate($routes);
+        (new ContractGenerator())->generate($routes);
     }
 
     public function testNormalizerParityWithOfficialDump(): void
@@ -157,13 +177,13 @@ final class ModulesTest extends TestCase
             ->setRequirement('id', '[a-z]+'));
         $filesystem = new Filesystem();
         try {
-            new RoutesDumper(new RouteNormalizer(), new TypeScriptRoutePrinter(), $filesystem)->dump(
+            (new RoutesDumper(new RouteNormalizer(), new TypeScriptRoutePrinter(), $filesystem))->dump(
                 $routes,
                 $directory,
                 false,
             );
             $normalized = json_encode(
-                new RouteDefinitions()->normalize($routes->get('item') ?? throw new LogicException()),
+                (new RouteDefinitions())->normalize($routes->get('item') ?? throw new LogicException()),
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
             );
             // Compare the adapter output literally against the official dumper, without parsing emitted JS.

@@ -1,4 +1,4 @@
 liaison:
   version: fixture-v1
   ssr: false
-  template: test.html.twig
+  entrypoints_file: ""

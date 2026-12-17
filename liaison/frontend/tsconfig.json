@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "allowImportingTsExtensions": true,
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "paths": {
+      "#liaison-runtime": ["./runtime/index.ts"],
+      "#liaison-server": ["./runtime/server.ts"],
+      "#liaison": ["./generated/liaison.ts"],
+      "#liaison/*": ["./generated/App/*.ts"]
+    }
+  },
+  "vueCompilerOptions": {
+    "strictTemplates": true
+  },
+  "include": ["**/*.ts", "**/*.vue", "vite.config.mts"],
+  "exclude": ["node_modules", "dist"]
+}

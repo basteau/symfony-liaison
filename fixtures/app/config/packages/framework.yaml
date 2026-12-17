@@ -11,7 +11,6 @@ framework:
   session:
     cookie_secure: auto
     cookie_samesite: lax
-  assets: true
   serializer: true
   validation: true
   property_info: true

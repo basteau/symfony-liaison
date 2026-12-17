@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="{{ page.props.liaison.locale|replace({'_': '-'}) }}">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="liaison-csrf" content="{{ csrf }}"{% if doubleSubmit %} data-double-submit{% endif %}>
+        {% if ssr %}{{ ssr.head|raw }}{% endif %}
+        {% block stylesheets %}
+            {% for href in assets.css|default([]) %}<link rel="stylesheet" href="{{ href }}">{% endfor %}
+        {% endblock %}
+        {% block javascripts %}
+            {% for href in assets.preload|default([]) %}<link rel="modulepreload" href="{{ href }}">{% endfor %}
+            {% for src in assets.js|default([]) %}<script type="module" src="{{ src }}"></script>{% endfor %}
+        {% endblock %}
+    </head>
+    <body>
+        {% if ssr %}
+            {{ ssr.body|raw }}
+        {% else %}
+            <script type="application/json" data-page="app">{{ page|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_THROW_ON_ERROR'))|raw }}</script>
+            <div id="app"></div>
+        {% endif %}
+    </body>
+</html>

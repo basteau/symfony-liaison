@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Exercise the quickstart in a disposable Symfony app, outside the pnpm workspace.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+export COMPOSER_NO_INTERACTION=1
+
+composer create-project "symfony/skeleton:${1:-7.4}.*" "$work/app"
+cd "$work/app"
+composer require symfony/twig-bundle symfony/asset-mapper symfony/asset
+
+cat > src/Controller/LegacyController.php <<'PHP'
+<?php
+namespace App\Controller;
+
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class LegacyController extends AbstractController
+{
+    #[Route('/about', name: 'about')]
+    public function __invoke(): Response
+    {
+        return $this->render('legacy.html.twig');
+    }
+}
+PHP
+echo "{% extends 'base.html.twig' %}{% block body %}Legacy page{% endblock %}" > templates/legacy.html.twig
+mkdir -p public/build
+echo 'host' > public/build/main.js
+echo '{"private":true}' > package.json
+echo 'export default {}' > vite.config.js
+cksum templates/base.html.twig importmap.php package.json vite.config.js public/build/main.js > ../original
+
+cat > request.php <<'PHP'
+<?php
+require 'vendor/autoload.php';
+(new Symfony\Component\Dotenv\Dotenv())->bootEnv(__DIR__.'/.env');
+$kernel = new App\Kernel('dev', true);
+$request = Symfony\Component\HttpFoundation\Request::create($argv[1]);
+if (isset($argv[2])) {
+    $request->headers->set('X-Inertia', 'true');
+    $request->headers->set('X-Inertia-Version', hash_file('sha256', 'public/liaison/entrypoints.json'));
+}
+$response = $kernel->handle($request, catch: false);
+if (!$response->isOk()) {
+    throw new RuntimeException((string) $response->getStatusCode());
+}
+echo $response->getContent();
+PHP
+# Flex may have warmed the dev container in the same second we created the controller.
+# Force a cold boot in this disposable app so the route cache includes the new class.
+rm -rf "$work/app/var/cache/dev"
+php -d display_errors=stderr request.php /about > ../before
+grep -q 'Legacy page' ../before
+
+# Copy tracked working files so this check also covers uncommitted edits.
+(cd "$root" && git ls-files -z liaison | tar -cf - --null -T -) | tar -xk
+composer require 'nikic/php-parser:^5.4' symfony/security-csrf symfony/serializer symfony/validator symfony/property-access symfony/http-client-contracts
+php <<'PHP'
+<?php
+$composer = json_decode(file_get_contents('composer.json'), true, flags: JSON_THROW_ON_ERROR);
+$composer['autoload']['psr-4']['Kuleuven\\Liaison\\'] = 'liaison/src/';
+file_put_contents('composer.json', json_encode($composer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+PHP
+composer dump-autoload
+php <<'PHP'
+<?php
+$bundles = require 'config/bundles.php';
+$bundles[Kuleuven\Liaison\LiaisonBundle::class] = ['all' => true];
+file_put_contents('config/bundles.php', '<?php return '.var_export($bundles, true).';');
+PHP
+echo "imports: [{ resource: '../../liaison/config.yaml' }]" >config/packages/liaison.yaml
+sed -n '/^<?php$/,/^```$/p' "$root/README.md" | sed '$d' > src/Controller/LiaisonDemoController.php
+rm -rf "$work/app/var/cache/dev"
+php bin/console router:match /liaison-demo
+php -d display_errors=stderr request.php /about > ../after
+cmp ../before ../after
+(
+    cd liaison/frontend
+    npm install --no-fund
+    npm run build
+    npm run typecheck
+    npm run build:ssr
+    test -f generated/App/Controller/LiaisonDemoController.ts
+    test ! -f generated/App/Controller/LegacyController.ts
+)
+php -d display_errors=stderr request.php /liaison-demo > ../page
+grep -q 'src="/liaison/liaison-' ../page
+php -d display_errors=stderr request.php /liaison-demo visit | grep -q '"component":"About"'
+php -d display_errors=stderr request.php /about > ../after
+cmp ../before ../after
+cksum templates/base.html.twig importmap.php package.json vite.config.js public/build/main.js | cmp ../original -
+php bin/console cache:clear --env=prod --no-debug

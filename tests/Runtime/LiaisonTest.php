@@ -19,7 +19,6 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Component\Serializer\Serializer;
 use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
-use Twig\TwigFunction;
 
 final class LiaisonTest extends TestCase
 {
@@ -134,10 +133,8 @@ final class LiaisonTest extends TestCase
         $requests = new RequestStack();
         $requests->push($request);
         $loader = new FilesystemLoader();
-        $loader->addPath(dirname(__DIR__, 2) . '/templates', 'Liaison');
+        $loader->addPath(dirname(__DIR__, 2) . '/liaison/templates', 'Liaison');
         $twig = new Environment($loader, ['strict_variables' => true]);
-        $twig->addFunction(new TwigFunction('reprise_entry_link_tags', static fn(string $entry) => ''));
-        $twig->addFunction(new TwigFunction('reprise_entry_script_tags', static fn(string $entry) => ''));
         $csrf = $this->createStub(CsrfTokenManagerInterface::class);
         $csrf->method('getToken')->willReturn(new CsrfToken('submit', 'csrf-token'));
 

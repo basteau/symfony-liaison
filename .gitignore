@@ -14,10 +14,8 @@ auth.json
 /devenv.local.nix
 /devenv.local.yaml
 /.direnv/
-/artifacts/
-/packages/vue/dist/
+/fixtures/app/public/liaison/
 /fixtures/app/var/
-/fixtures/app/public/build/
 /fixtures/app/frontend/generated/
 /fixtures/app/config/reference.php
 *.tsbuildinfo

@@ -1,6 +1,5 @@
-import type { Endpoint } from "@kuleuven/liaison-vue";
-
 import { useRouter, useForm, useQuery, useMutation } from "#liaison";
+import type { Endpoint } from "#liaison-runtime";
 import * as Projects from "#liaison/Controller/Projects/ProjectsController";
 
 declare const defaultRoute: Endpoint<
