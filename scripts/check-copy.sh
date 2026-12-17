@@ -32,6 +32,7 @@ mkdir -p public/build
 echo 'host' > public/build/main.js
 echo '{"private":true}' > package.json
 echo 'export default {}' > vite.config.js
+echo 'framework: { csrf_protection: { stateless_token_ids: [host_form] } }' > config/packages/host.yaml
 cksum templates/base.html.twig importmap.php package.json vite.config.js public/build/main.js > ../original
 
 cat > request.php <<'PHP'
@@ -76,6 +77,9 @@ echo "imports: [{ resource: '../../liaison/config.yaml' }]" >config/packages/lia
 sed -n '/^<?php$/,/^```$/p' "$root/README.md" | sed '$d' > src/Controller/LiaisonDemoController.php
 rm -rf "$work/app/var/cache/dev"
 php bin/console router:match /liaison-demo
+php bin/console debug:config framework csrf_protection > ../csrf
+grep -q 'host_form' ../csrf
+grep -q 'liaison' ../csrf
 php -d display_errors=stderr request.php /about > ../after
 cmp ../before ../after
 (
@@ -88,6 +92,7 @@ cmp ../before ../after
     test ! -f generated/App/Controller/LegacyController.ts
 )
 php -d display_errors=stderr request.php /liaison-demo > ../page
+grep -q 'name="liaison-csrf" content="csrf-token" data-double-submit' ../page
 grep -q 'src="/liaison/liaison-' ../page
 php -d display_errors=stderr request.php /liaison-demo visit | grep -q '"component":"About"'
 php -d display_errors=stderr request.php /about > ../after
