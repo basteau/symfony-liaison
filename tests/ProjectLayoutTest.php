@@ -24,7 +24,7 @@ final class ProjectLayoutTest extends TestCase
     {
         yield 'absolute' => ['/outside'];
         yield 'traversal' => ['app/../other'];
-        yield 'frontend' => ['liaison/frontend'];
+        yield 'frontend' => ['frontend'];
         yield 'page ancestor' => ['modules'];
         yield 'DTO ancestor' => ['src'];
     }

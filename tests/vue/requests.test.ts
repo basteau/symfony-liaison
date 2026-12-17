@@ -5,12 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRenderer, createSSRApp, ref } from "vue";
 import { renderToString } from "vue/server-renderer";
 
-import { installLiaison } from "../../liaison/frontend/runtime/context.js";
-import type { Endpoint } from "../../liaison/frontend/runtime/endpoint.js";
-import {
-  useMutation,
-  useQuery,
-} from "../../liaison/frontend/runtime/requests.js";
+import { installLiaison } from "../../frontend/runtime/context.js";
+import type { Endpoint } from "../../frontend/runtime/endpoint.js";
+import { useMutation, useQuery } from "../../frontend/runtime/requests.js";
 
 const endpoint: Endpoint<
   undefined,

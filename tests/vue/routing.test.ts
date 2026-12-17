@@ -3,8 +3,8 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import type { Endpoint } from "../../liaison/frontend/runtime/endpoint.js";
-import { bindRouter } from "../../liaison/frontend/runtime/routing.js";
+import type { Endpoint } from "../../frontend/runtime/endpoint.js";
+import { bindRouter } from "../../frontend/runtime/routing.js";
 
 const context = {
   defaultLocale: "en",

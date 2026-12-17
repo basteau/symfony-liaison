@@ -14,9 +14,9 @@ interface WatchOptions {
 }
 
 export const liaison = ({
-  projectDir = "../..",
+  projectDir = "..",
   watch = ["src", "config", "translations"],
-  command = ["npm", "run", "generate"],
+  command = [process.execPath, "--run", "generate"],
 }: WatchOptions = {}): Plugin => ({
   name: "symfony-liaison",
   apply: "serve",

@@ -11,8 +11,8 @@
     "skipLibCheck": true,
     "noEmit": true,
     "paths": {
-      "#liaison-runtime": ["../../liaison/frontend/runtime/index.ts"],
-      "#liaison-server": ["../../liaison/frontend/runtime/server.ts"],
+      "#liaison-runtime": ["../../frontend/runtime/index.ts"],
+      "#liaison-server": ["../../frontend/runtime/server.ts"],
       "#liaison": ["./frontend/generated/liaison.ts"],
       "#liaison/*": ["./frontend/generated/App/*.ts"]
     }

@@ -11,7 +11,7 @@ export default defineConfig(({ isSsrBuild }) => ({
     ? [vue()]
     : [
         symfony({
-          outputPath: "../../public/liaison",
+          outputPath: "../public/liaison",
           publicPath: "/liaison/",
         }),
         vue(),

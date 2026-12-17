@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { defineComponent, h } from "vue";
 import type { DefineComponent } from "vue";
 
-import { usePoll } from "../../liaison/frontend/runtime/poll.js";
-import { renderPage } from "../../liaison/frontend/runtime/render.js";
+import { usePoll } from "../../frontend/runtime/poll.js";
+import { renderPage } from "../../frontend/runtime/render.js";
 
 const page = (label: string): Page => ({
   component: "Show",
