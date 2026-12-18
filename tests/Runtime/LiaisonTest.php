@@ -76,6 +76,7 @@ final class LiaisonTest extends TestCase
     {
         $request = Request::create('/projects/42');
         $request->headers->set('X-Inertia', 'true');
+        $request->headers->set('X-Inertia-Version', ':en');
         $liaison = $this->liaison($request, new MockHttpClient(), false);
         $loads = 0;
         $activity = $liaison->defer(static function () use (&$loads): int {
@@ -119,13 +120,20 @@ final class LiaisonTest extends TestCase
     {
         $request = Request::create('/about');
         $request->headers->set('X-Inertia', 'true');
+        $request->headers->set('X-Inertia-Version', ':en');
         $http = new MockHttpClient();
-        $response = $this->liaison($request, $http, true)->render('About');
+        $liaison = $this->liaison($request, $http, true);
+        $response = $liaison->render('About');
 
         self::assertSame(0, $http->getRequestsCount());
         self::assertSame('true', $response->headers->get('X-Inertia'));
         self::assertContains('X-Inertia', $response->getVary());
         self::assertStringContainsString('"errors":{}', (string) $response->getContent());
+
+        $request->headers->set('X-Inertia-Partial-Component', 'About');
+        $request->headers->set('X-Inertia-Partial-Data', 'missing');
+        $partial = $liaison->render('About', ['title' => 'About']);
+        self::assertSame($response->getContent(), $partial->getContent());
     }
 
     private function liaison(Request $request, MockHttpClient $http, bool $ssrEnabled): Liaison
@@ -140,7 +148,7 @@ final class LiaisonTest extends TestCase
 
         return new Liaison(
             $requests,
-            new Serializer(),
+            new Serializer(defaultContext: [Serializer::EMPTY_ARRAY_AS_OBJECT => true]),
             new DocumentRenderer(
                 $twig,
                 $csrf,

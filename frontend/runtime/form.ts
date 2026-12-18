@@ -71,7 +71,6 @@ export const useForm = <
   const { path } = useRouter();
   // SAFETY: Generated mapped body fields are form values; the signature rejects reserved and unknown keys.
   const form = inertiaForm<object>(initial);
-  const originalSubmit = form.submit.bind(form);
   const failure = shallowRef<Failure>();
 
   const submit = (...args: RouteArgs<E, Options<Body<E>>>) => {
@@ -93,70 +92,42 @@ export const useForm = <
     }
 
     const proof = writeProof(url);
-    let started = false;
 
-    try {
-      originalSubmit(
-        { method: endpoint.method, url },
-        {
-          ...options,
-          headers: { ...options?.headers, ...proof.headers },
-          onStart(visit) {
-            started = true;
-            failure.value = undefined;
+    form.submit(
+      { method: endpoint.method, url },
+      {
+        ...options,
+        headers: { ...options.headers, ...proof.headers },
+        onStart(visit) {
+          failure.value = undefined;
+          options.onStart?.(visit);
 
-            try {
-              return options?.onStart?.(visit);
-            } catch (error) {
-              proof.clear?.();
-              throw error;
-            }
-          },
-          onError() {
-            proof.clear?.();
+          // Instant visits can defer dispatch, and onStart can cancel the visit.
+          if (!visit.cancelled && !visit.interrupted) {
+            proof.start?.();
+          }
+        },
+        onError() {
+          // SAFETY: Inertia receives Symfony's mapped field errors for this endpoint.
+          return options.onError?.(form.errors as Validation<Body<E>>);
+        },
+        onHttpException(response) {
+          failure.value = { status: response.status };
 
-            // SAFETY: Inertia receives Symfony's mapped field errors for this endpoint.
-            return options?.onError?.(form.errors as Validation<Body<E>>);
-          },
-          onHttpException(response) {
-            proof.clear?.();
-            failure.value = { status: response.status };
+          return options.onHttpException?.(response);
+        },
+        onNetworkError(error) {
+          failure.value = { status: null };
 
-            return options?.onHttpException?.(response);
-          },
-          onNetworkError(error) {
-            proof.clear?.();
-            failure.value = { status: null };
+          return options.onNetworkError?.(error);
+        },
+        onFinish(visit) {
+          proof.clear?.();
 
-            return options?.onNetworkError?.(error);
-          },
-          async onSuccess(page) {
-            try {
-              return await options?.onSuccess?.(page);
-            } finally {
-              proof.clear?.();
-            }
-          },
-          onCancel() {
-            proof.clear?.();
-
-            return options?.onCancel?.();
-          },
-          onFinish(visit) {
-            proof.clear?.();
-
-            return options?.onFinish?.(visit);
-          },
-        }
-      );
-    } catch (error) {
-      proof.clear?.();
-      throw error;
-    } finally {
-      if (!started) {
-        proof.clear?.();
+          return options.onFinish?.(visit);
+        },
       }
-    }
+    );
   };
 
   const view = {

@@ -129,7 +129,7 @@ describe("form lifecycle", () => {
       expect(form.failure).toStrictEqual({ status: 403 });
     });
 
-    it("cleans double-submit proof after veto, synchronous exceptions and cancellation", () => {
+    it("sets the CSRF cookie only when Inertia dispatches a visit", () => {
       document.querySelector = () => ({
         content: "csrf-token",
         dataset: { doubleSubmit: "" },
@@ -137,18 +137,15 @@ describe("form lifecycle", () => {
       const post = vi.spyOn(router, "post").mockImplementation(() => {});
       const form = create();
       form.submit({ onBefore: () => false });
-      expect(document.cookie).toContain("Max-Age=0");
-      post.mockImplementation(() => {
-        throw new Error("programming error");
-      });
-      expect(() => form.submit()).toThrow("programming error");
-      expect(document.cookie).toContain("Max-Age=0");
-      post.mockImplementation((_url, _data, options) => {
-        options?.onStart?.(expect.anything());
-        expect(document.cookie).toContain("Max-Age=120");
-        options?.onCancel?.();
-      });
-      form.submit();
+      expect(document.cookie).toBe("");
+
+      form.submit({ component: "Saved" });
+      const visit = post.mock.calls[1]?.[2];
+      expect(document.cookie).toBe("");
+      visit?.onStart?.(expect.anything());
+      expect(document.cookie).toContain("Max-Age=120");
+      visit?.onCancel?.();
+      visit?.onFinish?.(expect.anything());
       expect(document.cookie).toContain("Max-Age=0");
     });
   });

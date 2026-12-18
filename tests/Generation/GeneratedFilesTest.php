@@ -37,15 +37,26 @@ final class GeneratedFilesTest extends TestCase
             $writer->write($directory, ['old.ts' => 'old']);
             $manifest = $filesystem->readFile("$directory/.liaison-manifest.json");
             $broken = $this->createStub(Filesystem::class);
-            $broken->method('dumpFile')->willThrowException(new \RuntimeException('disk full'));
+            $broken
+                ->method('dumpFile')
+                ->willReturnCallback(static function (string $file, string $source) use ($filesystem): void {
+                    if (basename($file) === 'second.ts') {
+                        throw new \RuntimeException('disk full');
+                    }
+                    $filesystem->dumpFile($file, $source);
+                });
+            $files = ['new.ts' => 'new', 'second.ts' => 'second'];
             try {
-                (new GeneratedFiles($broken))->write($directory, ['new.ts' => 'new']);
+                (new GeneratedFiles($broken))->write($directory, $files);
                 self::fail('Expected write failure.');
             } catch (\RuntimeException $error) {
                 self::assertSame('disk full', $error->getMessage());
                 self::assertFileExists("$directory/old.ts");
+                self::assertFileDoesNotExist("$directory/new.ts");
                 self::assertSame($manifest, $filesystem->readFile("$directory/.liaison-manifest.json"));
             }
+            $writer->write($directory, $files + ['old.ts' => 'old']);
+            self::assertSame('second', $filesystem->readFile("$directory/second.ts"));
             $filesystem->remove("$directory/old.ts");
             $filesystem->dumpFile("$directory/old.ts/host", 'host');
             try {

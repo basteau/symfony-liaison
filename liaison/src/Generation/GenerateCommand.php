@@ -10,6 +10,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Routing\RouterInterface;
+use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
 
 #[AsCommand(name: 'liaison:generate', description: 'Generate Vue types and bindings from Symfony routes and DTOs')]
 final class GenerateCommand extends Command
@@ -19,13 +20,14 @@ final class GenerateCommand extends Command
         private readonly string $projectDir,
         private readonly string $defaultLocale = 'en',
         private readonly ProjectLayout $layout = new ProjectLayout(),
+        private readonly ?NameConverterInterface $names = null,
     ) {
         parent::__construct();
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $generator = new ContractGenerator($this->layout, $this->projectDir);
+        $generator = new ContractGenerator($this->layout, $this->projectDir, $this->names);
         $files = $generator->generate($this->router->getRouteCollection(), defaultLocale: $this->defaultLocale);
         foreach ($generator->diagnostics as $diagnostic) {
             $output->writeln($diagnostic, OutputInterface::OUTPUT_RAW);

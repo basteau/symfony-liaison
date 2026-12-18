@@ -31,6 +31,8 @@ echo "{% extends 'base.html.twig' %}{% block body %}Legacy page{% endblock %}" >
 mkdir -p public/build
 echo 'host' > public/build/main.js
 echo '{"private":true}' > package.json
+echo '{"include":["**/*.ts"],"exclude":["frontend","vendor","var","node_modules"]}' > tsconfig.json
+echo 'export const host = true' > host.ts
 echo 'export default {}' > vite.config.js
 echo 'framework: { csrf_protection: { stateless_token_ids: [host_form] } }' > config/packages/host.yaml
 cksum templates/base.html.twig importmap.php package.json vite.config.js public/build/main.js > ../original
@@ -43,7 +45,9 @@ $kernel = new App\Kernel('dev', true);
 $request = Symfony\Component\HttpFoundation\Request::create($argv[1]);
 if (isset($argv[2])) {
     $request->headers->set('X-Inertia', 'true');
-    $request->headers->set('X-Inertia-Version', hash_file('sha256', 'public/liaison/entrypoints.json'));
+    preg_match('~<script[^>]+data-page="app"[^>]*>(.*?)</script>~s', file_get_contents('../page'), $matches);
+    $page = json_decode($matches[1], true, flags: JSON_THROW_ON_ERROR);
+    $request->headers->set('X-Inertia-Version', $page['version']);
 }
 $response = $kernel->handle($request, catch: false);
 if (!$response->isOk()) {
@@ -85,6 +89,7 @@ cmp ../before ../after
 (
     cd frontend
     pnpm install --no-frozen-lockfile
+    pnpm exec tsc --noEmit --project ../tsconfig.json
     pnpm run build
     pnpm run typecheck
     pnpm run build:ssr

@@ -258,6 +258,8 @@ export const useMutation = <E extends MutationEndpoint>(
     data.value = undefined;
 
     try {
+      proof.start?.();
+
       const result = await requestJson<Result, Body>({
         method: endpoint.method,
         url,

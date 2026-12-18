@@ -116,6 +116,20 @@ final class PagePropsTest extends TestCase
         self::assertSame(['user' => ['name' => 'Lee'], 'projects' => [['id' => 45]]], $partial->values);
     }
 
+    public function testPartialReloadKeepsNestedListsIntact(): void
+    {
+        $request = Request::create('/');
+        $request->headers->add([
+            'X-Inertia' => 'true',
+            'X-Inertia-Partial-Component' => 'Team',
+            'X-Inertia-Partial-Data' => 'team.members.1.name',
+            'X-Inertia-Partial-Except' => 'team.members.0',
+        ]);
+        $members = [['name' => 'Lee'], ['name' => 'Luc', 'role' => 'editor']];
+        $partial = PageProps::resolve($request, 'Team', ['team' => ['members' => $members, 'count' => 2]]);
+        self::assertSame(['team' => ['members' => $members]], $partial->values);
+    }
+
     public function testSelectsDottedDtoFieldsAfterSerialization(): void
     {
         $request = Request::create('/projects/12');

@@ -36,16 +36,12 @@ final readonly class Liaison
     {
         $request = $this->request();
         $visit = $request->headers->get('X-Inertia') === 'true';
-        $version = $this->assets->current();
+        // A locale change needs a fresh document, including its catalog and routing context.
+        $version = $this->assets->current() . ':' . $request->getLocale();
         $url = PageUrl::current($request);
 
         // Check before consuming errors or invoking any lazy providers.
-        if (
-            $visit
-            && $request->isMethod('GET')
-            && $version !== ''
-            && $request->headers->get('X-Inertia-Version') !== $version
-        ) {
+        if ($visit && $request->isMethod('GET') && $request->headers->get('X-Inertia-Version') !== $version) {
             $response = $this->location($request->getSchemeAndHttpHost() . $url);
             $response->headers->set('X-Inertia-Version', $version);
 
@@ -134,6 +130,10 @@ final readonly class Liaison
      */
     private function normalizeProps(array $values): array
     {
+        // Symfony can normalize an empty array to an ArrayObject.
+        if (!$values) {
+            return [];
+        }
         /** @var array<string, mixed> $normalized Symfony preserves the named top-level keys. */
         $normalized = $this->serializer->normalize($values, 'json');
         return $normalized;

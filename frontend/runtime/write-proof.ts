@@ -31,10 +31,11 @@ export const writeProof = (url: string) => {
     document.cookie = `${cookie}=${value}; ${attributes}; Max-Age=${seconds}`;
   };
 
-  setCookie(name, 120);
-
   return {
     headers: { "X-CSRF-Token": nonce, [name]: nonce },
+    start() {
+      setCookie(name, 120);
+    },
     clear() {
       setCookie("", 0);
     },
