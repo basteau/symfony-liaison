@@ -6,6 +6,7 @@ namespace Kuleuven\Liaison\Tests\Generation;
 
 use Kuleuven\Liaison\Generation\ContractGenerator;
 use Kuleuven\Liaison\Liaison;
+use Kuleuven\Liaison\ProjectLayout;
 use LogicException;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -82,7 +83,8 @@ final class ContractGeneratorTest extends TestCase
 
     public function testDiscoversFrontendDtosAndTheirNestedTypesWithoutAnEndpoint(): void
     {
-        $files = (new ContractGenerator())->generate(new RouteCollection(), __DIR__ . '/Frontend');
+        $layout = new ProjectLayout(dtos: ['Frontend']);
+        $files = (new ContractGenerator($layout, __DIR__))->generate(new RouteCollection());
         self::assertStringContainsString(
             'export type Feed = { posts: Post[] }',
             $files[$this->path(Frontend\Blog\Feed::class)],

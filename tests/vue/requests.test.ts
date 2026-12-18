@@ -210,6 +210,33 @@ describe("JSON bindings", () => {
       expect(value.isLoading.value).toBeFalsy();
     });
 
+    it("discards late failures even when a query returns to the same URL", async () => {
+      const requests = controlled();
+      const term = ref("first");
+
+      const { value, unmount } = mount(() =>
+        useQuery(endpoint, { query: () => ({ q: term.value }) })
+      );
+
+      const first = value.refetch();
+      term.value = "second";
+      const second = value.refetch();
+      term.value = "first";
+      const current = value.refetch();
+      requests[0].reject(new HttpNetworkError("Late failure"));
+      requests[1].resolve(response({ items: ["stale"] }));
+      await Promise.all([first, second]);
+
+      expect(value.failure.value).toBeUndefined();
+      expect(value.data.value).toBeUndefined();
+      expect(value.refetch()).toBe(current);
+      requests[2].resolve(response({ items: ["current"] }));
+      await expect(current).resolves.toStrictEqual({ items: ["current"] });
+      unmount();
+      await expect(value.refetch()).resolves.toBeUndefined();
+      expect(requests).toHaveLength(3);
+    });
+
     it("normalizes resolved/thrown failures, clears when disabled and retries", async () => {
       const requests = controlled();
       const enabled = ref(true);

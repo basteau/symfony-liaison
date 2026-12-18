@@ -15,7 +15,7 @@ export type UrlOptions<E extends Endpoint> = {
       ? { query?: Wire<E>["query"] }
       : { query: Wire<E>["query"] });
 
-type OptionsArgs<O> =
+export type OptionsArgs<O> =
   Record<never, never> extends O ? [options?: O] : [options: O];
 
 export type RouteArgs<E extends Endpoint, O = UrlOptions<E>> = [

@@ -26,16 +26,14 @@ final class ContractGenerator
     ) {}
 
     /** @return array<string, string> */
-    public function generate(RouteCollection $routes, ?string $frontendDtos = null, string $defaultLocale = 'en'): array
+    public function generate(RouteCollection $routes, string $defaultLocale = 'en'): array
     {
         $source = new Source();
         $names = $this->names ?? new MetadataAwareNameConverter(new ClassMetadataFactory(new AttributeLoader()));
         $types = new TypeScript($source, $names);
-        $directories = $frontendDtos !== null
-            ? [$frontendDtos]
-            : array_map(fn(string $dir): string => ($this->projectDir ?: '.') . '/' . $dir, $this->layout->dtos);
-        $this->diagnostics = [];
-        foreach ($directories as $directory) {
+        $root = $this->projectDir ?: (string) getcwd();
+        foreach ($this->layout->dtos as $dir) {
+            $directory = $root . '/' . $dir;
             if (!is_dir($directory)) {
                 continue;
             }
@@ -43,9 +41,29 @@ final class ContractGenerator
                 $types->named($class);
             }
         }
-        $emitter = new EndpointEmitter($this->projectDir ?: (string) getcwd());
+        $emitter = new EndpointEmitter($root);
         $modules = $emitter->emit((new Discovery())->discover($routes), $types);
-        array_push($this->diagnostics, ...$emitter->diagnostics);
+        $this->diagnostics = $emitter->diagnostics;
+
+        $files = [];
+        $owners = [];
+        foreach ([$this->runtime($defaultLocale), $modules, $types->modules()] as $group) {
+            foreach ($group as $path => $content) {
+                $key = strtolower($path);
+                if (array_key_exists($key, $owners)) {
+                    throw new LogicException("Conflicting generated modules: {$owners[$key]} and {$path}.");
+                }
+                $owners[$key] = $path;
+                $files[$path] = $content;
+            }
+        }
+        ksort($files);
+        return $files;
+    }
+
+    /** @return array<string, string> */
+    private function runtime(string $defaultLocale): array
+    {
         $files = [
             'translator.ts' => $this->layout->translations
                 ? (string) file_get_contents(__DIR__ . '/../../templates/translator.ts.tpl')
@@ -63,18 +81,6 @@ final class ContractGenerator
         if ($this->layout->translations) {
             $files['liaison.ts'] .= "import { useContext } from './context'\nexport function useTranslator() { return { trans: useContext().trans } }\n";
         }
-        $owners = [];
-        foreach ([$files, $modules, $types->modules()] as $group) {
-            foreach ($group as $path => $content) {
-                $key = strtolower($path);
-                if (isset($owners[$key])) {
-                    throw new LogicException("Conflicting generated modules: {$owners[$key]} and $path.");
-                }
-                $owners[$key] = $path;
-                $files[$path] = $content;
-            }
-        }
-        ksort($files);
         return $files;
     }
 

@@ -1,44 +1,29 @@
+import type { HttpRequestConfig } from "@inertiajs/core";
 import type { QueryValue } from "@symfony/ux-router";
-import { onMounted, onScopeDispose, shallowRef, toValue, watch } from "vue";
+import { onMounted, shallowRef, toValue, watch } from "vue";
 import type { MaybeRefOrGetter, ShallowRef } from "vue";
 
-import type { Endpoint } from "./endpoint.js";
+import type { Endpoint, WriteEndpoint } from "./endpoint.js";
 import { requestJson } from "./json.js";
 import type { Failure, Validation } from "./json.js";
 import { useRouter } from "./routing.js";
-import type { RouteArgs, Wire } from "./routing.js";
+import type { OptionsArgs, RouteArgs, Wire } from "./routing.js";
 import { writeProof } from "./write-proof.js";
 
-type QueryEndpoint = Endpoint<
-  unknown,
-  unknown,
-  unknown,
-  unknown,
-  "query",
-  "get"
->;
+type QueryEndpoint = Endpoint & {
+  readonly capability: "query";
+  readonly method: "get";
+};
 
-type MutationEndpoint = Endpoint<
-  unknown,
-  unknown,
-  unknown,
-  unknown,
-  "mutation",
-  "post" | "put" | "patch" | "delete"
->;
-
-type InputOption<K extends string, T> = [T] extends [undefined]
-  ? { [P in K]?: never }
+type Params<T> = [T] extends [undefined]
+  ? { params?: never }
   : Record<never, never> extends T
-    ? { [P in K]?: MaybeRefOrGetter<T> }
+    ? { params?: MaybeRefOrGetter<T> }
     : undefined extends T
-      ? { [P in K]?: MaybeRefOrGetter<T> }
-      : { [P in K]: MaybeRefOrGetter<T> };
+      ? { params?: MaybeRefOrGetter<T> }
+      : { params: MaybeRefOrGetter<T> };
 
-export type Inputs<E extends Endpoint> = InputOption<
-  "params",
-  Wire<E>["params"]
-> &
+export type Inputs<E extends Endpoint> = Params<Wire<E>["params"]> &
   ([Wire<E>["query"]] extends [undefined]
     ? { query?: MaybeRefOrGetter<Record<string, QueryValue>> }
     : undefined extends Wire<E>["query"]
@@ -48,32 +33,6 @@ export type Inputs<E extends Endpoint> = InputOption<
 type QueryOptions<E extends Endpoint> = Inputs<E> & {
   enabled?: MaybeRefOrGetter<boolean>;
   debounce?: number;
-};
-
-type OptionArgs<O> =
-  Record<never, never> extends O ? [options?: O] : [options: O];
-
-interface RequestState<Result, Input> {
-  data: ShallowRef<Result | undefined>;
-  errors: ShallowRef<Validation<Input>>;
-  failure: ShallowRef<Failure | undefined>;
-  isLoading: ShallowRef<boolean>;
-}
-
-type QueryState<E extends Endpoint> = RequestState<
-  Wire<E>["result"],
-  Wire<E>["query"]
-> & { refetch: () => Promise<Wire<E>["result"] | undefined> };
-
-type MutationState<E extends Endpoint> = RequestState<
-  Wire<E>["result"],
-  Wire<E>["body"]
-> & {
-  mutate: (
-    ...args: [Wire<E>["body"]] extends [undefined]
-      ? [body?: never]
-      : [body: Wire<E>["body"]]
-  ) => Promise<Wire<E>["result"] | undefined>;
 };
 
 const requestUrl = <E extends Endpoint>(
@@ -92,199 +51,166 @@ const requestUrl = <E extends Endpoint>(
   return path(endpoint, ...args);
 };
 
-export const useQuery = <E extends QueryEndpoint>(
-  endpoint: E,
-  ...[options]: OptionArgs<QueryOptions<NoInfer<E>>>
-): QueryState<E> => {
-  const { path } = useRouter();
+interface RequestState<Result, Input> {
+  data: ShallowRef<Result | undefined>;
+  errors: ShallowRef<Validation<Input>>;
+  failure: ShallowRef<Failure | undefined>;
+  isLoading: ShallowRef<boolean>;
+}
 
-  type Result = Wire<E>["result"];
-
-  type Input = Wire<E>["query"];
-
-  const data = shallowRef<Result>();
-  const errors = shallowRef<Validation<Input>>({});
-  const failure = shallowRef<Failure>();
-  const isLoading = shallowRef(false);
-  const mounted = shallowRef(false);
-  let revision = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let controller: AbortController | undefined;
-  let pending: Promise<Result | undefined> | undefined;
-  let currentUrl: string | undefined;
-
-  const invalidate = () => {
-    revision += 1;
-    clearTimeout(timer);
-    timer = undefined;
-    controller?.abort();
-    controller = undefined;
-    pending = undefined;
-    isLoading.value = false;
+const createRequest = <Result, Input>() => {
+  const state: RequestState<Result, Input> = {
+    data: shallowRef<Result>(),
+    errors: shallowRef<Validation<Input>>({}),
+    failure: shallowRef<Failure>(),
+    isLoading: shallowRef(false),
   };
 
-  const clear = () => {
-    data.value = undefined;
-    errors.value = {};
-    failure.value = undefined;
+  const clearResult = () => {
+    state.data.value = undefined;
+    state.errors.value = {};
+    state.failure.value = undefined;
   };
 
-  const start = (): Promise<Result | undefined> => {
-    clearTimeout(timer);
-    timer = undefined;
-
-    if (!mounted.value || currentUrl === undefined) {
-      return Promise.resolve(undefined);
-    }
-
-    if (pending) {
-      return pending;
-    }
-
-    const identity = revision;
-    const active = () => mounted.value && identity === revision;
-    controller = new AbortController();
-    const { signal } = controller;
-    const url = currentUrl;
-    clear();
-    isLoading.value = true;
-    pending = (async () => {
-      try {
-        const result = await requestJson<Result, Input>({
-          method: "get",
-          url,
-          signal,
-        });
-
-        if (!active()) {
-          return;
-        }
-
-        if (result.kind === "success") {
-          data.value = result.data;
-
-          return result.data;
-        }
-
-        if (result.kind === "validation") {
-          errors.value = result.errors;
-        }
-
-        if (result.kind === "failure") {
-          failure.value = result.failure;
-        }
-      } finally {
-        if (active()) {
-          isLoading.value = false;
-          pending = undefined;
-        }
-      }
-    })();
-
-    return pending;
-  };
-
-  // One watcher owns both the next timer and the current transport identity.
-  const stop = watch(
-    () => {
-      if (!mounted.value || !(toValue(options?.enabled) ?? true)) {
-        return;
-      }
-
-      return requestUrl(path, endpoint, options);
-    },
-    (url, _, cleanup) => {
-      clear();
-      currentUrl = url;
-      cleanup(invalidate);
-
-      if (url === undefined) {
-        return;
-      }
-
-      const delay = options?.debounce ?? 0;
-
-      if (delay > 0) {
-        timer = setTimeout(() => {
-          void start();
-        }, delay);
-      } else {
-        void start();
-      }
-    },
-    { flush: "sync" }
-  );
-
-  onMounted(() => {
-    mounted.value = true;
-  });
-  onScopeDispose(() => {
-    mounted.value = false;
-    stop();
-    clear();
-    currentUrl = undefined;
-  });
-
-  return { data, errors, failure, isLoading, refetch: start };
-};
-
-export const useMutation = <E extends MutationEndpoint>(
-  endpoint: E,
-  ...[options]: OptionArgs<Inputs<NoInfer<E>>>
-): MutationState<E> => {
-  const { path } = useRouter();
-
-  type Body = Wire<E>["body"];
-
-  type Result = Wire<E>["result"];
-
-  const data = shallowRef<Result>();
-  const errors = shallowRef<Validation<Body>>({});
-  const failure = shallowRef<Failure>();
-  const isLoading = shallowRef(false);
-
-  const mutate = async (
-    ...[body]: [Body] extends [undefined] ? [body?: never] : [body: Body]
+  const send = async (
+    config: HttpRequestConfig
   ): Promise<Result | undefined> => {
-    if (isLoading.value) {
-      return;
-    }
-
-    const url = requestUrl(path, endpoint, options);
-    const proof = writeProof(url);
-    isLoading.value = true;
-    errors.value = {};
-    failure.value = undefined;
-    data.value = undefined;
+    state.isLoading.value = true;
+    clearResult();
 
     try {
-      proof.start?.();
+      const result = await requestJson<Result, Input>(config);
 
-      const result = await requestJson<Result, Body>({
-        method: endpoint.method,
-        url,
-        data: body ?? {},
-        headers: { "Content-Type": "application/json", ...proof.headers },
-      });
+      // An HTTP adapter may settle even after the query has changed.
+      if (config.signal?.aborted) {
+        return;
+      }
 
       if (result.kind === "success") {
-        data.value = result.data;
+        state.data.value = result.data;
 
         return result.data;
       }
 
       if (result.kind === "validation") {
-        errors.value = result.errors;
+        state.errors.value = result.errors;
       }
 
       if (result.kind === "failure") {
-        failure.value = result.failure;
+        state.failure.value = result.failure;
       }
     } finally {
-      proof.clear?.();
-      isLoading.value = false;
+      if (!config.signal?.aborted) {
+        state.isLoading.value = false;
+      }
     }
   };
 
-  return { data, errors, failure, isLoading, mutate };
+  return { state, clearResult, send };
+};
+
+const idle = () => Promise.resolve(undefined);
+
+export const useQuery = <E extends QueryEndpoint>(
+  endpoint: E,
+  ...[options]: OptionsArgs<QueryOptions<NoInfer<E>>>
+) => {
+  const { path } = useRouter();
+
+  const { state, clearResult, send } = createRequest<
+    Wire<E>["result"],
+    Wire<E>["query"]
+  >();
+
+  let refetch: () => ReturnType<typeof send> = idle;
+
+  // Vue stops this watcher on unmount. Each URL owns its timer and in-flight read.
+  onMounted(() => {
+    watch(
+      () =>
+        toValue(options?.enabled) === false
+          ? undefined
+          : requestUrl(path, endpoint, options),
+      (url, _, cleanup) => {
+        if (url === undefined) {
+          return;
+        }
+
+        const controller = new AbortController();
+        let pending: ReturnType<typeof send> | undefined;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+
+        refetch = () => {
+          clearTimeout(timer);
+          pending ??= send({
+            method: "get",
+            url,
+            signal: controller.signal,
+          }).finally(() => {
+            pending = undefined;
+          });
+
+          return pending;
+        };
+
+        cleanup(() => {
+          clearTimeout(timer);
+          controller.abort();
+          refetch = idle;
+          state.isLoading.value = false;
+          clearResult();
+        });
+
+        const delay = options?.debounce ?? 0;
+
+        if (delay > 0) {
+          timer = setTimeout(() => {
+            void refetch();
+          }, delay);
+        } else {
+          void refetch();
+        }
+      },
+      { immediate: true, flush: "sync" }
+    );
+  });
+
+  return { ...state, refetch: () => refetch() };
+};
+
+export const useMutation = <E extends WriteEndpoint<"mutation">>(
+  endpoint: E,
+  ...[options]: OptionsArgs<Inputs<NoInfer<E>>>
+) => {
+  const { path } = useRouter();
+
+  type Body = Wire<E>["body"];
+
+  const { state, send } = createRequest<Wire<E>["result"], Body>();
+
+  const mutate = async (
+    ...[body]: [Body] extends [undefined] ? [body?: never] : [body: Body]
+  ) => {
+    if (state.isLoading.value) {
+      return;
+    }
+
+    const url = requestUrl(path, endpoint, options);
+    const proof = writeProof(url);
+
+    try {
+      proof.start?.();
+
+      return await send({
+        method: endpoint.method,
+        url,
+        data: body ?? {},
+        headers: { "Content-Type": "application/json", ...proof.headers },
+      });
+    } finally {
+      proof.clear?.();
+    }
+  };
+
+  return { ...state, mutate };
 };
