@@ -1,6 +1,13 @@
 name: Verify Liaison
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -8,6 +15,7 @@ permissions:
 jobs:
   quickstart:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -15,32 +23,34 @@ jobs:
           - { symfony: "7.4", php: "8.2", node: "24.15.0" }
           - { symfony: "8.2", php: "8.5", node: "26" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
           coverage: none
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - run: bash scripts/check-copy.sh ${{ matrix.symfony }}
 
   workspace:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.5"
           extensions: intl, pdo_sqlite, zip
           coverage: none
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24.15.0"
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - run: pnpm install --frozen-lockfile
       - run: pnpm run setup
       - run: pnpm run check
-      - run: pnpm --dir fixtures/app exec playwright install --with-deps chromium
-      - run: pnpm run test:browser
+      - run: pnpm --dir fixtures/app exec playwright install --with-deps --only-shell chromium
+      # Reuse the client built by pnpm run check. The fixture builds the SSR bundle.
+      - run: pnpm --dir fixtures/app run test:browser

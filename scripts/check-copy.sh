@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Exercise the quickstart in a disposable Symfony app, outside the pnpm workspace.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'printf "Quickstart failed at line %s: %s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 root=$(git rev-parse --show-toplevel)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -82,7 +83,10 @@ rm -rf "$work/app/var/cache/dev"
 php bin/console router:match /liaison-demo
 php bin/console debug:config framework csrf_protection > ../csrf
 grep -q 'host_form' ../csrf
-if grep -q 'liaison' ../csrf; then exit 1; fi
+if grep -q 'liaison' ../csrf; then
+    echo "Liaison changed the host CSRF configuration" >&2
+    exit 1
+fi
 php -d display_errors=stderr request.php /about > ../after
 cmp ../before ../after
 (
