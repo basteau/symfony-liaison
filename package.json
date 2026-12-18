@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "setup": "composer install && composer --working-dir=fixtures/app install && pnpm generate",
+    "setup": "composer install && composer --working-dir=fixtures/app install",
     "serve": "pnpm --dir fixtures/app run serve",
     "dev": "pnpm --dir fixtures/app run dev",
     "generate": "pnpm --dir fixtures/app run generate",
@@ -12,10 +12,10 @@
     "check:php": "vendor/bin/mago fmt --check && vendor/bin/mago lint && vendor/bin/mago analyze && vendor/bin/phpunit && cd fixtures/app && vendor/bin/phpunit",
     "check:vue": "pnpm run build && pnpm exec ultracite check && pnpm --dir fixtures/app run typecheck && vitest run tests/vue",
     "check": "pnpm run check:vue && pnpm run check:php",
-    "test:browser": "pnpm run build:ssr && pnpm --dir fixtures/app run test:browser",
+    "test:browser": "pnpm run build && pnpm --dir fixtures/app run test:browser",
     "fix": "vendor/bin/mago fmt && pnpm exec ultracite fix",
     "test:copy": "bash scripts/check-copy.sh",
-    "release:check": "pnpm run check && pnpm run test:browser && pnpm run test:copy"
+    "release:check": "pnpm run check && pnpm --dir fixtures/app run test:browser && pnpm run test:copy"
   },
   "devDependencies": {
     "@inertiajs/core": "^3.11.0",
