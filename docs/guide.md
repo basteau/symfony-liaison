@@ -1,8 +1,10 @@
 # Liaison developer guide
 
-Start with the [six-step quickstart](../README.md#add-one-page). Run PHP commands from the Symfony root and frontend commands from `frontend/` unless noted.
+Start with the [five-step quickstart](../README.md#add-one-page). Run PHP commands from the Symfony root and frontend commands from `frontend/` unless noted.
 
 [Routes](#routing-and-imports) · [Page data](#page-data) · [Forms and JSON](#forms-and-json-requests) · [Configuration](#custom-folders-and-namespaces) · [Builds](#existing-workflows) · [Translations](#translations) · [SSR](#server-rendering)
+
+For optional settings, create `config/packages/liaison.yaml` and group them under `liaison`.
 
 ## Routing and imports
 
@@ -104,22 +106,19 @@ Queries and mutations expose `isLoading`, `errors` and `failure` as refs. Use `f
 
 ### CSRF and authentication
 
-The [defaults](../liaison/config.yaml) match Symfony’s JavaScript CSRF controller. If your forms use another strategy, adjust `config/packages/liaison.yaml`.
+Liaison uses Symfony’s `SameOriginCsrfTokenManager` independently of Twig forms. Symfony checks `Sec-Fetch-Site: same-origin`. If that header is absent, it checks `Origin` or `Referer`.
 
-- **Stateless, origin checks only** — Keep the import and add `liaison: { double_submit: false }` below it.
-- **Session-backed** — Enable sessions and CSRF. Replace the import with `liaison: { csrf_id: liaison_form, double_submit: false }`. Keep `liaison_form` out of `stateless_token_ids`.
+`useForm` and `useMutation` send the `liaison-csrf` meta value as `X-CSRF-Token`. Do the same for custom writes. For a 403, check that header, the browser’s origin headers and your trusted proxy settings.
 
-Symfony remembers successful checks in the session. For a 403 after login or a Twig form, verify both forms use the same strategy. Run `php bin/console debug:config framework csrf_protection` and check the request origin and trusted proxies.
+For **session-backed tokens**, enable Symfony sessions and CSRF protection. Set `liaison: { csrf_id: liaison_form }` in `config/packages/liaison.yaml` to use your app’s token manager. Keep `liaison_form` out of `stateless_token_ids`.
 
 For expired sessions, see how the [demo login entry point](../fixtures/app/src/Security/LoginEntryPoint.php) handles page visits and JSON requests.
 
 ## Custom folders and namespaces
 
-If `frontend/` is taken, copy it as `web/` or another unused directory outside the public web root. In `config/packages/liaison.yaml`, keep the import and set the project-relative path.
+If `frontend/` is taken, copy it as `web/` or another unused directory outside the public web root. Set the project-relative path in `config/packages/liaison.yaml`.
 
 ```yaml
-imports: [{ resource: '../../liaison/config.yaml' }]
-
 liaison:
   frontend_dir: web
 ```
@@ -133,7 +132,7 @@ For a nested folder such as `ui/web/`, set `frontend_dir: ui/web` and adjust the
 
 | Other change | Update |
 | --- | --- |
-| Move `liaison/` | Change the Composer mapping and config import. Run `composer dump-autoload`. Keep `src/` and `templates/` together. |
+| Move `liaison/` | Change the Composer mapping. Run `composer dump-autoload`. Keep `src/` and `templates/` together. |
 | Replace `App\` with `Company\Portal\` | Map `#liaison/*` to `["./generated/Company/Portal/*.ts"]` in [tsconfig.json](../frontend/tsconfig.json). |
 | Move generated files | Set `generated_dir` to a dedicated directory. Update TypeScript aliases, ignore rules and the translation dump path. Outside `frontend/`, also [share the TypeScript config](#pages-in-a-separate-module). |
 | Move public assets | Change Vite’s `outputPath` and `publicPath`, the ignore rule and `liaison.entrypoints_file` to match the new `entrypoints.json`. |
@@ -169,7 +168,7 @@ The [scripts](../frontend/package.json) work with pnpm, npm, Yarn and Bun. Keep 
 - **Custom Twig layout** — Set `liaison.template`. Preserve the CSRF meta tag, asset tags, page data and app element from the default template.
 - **Shared Vite build** — Adapt the demo’s [Vite config](../fixtures/app/vite.config.ts) and [aliases](../fixtures/app/tsconfig.json). Keep the `liaison` entry and omit `verifyGraph`.
 - **PHP in Docker** — Adapt `generate` in `frontend/package.json`. Use `docker compose exec -T php php bin/console liaison:generate` if the `php` service runs from the project root and shares the frontend files.
-- **Without Flex** — Register the bundle in your kernel, load [config.yaml](../liaison/config.yaml) and enable Twig, serializer, validator and CSRF services.
+- **Without Flex** — Register the bundle in your kernel and enable Twig, serializer and validator services.
 
 ### Check the build
 
@@ -222,5 +221,5 @@ Deploy `public/liaison/` including the manifest. For SSR, also deploy `frontend/
 
 ## Maintenance
 
-- **Update your copy** — [Compare revisions](https://github.com/basteau/symfony-liaison/compare) under `liaison/` and `frontend/`. Merge the changes you need and [rebuild](../README.md#6-build-and-verify).
+- **Update your copy** — [Compare revisions](https://github.com/basteau/symfony-liaison/compare) under `liaison/` and `frontend/`. Merge the changes you need and [rebuild](../README.md#5-build-and-verify).
 - **Test this repository** — Follow the [example setup](../README.md#run-the-example) and run `pnpm run check`. For browser and fresh-app checks, install Chromium with `pnpm --dir fixtures/app exec playwright install chromium`, free ports 8137 and 13714, then run `pnpm run release:check`.

@@ -8,9 +8,8 @@ namespace Kuleuven\Liaison\Runtime;
 final readonly class DocumentOptions
 {
     public function __construct(
-        public string $csrfId = 'submit',
+        public string $csrfId,
         public string $template = '@Liaison/app.html.twig',
         public bool $ssrEnabled = false,
-        public bool $doubleSubmit = false,
     ) {}
 }

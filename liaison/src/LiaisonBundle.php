@@ -16,6 +16,7 @@ use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
+use Symfony\Component\Security\Csrf\SameOriginCsrfTokenManager;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
@@ -28,11 +29,8 @@ final class LiaisonBundle extends AbstractBundle
             ->rootNode()
             ->children()
             ->scalarNode('csrf_id')
-            ->defaultValue('submit')
+            ->defaultNull()
             ->cannotBeEmpty()
-            ->end()
-            ->booleanNode('double_submit')
-            ->defaultFalse()
             ->end()
             ->scalarNode('template')
             ->defaultValue('@Liaison/app.html.twig')
@@ -92,16 +90,27 @@ final class LiaisonBundle extends AbstractBundle
             $config['ssr_timeout'],
         ]);
 
+        $csrfId = (string) ($config['csrf_id'] ?? 'liaison');
+        $csrf = service('security.csrf.token_manager');
+        if ($config['csrf_id'] === null) {
+            // Symfony remembers the double-submit strategy by cookie name across all Twig token IDs.
+            $services->set('liaison.csrf', SameOriginCsrfTokenManager::class)->args([
+                '$requestStack' => service('request_stack'),
+                '$logger' => service('logger')->nullOnInvalid(),
+                '$cookieName' => 'liaison-csrf',
+            ]);
+            $csrf = service('liaison.csrf');
+        }
+
         $services->set(AssetVersion::class)->args([$config['version'], $config['entrypoints_file']]);
         $services->set(DocumentOptions::class)->args([
-            $config['csrf_id'],
+            $csrfId,
             $config['template'],
             $config['ssr'],
-            $config['double_submit'],
         ]);
         $services->set(DocumentRenderer::class)->args([
             service('twig'),
-            service('security.csrf.token_manager'),
+            $csrf,
             service(SsrRenderer::class),
             service(DocumentOptions::class),
             service(AssetVersion::class),
@@ -117,9 +126,9 @@ final class LiaisonBundle extends AbstractBundle
         $services
             ->set(LiaisonSubscriber::class)
             ->args([
-                service('security.csrf.token_manager'),
+                $csrf,
                 service('serializer'),
-                $config['csrf_id'],
+                $csrfId,
             ])
             ->tag('kernel.event_subscriber');
         $services->set(RedirectSubscriber::class)->tag('kernel.event_subscriber');

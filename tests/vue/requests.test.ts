@@ -285,31 +285,24 @@ describe("JSON bindings", () => {
   });
 
   describe("intentional writes", () => {
-    it("refuses overlap, retains writes after unmount and cleans double-submit cookies", async () => {
+    it("sends the CSRF marker, refuses overlap and retains writes after unmount", async () => {
       const requests = controlled();
       vi.stubGlobal("window", { location: new URL("https://example.test/") });
 
-      const document = {
+      vi.stubGlobal("document", {
         baseURI: "https://example.test/",
-        cookie: "",
-        querySelector: () => ({
-          content: "csrf-token",
-          dataset: { doubleSubmit: "" },
-        }),
-      };
-
-      vi.stubGlobal("document", document);
+        querySelector: () => ({ content: "liaison-csrf" }),
+      });
       const { value, unmount } = mount(() => useMutation(mutation));
       expect(requests).toHaveLength(0);
       const pending = value.mutate({ compact: true });
       await expect(value.mutate({ compact: false })).resolves.toBeUndefined();
       expect(requests).toHaveLength(1);
-      expect(document.cookie).toContain("Max-Age=120");
+      expect(requests[0].config.headers?.["X-CSRF-Token"]).toBe("liaison-csrf");
       unmount();
       expect(requests[0].config.signal).toBeUndefined();
       requests[0].resolve(response({ compact: true }));
       await expect(pending).resolves.toStrictEqual({ compact: true });
-      expect(document.cookie).toContain("Max-Age=0");
       expect(value.isLoading.value).toBeFalsy();
     });
   });

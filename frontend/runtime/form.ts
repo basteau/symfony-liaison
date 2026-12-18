@@ -4,11 +4,11 @@ import { useForm as inertiaForm } from "@inertiajs/vue3";
 import type { InertiaFormProps } from "@inertiajs/vue3";
 import { reactive, shallowRef, toRef } from "vue";
 
+import { csrfHeaders } from "./csrf.js";
 import type { Endpoint, WriteEndpoint } from "./endpoint.js";
 import type { Failure, Validation } from "./json.js";
 import { useRouter } from "./routing.js";
 import type { RouteArgs, Wire } from "./routing.js";
-import { writeProof } from "./write-proof.js";
 
 type Body<E extends Endpoint> = Wire<E>["body"] extends undefined
   ? Record<string, never>
@@ -82,21 +82,15 @@ export const useForm = <
       Reflect.deleteProperty(options, key);
     }
 
-    const proof = writeProof(url);
-
     form.submit(
       { method: endpoint.method, url },
       {
         ...options,
-        headers: { ...options.headers, ...proof.headers },
+        headers: { ...options.headers, ...csrfHeaders(url) },
         onStart(visit) {
           failure.value = undefined;
-          options.onStart?.(visit);
 
-          // Instant visits can defer dispatch, and onStart can cancel the visit.
-          if (!visit.cancelled && !visit.interrupted) {
-            proof.start?.();
-          }
+          return options.onStart?.(visit);
         },
         onError() {
           // SAFETY: Inertia receives Symfony's mapped field errors for this endpoint.
@@ -111,11 +105,6 @@ export const useForm = <
           failure.value = { status: null };
 
           return options.onNetworkError?.(error);
-        },
-        onFinish(visit) {
-          proof.clear?.();
-
-          return options.onFinish?.(visit);
         },
       }
     );

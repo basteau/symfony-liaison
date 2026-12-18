@@ -28,7 +28,6 @@ final readonly class DocumentRenderer
             'page' => $page,
             'assets' => $this->assets->files($request->getBasePath()),
             'ssr' => $render ? $this->renderer->render($page) : null,
-            'doubleSubmit' => $this->options->doubleSubmit,
             'csrf' => $this->csrf->getToken($this->options->csrfId)->getValue(),
         ]));
     }

@@ -1,7 +1,0 @@
-framework:
-  csrf_protection:
-    stateless_token_ids: [liaison]
-
-liaison:
-  csrf_id: liaison
-  double_submit: true

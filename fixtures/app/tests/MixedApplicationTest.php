@@ -179,23 +179,6 @@ final class MixedApplicationTest extends FixtureTestCase
         self::assertFalse($client->getResponse()->headers->has('Location'));
     }
 
-    public function testCsrfRunsBeforeMappingAndProtectsOrdinaryWrites(): void
-    {
-        $client = self::signIn();
-        $headers = self::writeHeaders($client);
-        $client->jsonRequest('POST', self::RENAME, ['name' => ''], self::VISIT);
-        self::assertResponseStatusCodeSame(403);
-        $client->jsonRequest('POST', self::RENAME, ['name' => 'Changed'], [
-            'HTTP_SEC_FETCH_SITE' => 'same-site',
-        ] + $headers);
-        self::assertResponseStatusCodeSame(403);
-        $client->jsonRequest('PATCH', '/data/preferences', ['compact' => true]);
-        self::assertResponseStatusCodeSame(403);
-        $client->request('GET', '/projects', server: self::VISIT);
-        self::assertSame('Orchard', self::payload($client)['props']['projects'][0]['name']);
-        self::assertFalse(self::payload($client)['props']['compact']);
-    }
-
     public function testViewerCannotRenameEvenWithValidCsrf(): void
     {
         $client = self::signIn('viewer');

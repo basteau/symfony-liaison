@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="liaison-csrf" content="{{ csrf }}"{% if doubleSubmit %} data-double-submit{% endif %}>
+        <meta name="liaison-csrf" content="{{ csrf }}">
         {% if ssr %}{{ ssr.head|raw }}{% endif %}
         {% block stylesheets %}
             {% for href in assets.css|default([]) %}<link rel="stylesheet" href="{{ href }}">{% endfor %}

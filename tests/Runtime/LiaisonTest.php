@@ -153,7 +153,7 @@ final class LiaisonTest extends TestCase
                 $twig,
                 $csrf,
                 new SsrRenderer($http, url: 'http://localhost:13714'),
-                new DocumentOptions(ssrEnabled: $ssrEnabled),
+                new DocumentOptions('submit', ssrEnabled: $ssrEnabled),
             ),
         );
     }

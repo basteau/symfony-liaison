@@ -3,12 +3,12 @@ import type { QueryValue } from "@symfony/ux-router";
 import { onMounted, shallowRef, toValue, watch } from "vue";
 import type { MaybeRefOrGetter, ShallowRef } from "vue";
 
+import { csrfHeaders } from "./csrf.js";
 import type { Endpoint, WriteEndpoint } from "./endpoint.js";
 import { requestJson } from "./json.js";
 import type { Failure, Validation } from "./json.js";
 import { useRouter } from "./routing.js";
 import type { OptionsArgs, RouteArgs, Wire } from "./routing.js";
-import { writeProof } from "./write-proof.js";
 
 type QueryEndpoint = Endpoint & {
   readonly capability: "query";
@@ -196,20 +196,13 @@ export const useMutation = <E extends WriteEndpoint<"mutation">>(
     }
 
     const url = requestUrl(path, endpoint, options);
-    const proof = writeProof(url);
 
-    try {
-      proof.start?.();
-
-      return await send({
-        method: endpoint.method,
-        url,
-        data: body ?? {},
-        headers: { "Content-Type": "application/json", ...proof.headers },
-      });
-    } finally {
-      proof.clear?.();
-    }
+    return await send({
+      method: endpoint.method,
+      url,
+      data: body ?? {},
+      headers: { "Content-Type": "application/json", ...csrfHeaders(url) },
+    });
   };
 
   return { ...state, mutate };
