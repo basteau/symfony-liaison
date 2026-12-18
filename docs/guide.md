@@ -1,6 +1,6 @@
 # Liaison developer guide
 
-Start with the [five-step quickstart](../README.md#add-one-page). Run PHP commands from the Symfony root and frontend commands from `frontend/` unless noted.
+Complete [Getting started](getting-started.md) first. This guide covers follow-up features, customization and deployment. Run PHP commands from the Symfony root and frontend commands from `frontend/` unless noted.
 
 [Routes](#routing-and-imports) · [Page data](#page-data) · [Forms and JSON](#forms-and-json-requests) · [Configuration](#custom-folders-and-namespaces) · [Builds](#existing-workflows) · [Translations](#translations) · [SSR](#server-rendering)
 
@@ -13,11 +13,13 @@ Set these flags per route or on a [dedicated route import](../fixtures/app/confi
 - `defaults: { _liaison: true }` enables Liaison, including CSRF checks on writes.
 - `options: { expose: true }` also generates a TypeScript import for that route.
 
-Use a normal link between Twig and Vue so the browser loads the new layout. Disable Turbo on links to Vue pages.
+Use a normal link between Twig and Vue so the browser loads the new layout.
 
 ```twig
-<a href="{{ path('liaison_demo') }}" data-turbo="false">About</a>
+<a href="{{ path('liaison_demo') }}">About</a>
 ```
+
+> If your existing app uses Symfony UX Turbo, add `data-turbo="false"` to links to Vue pages so Turbo does not intercept them. Liaison does not include or require Turbo.
 
 Between Vue pages, use Inertia’s `Link` with the generated controller import.
 
@@ -35,13 +37,13 @@ const { path } = useRouter()
 </template>
 ```
 
-For imports, replace `App\` with `#liaison/` and change backslashes to slashes. Invokable controllers use a default export. Other methods use named exports. Alias reserved names in imports, for example `delete as remove`. If several routes share a method, select one with `show[routeName]`.
+With the default `App\` namespace, replace `App\` with `#liaison/` and change backslashes to slashes for imports. For another application namespace, [update the TypeScript alias](#custom-folders-and-namespaces). Invokable controllers use a default export. Other methods use named exports. Alias reserved names in imports, for example `delete as remove`. If several routes share a method, select one with `show[routeName]`.
 
 Pass route variables before options, as in `path(show, { id: '42' }, { query: { page: 2 } })`. For static routes, pass options directly. Use `url()` for an absolute URL or `action()` for the HTTP method and URL.
 
 ### Use YAML routes
 
-Remove the quickstart controller’s `#[Route]` attribute and its `use` statement. Import `Symfony\Component\HttpKernel\Attribute\AsController` and add `#[AsController]` above the class. In `config/routes.yaml`, place this route before any catch-all.
+For the [first-page controller](getting-started.md#2-create-the-symfony-route), remove the method’s `#[Route]` attribute, replace the `Route` import with `Symfony\Component\HttpKernel\Attribute\AsController`, and add `#[AsController]` above the class. In `config/routes.yaml`, place this route before any catch-all.
 
 ```yaml
 liaison_demo:
@@ -181,7 +183,9 @@ The [scripts](../frontend/package.json) work with pnpm, npm, Yarn and Bun. Keep 
 
 ## Translations
 
-Symfony UX Translator 3 requires PHP 8.4+. Run both commands from the Symfony root.
+Translations are optional and disabled by default. The demo enables them, but the starter does not include Symfony UX Translator.
+
+To enable translations, install Symfony UX Translator 3, which requires PHP 8.4+. Run both commands from the Symfony root.
 
 ```sh
 composer require symfony/translation 'symfony/ux-translator:^3.9'
@@ -198,6 +202,8 @@ In Vue setup, import `useTranslator` from `#liaison` and call `const { trans } =
 Use an ordinary link to switch languages. When the locale changes during an Inertia visit, Liaison reloads the document to refresh translations and localized links.
 
 ## Server rendering
+
+Server rendering is optional and disabled by default. Without it, Vue renders pages in the browser and no Node.js server is needed at runtime.
 
 1. Run `composer require symfony/http-client` and set `ssr: true` under `liaison` in `config/packages/liaison.yaml`.
 2. From `frontend/`, run `pnpm run build`, `pnpm run build:ssr` and `pnpm run ssr`.
@@ -221,5 +227,23 @@ Deploy `public/liaison/` including the manifest. For SSR, also deploy `frontend/
 
 ## Maintenance
 
-- **Update your copy** — [Compare revisions](https://github.com/basteau/symfony-liaison/compare) under `liaison/` and `frontend/`. Merge the changes you need and [rebuild](../README.md#5-build-and-verify).
-- **Test this repository** — Follow the [example setup](../README.md#run-the-example) and run `pnpm run check`. For browser and fresh-app checks, install Chromium with `pnpm --dir fixtures/app exec playwright install chromium`, free ports 8137 and 13714, then run `pnpm run release:check`.
+- **Update your copy** — [Compare revisions](https://github.com/basteau/symfony-liaison/compare) under `liaison/` and `frontend/`. Merge the changes you need and [rebuild](getting-started.md#3-generate-types-and-build-assets).
+- **Test this repository** — Follow the [example setup](#run-the-example) and run `pnpm run check` from the repository root. For browser and fresh-app checks, install Chromium with `pnpm --dir fixtures/app exec playwright install chromium`, free ports 8137 and 13714, then run `pnpm run release:check`.
+
+## Run the example
+
+The repository includes a demo application with authentication, forms and JSON requests. It is separate from the starter you copy into your own app. Use the clone from [Getting started](getting-started.md#2-copy-the-starter-into-your-app), or clone the repository into an unused directory first.
+
+Run these commands from the **Liaison repository root**, not your Symfony app. Use `devenv shell` or install these tools:
+
+- PHP 8.5 with Intl, PDO SQLite and ZIP, plus Composer 2
+- Node.js 24 (24.15 or later) or 26+, plus pnpm 12
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run setup
+pnpm run build
+pnpm run serve
+```
+
+Open [http://127.0.0.1:8000/login](http://127.0.0.1:8000/login). Sign in as `alice` to edit or `viewer` for read-only access. Both demo accounts use the password `demo`. For hot reload, run `pnpm run dev` from the repository root in another terminal. Stop any other server using port 8000 before starting the demo.

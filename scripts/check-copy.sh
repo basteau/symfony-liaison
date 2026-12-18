@@ -78,7 +78,8 @@ $bundles = require 'config/bundles.php';
 $bundles[Kuleuven\Liaison\LiaisonBundle::class] = ['all' => true];
 file_put_contents('config/bundles.php', '<?php return '.var_export($bundles, true).';');
 PHP
-sed -n '/^<?php$/,/^```$/p' "$root/README.md" | sed '$d' > src/Controller/LiaisonDemoController.php
+sed -n '/^<?php$/,/^```$/p' "$root/docs/getting-started.md" | sed '$d' > src/Controller/LiaisonDemoController.php
+sed -n '/^<script setup/,/^```$/p' "$root/docs/getting-started.md" | sed '$d' > frontend/pages/About.vue
 rm -rf "$work/app/var/cache/dev"
 php bin/console router:match /liaison-demo
 php bin/console debug:config framework csrf_protection > ../csrf
@@ -102,7 +103,9 @@ cmp ../before ../after
 php -d display_errors=stderr request.php /liaison-demo > ../page
 grep -q 'name="liaison-csrf" content="liaison-csrf"' ../page
 grep -q 'src="/liaison/liaison-' ../page
-php -d display_errors=stderr request.php /liaison-demo visit | grep -q '"component":"About"'
+php -d display_errors=stderr request.php /liaison-demo visit > ../visit
+grep -q '"component":"About"' ../visit
+grep -q '"name":"Ada"' ../visit
 php -d display_errors=stderr request.php /about > ../after
 cmp ../before ../after
 cksum templates/base.html.twig importmap.php package.json vite.config.js public/build/main.js | cmp ../original -
