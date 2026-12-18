@@ -20,7 +20,7 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
     public function __construct(
         private CsrfTokenManagerInterface $csrf,
         private SerializerInterface $serializer,
-        private string $csrfId = 'submit',
+        private string $csrfId,
     ) {}
 
     public static function getSubscribedEvents(): array

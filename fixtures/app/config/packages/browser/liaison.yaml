@@ -1,6 +1,0 @@
-liaison:
-  double_submit: true
-
-framework:
-  csrf_protection:
-    check_header: true

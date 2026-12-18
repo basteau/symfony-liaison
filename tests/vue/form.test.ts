@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-known-value-widening -- The mutable test DOM deliberately supports both CSRF configurations. */
+/* oxlint-disable anti-slop/no-known-value-widening -- The test DOM allows a missing CSRF marker. */
 import { router } from "@inertiajs/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSSRApp, nextTick } from "vue";
@@ -49,8 +49,7 @@ const create = () => {
 
 let document: {
   baseURI: string;
-  cookie: string;
-  querySelector: () => { content: string; dataset?: { doubleSubmit: string } };
+  querySelector: () => { content: string };
 };
 
 describe("form lifecycle", () => {
@@ -58,8 +57,7 @@ describe("form lifecycle", () => {
     vi.stubGlobal("window", { location: new URL("https://example.test/") });
     document = {
       baseURI: "https://example.test/",
-      cookie: "",
-      querySelector: () => ({ content: "csrf-token" }),
+      querySelector: () => ({ content: "liaison-csrf" }),
     };
     vi.stubGlobal("document", document);
     vi.stubGlobal("FileList", class FileList extends Array<File> {});
@@ -71,7 +69,7 @@ describe("form lifecycle", () => {
   });
 
   describe("bound Inertia form", () => {
-    it("keeps the bound destination and rejects missing or cross-origin write proof", () => {
+    it("keeps the bound destination and rejects cross-origin URLs or missing CSRF tokens", () => {
       const post = vi.spyOn(router, "post").mockImplementation(() => {});
       const form = create();
 
@@ -106,7 +104,7 @@ describe("form lifecycle", () => {
         { name: "initial", note: "edited" },
         expect.objectContaining({
           preserveScroll: true,
-          headers: { "X-CSRF-Token": "csrf-token" },
+          headers: { "X-CSRF-Token": "liaison-csrf" },
         })
       );
       form.reset();
@@ -129,24 +127,13 @@ describe("form lifecycle", () => {
       expect(form.failure).toStrictEqual({ status: 403 });
     });
 
-    it("sets the CSRF cookie only when Inertia dispatches a visit", () => {
-      document.querySelector = () => ({
-        content: "csrf-token",
-        dataset: { doubleSubmit: "" },
-      });
+    it("sends a host session token on an instant visit", () => {
+      document.querySelector = () => ({ content: "session-token" });
       const post = vi.spyOn(router, "post").mockImplementation(() => {});
-      const form = create();
-      form.submit({ onBefore: () => false });
-      expect(document.cookie).toBe("");
-
-      form.submit({ component: "Saved" });
-      const visit = post.mock.calls[1]?.[2];
-      expect(document.cookie).toBe("");
-      visit?.onStart?.(expect.anything());
-      expect(document.cookie).toContain("Max-Age=120");
-      visit?.onCancel?.();
-      visit?.onFinish?.(expect.anything());
-      expect(document.cookie).toContain("Max-Age=0");
+      create().submit({ component: "Saved" });
+      expect(post.mock.calls[0]?.[2]?.headers).toStrictEqual({
+        "X-CSRF-Token": "session-token",
+      });
     });
   });
 });

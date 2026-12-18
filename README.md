@@ -50,17 +50,9 @@ Run `composer dump-autoload`. Then add this line inside the array returned by `c
 Kuleuven\Liaison\LiaisonBundle::class => ['all' => true],
 ```
 
-### 4. Configure CSRF protection
+Liaison uses Symfony’s [stateless CSRF protection](docs/guide.md#csrf-and-authentication) by default. Existing Twig forms keep their own settings.
 
-Create `config/packages/liaison.yaml` to import the [defaults](liaison/config.yaml).
-
-```yaml
-imports: [{ resource: '../../liaison/config.yaml' }]
-```
-
-Symfony adds `liaison` to the existing stateless token IDs. The defaults match Symfony’s JavaScript CSRF controller. If your forms use a different strategy, [check your CSRF settings](docs/guide.md#csrf-and-authentication).
-
-### 5. Serve the Vue page
+### 4. Serve the Vue page
 
 Create `src/Controller/LiaisonDemoController.php` to serve [`About.vue`](frontend/pages/About.vue). Use your app’s controller directory and namespace. Choose a different URL or route name if either is taken.
 
@@ -91,7 +83,7 @@ final class LiaisonDemoController
 
 The `_liaison` flag enables request handling. The `expose` option generates a typed Vue import for this route.
 
-### 6. Build and verify
+### 5. Build and verify
 
 Check that `php bin/console router:match /liaison-demo` selects `liaison_demo`. If it doesn’t, [check the route](docs/guide.md#check-a-route) before building.
 

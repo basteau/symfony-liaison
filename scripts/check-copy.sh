@@ -77,13 +77,12 @@ $bundles = require 'config/bundles.php';
 $bundles[Kuleuven\Liaison\LiaisonBundle::class] = ['all' => true];
 file_put_contents('config/bundles.php', '<?php return '.var_export($bundles, true).';');
 PHP
-echo "imports: [{ resource: '../../liaison/config.yaml' }]" >config/packages/liaison.yaml
 sed -n '/^<?php$/,/^```$/p' "$root/README.md" | sed '$d' > src/Controller/LiaisonDemoController.php
 rm -rf "$work/app/var/cache/dev"
 php bin/console router:match /liaison-demo
 php bin/console debug:config framework csrf_protection > ../csrf
 grep -q 'host_form' ../csrf
-grep -q 'liaison' ../csrf
+if grep -q 'liaison' ../csrf; then exit 1; fi
 php -d display_errors=stderr request.php /about > ../after
 cmp ../before ../after
 (
@@ -97,7 +96,7 @@ cmp ../before ../after
     test ! -f generated/App/Controller/LegacyController.ts
 )
 php -d display_errors=stderr request.php /liaison-demo > ../page
-grep -q 'name="liaison-csrf" content="csrf-token" data-double-submit' ../page
+grep -q 'name="liaison-csrf" content="liaison-csrf"' ../page
 grep -q 'src="/liaison/liaison-' ../page
 php -d display_errors=stderr request.php /liaison-demo visit | grep -q '"component":"About"'
 php -d display_errors=stderr request.php /about > ../after
@@ -107,7 +106,7 @@ cksum templates/base.html.twig importmap.php package.json vite.config.js public/
 mkdir -p src/Dto/Frontend
 cp "$root/fixtures/app/src/Dto/Frontend/ProjectView.php" src/Dto/Frontend/
 cp "$root/fixtures/app/src/Dto/SearchResults.php" src/Dto/
-echo 'liaison: { dto_dirs: [src/Dto] }' >> config/packages/liaison.yaml
+echo 'liaison: { dto_dirs: [src/Dto] }' > config/packages/liaison.yaml
 php bin/console cache:clear --env=prod --no-debug
 php bin/console liaison:generate --env=prod --no-debug
 grep -Fq 'items: ProjectView[]' frontend/generated/App/Dto/SearchResults.ts
