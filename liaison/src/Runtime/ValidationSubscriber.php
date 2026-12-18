@@ -65,12 +65,7 @@ final readonly class ValidationSubscriber implements EventSubscriberInterface
 
         $url = PageUrl::referrer($request, $this->router);
         if ($url !== null) {
-            $bag = $request->headers->get('X-Inertia-Error-Bag');
-            $request->getSession()->set('_liaison.errors', [
-                'url' => $url,
-                'selection' => PageProps::selection($request),
-                'messages' => $bag ? [$bag => $messages] : $messages,
-            ]);
+            PendingErrors::store($request, $url, $messages);
             $event->setResponse(new RedirectResponse($url, Response::HTTP_SEE_OTHER));
         }
     }

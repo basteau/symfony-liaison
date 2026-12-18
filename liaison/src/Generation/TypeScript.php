@@ -36,7 +36,6 @@ final class TypeScript
                 $files[$path] .= "export type $export = $type\n";
             }
         }
-        ksort($files);
         return $files;
     }
 

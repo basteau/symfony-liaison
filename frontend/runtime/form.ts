@@ -4,20 +4,11 @@ import { useForm as inertiaForm } from "@inertiajs/vue3";
 import type { InertiaFormProps } from "@inertiajs/vue3";
 import { reactive, shallowRef, toRef } from "vue";
 
-import type { Endpoint } from "./endpoint.js";
+import type { Endpoint, WriteEndpoint } from "./endpoint.js";
 import type { Failure, Validation } from "./json.js";
 import { useRouter } from "./routing.js";
 import type { RouteArgs, Wire } from "./routing.js";
 import { writeProof } from "./write-proof.js";
-
-type FormEndpoint = Endpoint<
-  unknown,
-  unknown,
-  unknown,
-  unknown,
-  "form",
-  "post" | "put" | "patch" | "delete"
->;
 
 type Body<E extends Endpoint> = Wire<E>["body"] extends undefined
   ? Record<string, never>
@@ -57,7 +48,7 @@ type Bound<E extends Endpoint, T extends object> = T &
 type Reserved = keyof InertiaFormProps<object> | "failure";
 
 export const useForm = <
-  E extends FormEndpoint,
+  E extends WriteEndpoint<"form">,
   Initial extends Body<NoInfer<E>>,
 >(
   endpoint: E,

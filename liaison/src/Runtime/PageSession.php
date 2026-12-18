@@ -35,15 +35,9 @@ final class PageSession
             return $page;
         }
 
-        $pending = $session->get('_liaison.errors');
-        // A poll or live refresh may race the redirect that owns the validation errors.
-        if (
-            is_array($pending)
-            && $pending['url'] === $page['url']
-            && $props->acceptsErrors($request, $pending['selection'] ?? null)
-        ) {
-            $session->remove('_liaison.errors');
-            $page['props']['errors'] = $pending['messages'];
+        $errors = PendingErrors::pull($request, $page['url'], partial: $props->partial);
+        if ($errors !== null) {
+            $page['props']['errors'] = $errors;
         }
 
         // A deferred reload preserves the client's current flash. Leave new messages for the next visit.

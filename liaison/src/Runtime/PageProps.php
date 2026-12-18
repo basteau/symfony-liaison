@@ -95,25 +95,4 @@ final readonly class PageProps
             $partial,
         );
     }
-
-    public function acceptsErrors(Request $request, mixed $selection): bool
-    {
-        if ($request->headers->get('X-Inertia') !== 'true') {
-            return true;
-        }
-        return $this->partial
-            ? $selection === self::selection($request)
-            : ($selection['bag'] ?? null) === $request->headers->get('X-Inertia-Error-Bag');
-    }
-
-    /** @return array<string, ?string> */
-    public static function selection(Request $request): array
-    {
-        return [
-            'component' => $request->headers->get('X-Inertia-Partial-Component'),
-            'only' => $request->headers->get('X-Inertia-Partial-Data'),
-            'except' => $request->headers->get('X-Inertia-Partial-Except'),
-            'bag' => $request->headers->get('X-Inertia-Error-Bag'),
-        ];
-    }
 }

@@ -49,7 +49,6 @@ final class EndpointEmitter
             }
             $this->put($files, $locations, "$base.ts", implode("\n", $exports), $class);
         }
-        ksort($files);
         return $files;
     }
 

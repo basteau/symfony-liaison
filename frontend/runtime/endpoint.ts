@@ -24,3 +24,8 @@ export interface Endpoint<
     result: Result;
   };
 }
+
+export type WriteEndpoint<Kind extends "form" | "mutation"> = Endpoint & {
+  readonly capability: Kind;
+  readonly method: "post" | "put" | "patch" | "delete";
+};
