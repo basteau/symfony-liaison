@@ -6,7 +6,7 @@
     "require": {
         "php": "^8.5",
         "ext-pdo_sqlite": "*",
-        "nikic/php-parser": "^5.4",
+        "ext-tokenizer": "*",
         "symfony/console": "7.4.*",
         "symfony/framework-bundle": "7.4.*",
         "symfony/http-client": "7.4.*",
@@ -20,6 +20,7 @@
         "symfony/serializer": "7.4.*",
         "symfony/translation": "7.4.*",
         "symfony/twig-bundle": "7.4.*",
+        "symfony/type-info": "^7.4 || ^8.0",
         "symfony/ux-translator": "^3.9",
         "symfony/validator": "7.4.*",
         "symfony/yaml": "7.4.*"
