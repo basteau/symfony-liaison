@@ -145,6 +145,7 @@ final class LiaisonBundle extends AbstractBundle
                 '%kernel.project_dir%',
                 '%kernel.default_locale%',
                 service(ProjectLayout::class),
+                service('serializer.name_converter.metadata_aware')->nullOnInvalid(),
             ])
             ->tag('console.command');
     }

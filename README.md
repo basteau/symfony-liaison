@@ -14,11 +14,11 @@ We recommend Node.js 24 LTS (24.15+) and pnpm. [Other package managers](docs/gui
 
 ### 1. Copy two folders
 
-Copy [`liaison/`](liaison) (PHP and Twig) and [`frontend/`](frontend) (Vue and Vite) into your Symfony project root. Keep your existing AssetMapper, Encore or Vite setup for Twig pages.
+Copy [`liaison/`](liaison) (PHP and Twig) and [`frontend/`](frontend) (Vue and Vite) into your Symfony project root. Include `frontend/.gitignore` and skip any local `node_modules/`, `generated/` or `dist/` directories.
 
 If `frontend/`, `liaison/`, or `public/liaison/` already exists, [choose custom paths](docs/guide.md#custom-folders-and-namespaces) before copying.
 
-Add `/public/liaison/` to your app’s `.gitignore`. The build creates this directory automatically.
+Add `/public/liaison/` to your app’s `.gitignore`. Keep your [existing asset setup](docs/guide.md#existing-workflows) for Twig pages.
 
 ### 2. Add the PHP dependencies
 

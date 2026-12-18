@@ -5,13 +5,17 @@ import { defineConfig } from "vite";
 import { liaison } from "../../frontend/runtime/vite.ts";
 import { verifyGraph } from "./tests/verify-graph.ts";
 
+const publicPath = "/liaison/";
+
 export default defineConfig(({ isSsrBuild, mode }) => ({
+  base: publicPath,
+  build: { assetsDir: "." },
   resolve: { tsconfigPaths: true },
   plugins:
     isSsrBuild || mode === "test"
       ? [vue()]
       : [
-          symfony({ outputPath: "public/liaison", publicPath: "/liaison/" }),
+          symfony({ outputPath: "public/liaison", publicPath }),
           vue(),
           liaison({ projectDir: "." }),
           verifyGraph,

@@ -177,8 +177,16 @@ describe("Mixed Symfony application", () => {
     const html = await page.goto("/projects/42");
     await expect(html?.text()).resolves.toContain(`>${title}</h1>`);
     await page.getByText("Created project 42").waitFor();
-    await page.goto("/about");
-    await page.locator("#app:not([data-server-rendered]) h1").waitFor();
+    await page.setExtraHTTPHeaders({ "Accept-Language": "fr" });
+    await page.getByRole("link", { name: "About" }).click();
+    await page
+      .locator('html[lang="fr"] #app:not([data-server-rendered]) h1')
+      .waitFor();
+    await page.getByRole("heading", { name: "À propos" }).waitFor();
+    await page.setExtraHTTPHeaders({ "Accept-Language": "en" });
+    await page.getByRole("link", { name: "Projets →" }).click();
+    await page.locator('html[lang="en"] h1').waitFor();
+    await page.getByRole("heading", { name: "Projects" }).waitFor();
     const stopped = once(node, "exit");
     node.kill();
     await stopped;

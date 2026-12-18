@@ -9,14 +9,19 @@ use LogicException;
 use ReflectionClass;
 use ReflectionProperty;
 use Symfony\Component\Serializer\Attribute\Ignore;
-use Symfony\Component\Serializer\Attribute\SerializedName;
+use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
 
 /** @internal Serializer field names and input defaults of a concrete DTO. */
 final class DtoFields
 {
     /** @param ReflectionClass<object> $class */
-    public static function render(ReflectionClass $class, TypeScript $types, TypeModule $module, bool $input): string
-    {
+    public static function render(
+        ReflectionClass $class,
+        TypeScript $types,
+        TypeModule $module,
+        bool $input,
+        NameConverterInterface $names,
+    ): string {
         $name = $class->name;
         if (is_subclass_of($name, BackedEnum::class)) {
             $values = array_map(static fn(BackedEnum $case): string => json_encode(
@@ -39,18 +44,20 @@ final class DtoFields
 
         $fields = [];
         foreach ($class->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
-            if ($property->isStatic() || $property->getAttributes(Ignore::class)) {
+            if ($property->isStatic() || $property->getAttributes(Ignore::class) !== []) {
                 continue;
             }
 
-            $attribute = $property->getAttributes(SerializedName::class)[0] ?? null;
-            $wire = $attribute?->newInstance()->serializedName ?? $property->name;
+            $wire = $names->normalize($property->name, $name, 'json');
             if ($input && $wire === '_form') {
                 throw new LogicException("$name reserves _form for validation errors. Rename that field.");
             }
 
             $optional = $input && array_key_exists($property->name, $defaults);
-            $fields[] = TypeModule::field($wire, $types->reflected($property, $module, $input), $optional);
+            if (array_key_exists($wire, $fields)) {
+                throw new LogicException("$name has multiple properties serialized as '$wire'.");
+            }
+            $fields[$wire] = TypeModule::field($wire, $types->reflected($property, $module, $input), $optional);
         }
 
         if (!$fields) {

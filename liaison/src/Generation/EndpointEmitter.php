@@ -35,7 +35,12 @@ final class EndpointEmitter
             $exports = [];
             foreach ($methods as $method => $routes) {
                 $location = $this->location($routes[array_key_first($routes)]->controller);
-                TypeModule::checkExport($method, "$class::$method ($location)");
+                // Re-export names can be JS keywords, as in Symfony's new() and delete() actions.
+                if ($method === 'default' && array_key_exists('__invoke', $methods)) {
+                    throw new LogicException(
+                        "$class::default ($location) conflicts with the default export of __invoke().",
+                    );
+                }
                 $path = "$base/$method.ts";
                 $source = $this->methodSource($path, $routes, $types, $location);
                 $this->put($files, $locations, $path, $source, "$class::$method ($location)");

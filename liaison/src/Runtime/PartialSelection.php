@@ -62,11 +62,16 @@ final readonly class PartialSelection
      */
     private static function select(array $props, array $only, array $except, string $prefix = ''): array
     {
+        // Inertia replaces lists as a whole. Filtering indices can turn a list into a JSON object.
+        if (array_is_list($props)) {
+            $only = [];
+            $except = [];
+        }
         foreach ($props as $name => $value) {
             $path = $prefix . $name;
             $include = !$only;
             foreach ($only as $candidate) {
-                if ($candidate === $path || str_starts_with($candidate, $path . '.')) {
+                if (str_starts_with($candidate . '.', $path . '.')) {
                     $include = true;
                     break;
                 }

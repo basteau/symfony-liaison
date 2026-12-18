@@ -16,6 +16,10 @@ use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Serializer\Attribute\Ignore;
 use Symfony\Component\Serializer\Attribute\SerializedName;
+use Symfony\Component\Serializer\Mapping\Factory\ClassMetadataFactory;
+use Symfony\Component\Serializer\Mapping\Loader\AttributeLoader;
+use Symfony\Component\Serializer\NameConverter\CamelCaseToSnakeCaseNameConverter;
+use Symfony\Component\Serializer\NameConverter\MetadataAwareNameConverter;
 
 final class ContractGeneratorTest extends TestCase
 {
@@ -51,7 +55,7 @@ final class ContractGeneratorTest extends TestCase
             $files[$this->path(Rename::class)],
         );
         self::assertStringContainsString(
-            'export type FilterInput = { q?: string }',
+            'export type FilterInput = { q?: string; pageSize?: number }',
             $files[$this->path(Filter::class)],
         );
         self::assertStringContainsString(
@@ -93,10 +97,27 @@ final class ContractGeneratorTest extends TestCase
         $routes->add('filter', $this->route('filter', 'GET', '/filter')->setDefault('_format', 'json'));
         $files = (new ContractGenerator())->generate($routes);
         self::assertStringContainsString(
-            'export type FilterInput = { q?: string }',
+            'export type FilterInput = { q?: string; pageSize?: number }',
             $files[$this->path(Filter::class)],
         );
-        self::assertStringContainsString('export type Filter = { q: string }', $files[$this->path(Filter::class)]);
+        self::assertStringContainsString(
+            'export type Filter = { q: string; pageSize: number }',
+            $files[$this->path(Filter::class)],
+        );
+    }
+
+    public function testInputAndOutputRespectTheSerializerNameConverter(): void
+    {
+        $names = new MetadataAwareNameConverter(
+            new ClassMetadataFactory(new AttributeLoader()),
+            new CamelCaseToSnakeCaseNameConverter(),
+        );
+        $routes = new RouteCollection();
+        $routes->add('filter', $this->route('filter', 'GET', '/filter')->setDefault('_format', 'json'));
+        $files = (new ContractGenerator(names: $names))->generate($routes);
+        $source = $files[$this->path(Filter::class)];
+        self::assertStringContainsString('type Filter = { q: string; page_size: number }', $source);
+        self::assertStringContainsString('type FilterInput = { q?: string; page_size?: number }', $source);
     }
 
     public function testKeyedQueriesPreserveWireShapeAndRequiredness(): void
@@ -190,7 +211,9 @@ final readonly class Rename
 final readonly class Filter
 {
     public function __construct(
-        public string $q = '',
+        #[SerializedName('q')]
+        public string $query = '',
+        public int $pageSize = 10,
     ) {}
 }
 

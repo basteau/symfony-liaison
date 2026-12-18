@@ -20,6 +20,7 @@ export const renderPage = async (options: LiaisonOptions, page: Page) => {
       ...view,
       setup({ App, props, plugin }) {
         const app = createSSRApp({ render: () => h(App, props) }).use(plugin);
+        app.config.throwUnhandledErrorInProduction = true;
         install(app);
 
         return app;

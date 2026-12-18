@@ -10,6 +10,7 @@ use Kuleuven\Liaison\ProjectLayout;
 use LogicException;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
@@ -48,16 +49,18 @@ final class ModulesTest extends TestCase
         self::assertSame(array_keys($first), array_keys($renamed));
         self::assertStringContainsString('"name":"new_name"', $renamed[$this->module('show')]);
         $routes->add('archive', $this->route()->setPath('/archived/{id}'));
+        $routes->add('item_new', $this->route('new')->setPath('/items/new'));
+        $routes->add('item_delete', $this->route('delete')->setMethods(['DELETE']));
         $routes->add('invoke', $this->route('__invoke'));
         $routes->add('hidden', $this->route()->setOption('expose', false));
         $files = $generator->generate($routes);
         self::assertStringContainsString('"archive": endpoint0', $files[$this->module('show')]);
         self::assertStringContainsString('"new_name": endpoint1', $files[$this->module('show')]);
         self::assertStringNotContainsString('hidden', $files[$this->module('show')]);
-        self::assertStringContainsString(
-            'default as default',
-            $files[str_replace('\\', '/', ModuleController::class) . '.ts'],
-        );
+        $exports = $files[str_replace('\\', '/', ModuleController::class) . '.ts'];
+        self::assertStringContainsString('default as default', $exports);
+        self::assertStringContainsString("export { default as new } from './ModuleController/new'", $exports);
+        self::assertStringContainsString("export { default as delete } from './ModuleController/delete'", $exports);
     }
 
     public function testServiceIdAndExplicitExposureWithoutLeakingControllerDefaults(): void
@@ -142,12 +145,13 @@ final class ModulesTest extends TestCase
         self::assertStringContainsString('"method":null', $files[$this->module('show')]);
     }
 
-    public function testRejectsInvalidExportsWithLocation(): void
+    public function testRejectsConflictingDefaultExportsWithLocation(): void
     {
         $routes = new RouteCollection();
-        $routes->add('invalid', $this->route('while'));
+        $routes->add('item', $this->route('__invoke'));
+        $routes->add('fallback', $this->route('default'));
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('ModuleController::while (tests/Generation/ModulesTest.php:');
+        $this->expectExceptionMessage('ModuleController::default (tests/Generation/ModulesTest.php:');
         (new ContractGenerator())->generate($routes);
     }
 
@@ -209,7 +213,17 @@ class ModuleController
         throw new LogicException();
     }
 
-    public function while(): Response
+    public function new(): Response
+    {
+        throw new LogicException();
+    }
+
+    public function delete(): RedirectResponse
+    {
+        throw new LogicException();
+    }
+
+    public function default(): Response
     {
         throw new LogicException();
     }

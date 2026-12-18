@@ -33,7 +33,7 @@ const { path } = useRouter()
 </template>
 ```
 
-For imports, replace `App\` with `#liaison/` and change backslashes to slashes. Invokable controllers use a default export. Other methods use named exports. If several routes share a method, select one with `show[routeName]`.
+For imports, replace `App\` with `#liaison/` and change backslashes to slashes. Invokable controllers use a default export. Other methods use named exports. Alias reserved names in imports, for example `delete as remove`. If several routes share a method, select one with `show[routeName]`.
 
 Pass route variables before options, as in `path(show, { id: '42' }, { query: { page: 2 } })`. For static routes, pass options directly. Use `url()` for an absolute URL or `action()` for the HTTP method and URL.
 
@@ -71,7 +71,7 @@ return $liaison->render('Projects/Show', [
 
 A closure skips work on partial reloads that omit the prop. `defer()` loads it after the first render. Mark deferred props optional in `defineProps` and wrap their content in Inertia’s `<Deferred>`.
 
-- **Types** — Set `dto_dirs: [src/Dto/Frontend]` under `liaison` for [page DTOs](../fixtures/app/src/Dto/Frontend). The generator follows mapped request DTOs and JSON return types automatically.
+- **Types** — Set `dto_dirs: [src/Dto/Frontend]` under `liaison` for [page DTOs](../fixtures/app/src/Dto/Frontend). Use typed public properties and annotate arrays with `list<Item>`. Mapped request DTOs and JSON return types are discovered automatically.
 - **Shared data** — Implement [SharedProps](../liaison/src/SharedProps.php) on an autoconfigured service. Share only browser-safe values. Reserve `errors` and `liaison`.
 - **Flash** — Before redirecting, call `$this->addFlash('liaison', ['saved' => true])` in an `AbstractController`. Read `usePage().flash.saved` on the next full visit.
 - **Layout** — Register a [persistent layout](../fixtures/app/frontend/layouts/AppLayout.vue) with [`defineLiaison({ layout: AppLayout })`](../fixtures/app/frontend/liaison.ts) in `frontend/liaison.ts`.
@@ -135,7 +135,7 @@ For a nested folder such as `ui/web/`, set `frontend_dir: ui/web` and adjust the
 | --- | --- |
 | Move `liaison/` | Change the Composer mapping and config import. Run `composer dump-autoload`. Keep `src/` and `templates/` together. |
 | Replace `App\` with `Company\Portal\` | Map `#liaison/*` to `["./generated/Company/Portal/*.ts"]` in [tsconfig.json](../frontend/tsconfig.json). |
-| Move generated files | Set `generated_dir` to a dedicated directory. Update TypeScript aliases, ignore rules and the translation dump path. |
+| Move generated files | Set `generated_dir` to a dedicated directory. Update TypeScript aliases, ignore rules and the translation dump path. Outside `frontend/`, also [share the TypeScript config](#pages-in-a-separate-module). |
 | Move public assets | Change Vite’s `outputPath` and `publicPath`, the ignore rule and `liaison.entrypoints_file` to match the new `entrypoints.json`. |
 
 ### Pages in a separate module
@@ -153,6 +153,8 @@ dto_dirs: [modules/Catalog/UI/View]
 2. If only `frontend/` has dependencies, map `vue` to `["./node_modules/vue"]` and `@inertiajs/vue3` to `["./node_modules/@inertiajs/vue3"]` in `compilerOptions.paths` in the frontend config.
 3. To watch PHP edits, use `liaison({ watch: ['src', 'modules', 'config', 'translations'] })` in Vite and restart it.
 
+The same rules apply to generated files outside `frontend/`. For `modules/generated/`, include `../modules/generated/**/*.ts` and update the `#liaison` and `#liaison/*` paths to use that directory.
+
 ## Package managers
 
 The [scripts](../frontend/package.json) work with pnpm, npm, Yarn and Bun. Keep Node.js installed. For example, with npm run `npm install` and `npm run build` in `frontend/`.
@@ -163,6 +165,7 @@ The [scripts](../frontend/package.json) work with pnpm, npm, Yarn and Bun. Keep 
 ## Existing workflows
 
 - **AssetMapper or Encore** — Keep the Twig build. Liaison uses its own [template](../liaison/templates/app.html.twig) and manifest. Deploy both sets of assets.
+- **Existing TypeScript project** — If the root `tsconfig.json` includes all TypeScript files, exclude `frontend/` from that build. Run `pnpm run typecheck` inside `frontend/`.
 - **Custom Twig layout** — Set `liaison.template`. Preserve the CSRF meta tag, asset tags, page data and app element from the default template.
 - **Shared Vite build** — Adapt the demo’s [Vite config](../fixtures/app/vite.config.ts) and [aliases](../fixtures/app/tsconfig.json). Keep the `liaison` entry and omit `verifyGraph`.
 - **PHP in Docker** — Adapt `generate` in `frontend/package.json`. Use `docker compose exec -T php php bin/console liaison:generate` if the `php` service runs from the project root and shares the frontend files.
@@ -179,11 +182,11 @@ The [scripts](../frontend/package.json) work with pnpm, npm, Yarn and Bun. Keep 
 
 ## Translations
 
-Symfony UX Translator 3 requires PHP 8.4+. Install both dependencies from the Symfony root.
+Symfony UX Translator 3 requires PHP 8.4+. Run both commands from the Symfony root.
 
 ```sh
 composer require symfony/translation 'symfony/ux-translator:^3.9'
-pnpm --dir frontend add '@symfony/ux-translator@^3.9'
+pnpm --dir frontend add '@symfony/ux-translator@^3.9' 'intl-messageformat@^10.5.11'
 ```
 
 1. Set `translations: true` under `liaison` in `config/packages/liaison.yaml`. Without Flex, [register the translator bundle](../fixtures/app/config/bundles.php).
@@ -192,6 +195,8 @@ pnpm --dir frontend add '@symfony/ux-translator@^3.9'
 4. Add `ui.greeting: "Hello, %name%!"` to `translations/messages.en.yaml`.
 
 In Vue setup, import `useTranslator` from `#liaison` and call `const { trans } = useTranslator()`. Render `{{ trans('ui.greeting', { '%name%': 'Ada' }) }}` in the template. Run `pnpm run build` and check for **Hello, Ada!** on the English page.
+
+Use an ordinary link to switch languages. When the locale changes during an Inertia visit, Liaison reloads the document to refresh translations and localized links.
 
 ## Server rendering
 

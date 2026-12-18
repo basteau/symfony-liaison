@@ -9,6 +9,7 @@ use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionProperty;
+use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
 
 /** @internal Public DTOs and wire types used by the selected endpoints. */
 final class TypeScript
@@ -21,6 +22,7 @@ final class TypeScript
 
     public function __construct(
         private readonly Source $source,
+        private readonly NameConverterInterface $names,
     ) {}
 
     /** @return array<string, string> */
@@ -93,7 +95,7 @@ final class TypeScript
         $module = $this->modules[$path] ??= new TypeModule($path, $short);
         $this->declarations[$path][$export] = '';
 
-        $this->declarations[$path][$export] = DtoFields::render($class, $this, $module, $input);
+        $this->declarations[$path][$export] = DtoFields::render($class, $this, $module, $input, $this->names);
         return $alias;
     }
 }
