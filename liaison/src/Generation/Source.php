@@ -5,65 +5,57 @@ declare(strict_types=1);
 namespace Kuleuven\Liaison\Generation;
 
 use LogicException;
-use PhpParser\NameContext;
-use PhpParser\Node\Name;
-use PhpParser\Node\Stmt;
-use PhpParser\NodeFinder;
-use PhpParser\NodeTraverser;
-use PhpParser\NodeVisitor\NameResolver;
-use PhpParser\Parser;
-use PhpParser\ParserFactory;
+use PhpToken;
+use ReflectionClass;
 use ReflectionProperty;
-use Symfony\Component\Config\Resource\GlobResource;
+use Symfony\Component\Finder\Finder;
+use Symfony\Component\TypeInfo\TypeContext\TypeContextFactory;
 
-/** @internal Resolve imports once per source file, including those used in PHPDoc. */
-final class Source
+/** @internal Discover page DTOs and resolve list item names in their declaring namespace. */
+final readonly class Source
 {
-    private readonly Parser $parser;
-
-    /** @var array<string, array{list<string>, NameContext}> */
-    private array $files = [];
-
-    public function __construct()
-    {
-        $this->parser = (new ParserFactory())->createForHostVersion();
-    }
+    public function __construct(
+        private TypeContextFactory $contexts = new TypeContextFactory(),
+    ) {}
 
     /** @return iterable<class-string> */
     public function dtos(string $directory): iterable
     {
-        foreach (new GlobResource($directory, '/**/*.php', true) as $file => $_) {
-            [$classes] = $this->read($file);
-            foreach ($classes as $name) {
+        $files = (new Finder())
+            ->files()
+            ->in($directory)
+            ->name('*.php');
+        foreach ($files as $file) {
+            foreach (self::declarations($file->getContents()) as $name) {
                 if (!class_exists($name)) {
-                    throw new LogicException("Cannot autoload $name in $file. Check the namespace and file name.");
+                    throw new LogicException("Cannot autoload {$name} in {$file}. Check the namespace and file name.");
                 }
-
-                yield $name;
+                if (!(new ReflectionClass($name))->isAbstract()) {
+                    yield $name;
+                }
             }
         }
     }
 
-    /** @return array{list<string>, NameContext} */
-    private function read(string $file): array
+    /** @return iterable<string> */
+    private static function declarations(string $source): iterable
     {
-        if (!isset($this->files[$file])) {
-            $resolver = new NameResolver();
-            $nodes = $this->parser->parse((string) file_get_contents($file)) ?? [];
-            $resolved = (new NodeTraverser($resolver))->traverse($nodes);
-            $classes = [];
-            foreach ((new NodeFinder())->findInstanceOf($resolved, Stmt\ClassLike::class) as $node) {
-                if (
-                    $node instanceof Stmt\Enum_
-                    || $node instanceof Stmt\Class_ && !$node->isAnonymous() && !$node->isAbstract()
-                ) {
-                    $classes[] = (string) $node->namespacedName;
-                }
+        $prefix = '';
+        $previous = null;
+        foreach (PhpToken::tokenize($source, TOKEN_PARSE) as $token) {
+            if ($token->isIgnorable()) {
+                continue;
             }
-            $this->files[$file] = [$classes, $resolver->getNameContext()];
-        }
 
-        return $this->files[$file];
+            if ($previous === T_NAMESPACE) {
+                $prefix = $token->text === '{' ? '' : $token->text . '\\';
+            }
+            // Only named declarations have an identifier immediately after class or enum.
+            if ($token->id === T_STRING && in_array($previous, [T_CLASS, T_ENUM], strict: true)) {
+                yield $prefix . $token->text;
+            }
+            $previous = $token->id;
+        }
     }
 
     public function listItem(ReflectionProperty $member): string
@@ -72,7 +64,7 @@ final class Source
         $pattern = 'list<\s*([\w\\\\]+)\s*>';
         $param = '~@param\s+' . $pattern . '\s+\$' . $member->name . '\b~';
         if (
-            !preg_match("~@var\\s+$pattern~", (string) $member->getDocComment(), $match)
+            !preg_match("~@var\\s+{$pattern}~", (string) $member->getDocComment(), $match)
             && !preg_match($param, (string) $class->getConstructor()?->getDocComment(), $match)
         ) {
             throw new LogicException(
@@ -80,14 +72,18 @@ final class Source
             );
         }
         $name = $match[1];
-        if (str_starts_with($name, '\\') || in_array($name, ['string', 'int', 'float', 'bool'], true)) {
-            return ltrim($name, '\\');
+        if (in_array($name, ['string', 'int', 'float', 'bool'], strict: true)) {
+            return $name;
         }
-        $file = $class->getFileName();
-        if (!$file) {
-            throw new LogicException("Cannot read the source of {$class->name}.");
+
+        $item = $this->contexts->createFromClassName($class->name)->normalize($name);
+        if (!class_exists($item)) {
+            throw new LogicException(
+                "Cannot resolve list<{$name}> on {$class->name}::{$member->name}. "
+                . 'Check the import or use a fully qualified name such as list<\App\Dto\Item>.',
+            );
         }
-        [, $context] = $this->read($file);
-        return (string) $context->getResolvedName(new Name($name), Stmt\Use_::TYPE_NORMAL);
+
+        return $item;
     }
 }

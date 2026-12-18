@@ -22,11 +22,11 @@ Add `/public/liaison/` to your app’s `.gitignore`. Keep your [existing asset s
 
 ### 2. Add the PHP dependencies
 
-Run commands from your Symfony project root. Omit packages already listed under `require` with compatible versions. Review any Symfony Flex recipe changes.
+Run this from your Symfony project root. Omit packages already required at compatible versions and review any Flex recipe changes. DTO discovery uses PHP’s tokenizer extension, enabled by default.
 
 ```sh
-composer require 'nikic/php-parser:^5.4' symfony/security-csrf symfony/serializer \
-  symfony/validator symfony/property-access symfony/http-client-contracts
+composer require symfony/security-csrf symfony/serializer symfony/validator \
+  symfony/property-access symfony/type-info
 ```
 
 ### 3. Register the local bundle

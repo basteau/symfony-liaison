@@ -63,7 +63,7 @@ grep -q 'Legacy page' ../before
 
 # Copy tracked working files so this check also covers uncommitted edits.
 (cd "$root" && git ls-files -z liaison frontend | tar -cf - --null -T -) | tar -xk
-composer require 'nikic/php-parser:^5.4' symfony/security-csrf symfony/serializer symfony/validator symfony/property-access symfony/http-client-contracts
+composer require symfony/security-csrf symfony/serializer symfony/validator symfony/property-access symfony/type-info
 php <<'PHP'
 <?php
 $composer = json_decode(file_get_contents('composer.json'), true, flags: JSON_THROW_ON_ERROR);
@@ -103,4 +103,11 @@ php -d display_errors=stderr request.php /liaison-demo visit | grep -q '"compone
 php -d display_errors=stderr request.php /about > ../after
 cmp ../before ../after
 cksum templates/base.html.twig importmap.php package.json vite.config.js public/build/main.js | cmp ../original -
+# Exercise DTO discovery without the workspace's development dependencies.
+mkdir -p src/Dto/Frontend
+cp "$root/fixtures/app/src/Dto/Frontend/ProjectView.php" src/Dto/Frontend/
+cp "$root/fixtures/app/src/Dto/SearchResults.php" src/Dto/
+echo 'liaison: { dto_dirs: [src/Dto] }' >> config/packages/liaison.yaml
 php bin/console cache:clear --env=prod --no-debug
+php bin/console liaison:generate --env=prod --no-debug
+grep -Fq 'items: ProjectView[]' frontend/generated/App/Dto/SearchResults.ts

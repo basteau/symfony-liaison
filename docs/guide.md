@@ -71,7 +71,7 @@ return $liaison->render('Projects/Show', [
 
 A closure skips work on partial reloads that omit the prop. `defer()` loads it after the first render. Mark deferred props optional in `defineProps` and wrap their content in Inertia’s `<Deferred>`.
 
-- **Types** — Set `dto_dirs: [src/Dto/Frontend]` under `liaison` for [page DTOs](../fixtures/app/src/Dto/Frontend). Use typed public properties and annotate arrays with `list<Item>`. Mapped request DTOs and JSON return types are discovered automatically.
+- **Types** — Set `dto_dirs: [src/Dto/Frontend]` under `liaison` for [page DTOs](../fixtures/app/src/Dto/Frontend). Use typed public properties. Annotate arrays with `list<Item>` or `list<\App\Dto\Item>` if an import fails to resolve. Mapped request DTOs and JSON return types are discovered automatically.
 - **Shared data** — Implement [SharedProps](../liaison/src/SharedProps.php) on an autoconfigured service. Share only browser-safe values. Reserve `errors` and `liaison`.
 - **Flash** — Before redirecting, call `$this->addFlash('liaison', ['saved' => true])` in an `AbstractController`. Read `usePage().flash.saved` on the next full visit.
 - **Layout** — Register a [persistent layout](../fixtures/app/frontend/layouts/AppLayout.vue) with [`defineLiaison({ layout: AppLayout })`](../fixtures/app/frontend/liaison.ts) in `frontend/liaison.ts`.
