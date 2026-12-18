@@ -66,8 +66,8 @@ grep -q 'Legacy page' ../before
 composer require symfony/security-csrf symfony/serializer symfony/validator symfony/property-access symfony/type-info
 php <<'PHP'
 <?php
-$composer = json_decode(file_get_contents('composer.json'), true, flags: JSON_THROW_ON_ERROR);
-$composer['autoload']['psr-4']['Kuleuven\\Liaison\\'] = 'liaison/src/';
+$composer = json_decode(file_get_contents('composer.json'), flags: JSON_THROW_ON_ERROR);
+$composer->autoload->{'psr-4'}->{'Kuleuven\\Liaison\\'} = 'liaison/src/';
 file_put_contents('composer.json', json_encode($composer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
 PHP
 composer dump-autoload
