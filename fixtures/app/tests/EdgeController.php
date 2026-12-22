@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use App\Dto\RenameProject;
+use Kuleuven\Liaison\Liaison;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,6 +22,15 @@ final class EdgeController
     public function opaque(#[MapRequestPayload] RenameProject $input): Response
     {
         return new RedirectResponse('/legacy');
+    }
+
+    #[Route('/broken', methods: ['GET'])]
+    public function broken(Liaison $liaison): Response
+    {
+        return $liaison->render('Projects/Show', [
+            'activity' => $liaison->defer(static fn() => throw new \RuntimeException('Service offline')),
+            'project' => static fn() => throw new \RuntimeException('Database offline'),
+        ]);
     }
 
     #[Route('/ping', methods: ['POST'], format: 'json')]

@@ -22,3 +22,7 @@ ui.cancel: Annuler
 ui.empty: Aucun élément à afficher.
 ui.details: Détails
 ui.request_failed: La requête a échoué. Veuillez réessayer.
+ui.error.forbidden: Vous ne pouvez pas ouvrir cette page
+ui.error.not_found: Page introuvable
+ui.error.server: Une erreur est survenue
+ui.activity_failed: L’activité n’a pas pu être chargée.

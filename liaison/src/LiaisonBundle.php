@@ -7,6 +7,7 @@ namespace Kuleuven\Liaison;
 use Kuleuven\Liaison\Generation\GenerateCommand;
 use Kuleuven\Liaison\Runtime\AssetVersion;
 use Kuleuven\Liaison\Runtime\DocumentRenderer;
+use Kuleuven\Liaison\Runtime\ErrorPageSubscriber;
 use Kuleuven\Liaison\Runtime\LiaisonSubscriber;
 use Kuleuven\Liaison\Runtime\SsrRenderer;
 use Kuleuven\Liaison\Runtime\ValidationSubscriber;
@@ -53,6 +54,10 @@ final class LiaisonBundle extends AbstractBundle
             ->scalarPrototype()
             ->cannotBeEmpty()
             ->end()
+            ->end()
+            ->scalarNode('error_page')
+            ->defaultNull()
+            ->cannotBeEmpty()
             ->end()
             ->booleanNode('translations')
             ->defaultFalse()
@@ -110,7 +115,15 @@ final class LiaisonBundle extends AbstractBundle
             service(DocumentRenderer::class),
             service(AssetVersion::class),
             tagged_iterator('liaison.shared_props'),
+            service('logger')->nullOnInvalid(),
         ]);
+        // Symfony's exception page is more useful while debugging.
+        if ($config['error_page'] !== null && !$container->getParameter('kernel.debug')) {
+            $services
+                ->set(ErrorPageSubscriber::class)
+                ->args([service(Liaison::class), $config['error_page'], service('logger')->nullOnInvalid()])
+                ->tag('kernel.event_subscriber');
+        }
 
         $services
             ->set(LiaisonSubscriber::class)
