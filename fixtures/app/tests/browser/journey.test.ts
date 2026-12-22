@@ -145,6 +145,23 @@ describe("Mixed Symfony application", () => {
     await page.getByRole("button", { name: "Save" }).click();
     await page.getByRole("heading", { name: title }).waitFor();
     await page.getByText("Saved", { exact: true }).waitFor();
+    const cover = page.getByLabel("Cover image");
+    await cover.setInputFiles({
+      name: "notes.png",
+      mimeType: "image/png",
+      buffer: Buffer.from("text"),
+    });
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.locator("input#cover[aria-invalid=true]").waitFor();
+    await cover.setInputFiles({
+      name: "pixel.gif",
+      mimeType: "image/gif",
+      buffer: Buffer.from("R0lGODlhAQABAAAAACwAAAAAAQABAAACAkQBADs=", "base64"),
+    });
+    await page.getByRole("button", { name: "Save" }).click();
+    // An earlier run may have stored a cover, so wait for this save to clear the input.
+    await expect.poll(() => cover.inputValue()).toBe("");
+    await page.locator("img.cover").waitFor();
     await page.goBack();
     await page.waitForURL("**/projects");
     const search = page.getByRole("searchbox");
@@ -195,6 +212,13 @@ describe("Mixed Symfony application", () => {
       "data-server-rendered"
     );
     await page.getByRole("heading", { name: title }).waitFor();
+    const missing = await page.goto("/projects/unknown");
+    expect(missing?.status()).toBe(404);
+    await page.getByRole("heading", { name: "Page not found" }).waitFor();
+    // The form redirects to a Twig page, which loads as a new document.
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.waitForURL("**/login");
+    await page.getByRole("heading", { name: "Sign in" }).waitFor();
     expect(errors).toStrictEqual([]);
   }, 75_000);
 });

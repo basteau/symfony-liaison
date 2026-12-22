@@ -22,5 +22,6 @@ security:
         check_path: login
         enable_csrf: true
         default_target_path: project_index
+      logout: ~
   access_control:
     - { path: "^/(projects|data|about)(/|$)", roles: ROLE_USER }

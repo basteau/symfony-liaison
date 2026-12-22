@@ -11,6 +11,7 @@ use App\Dto\SearchProjects;
 use App\Dto\SearchResults;
 use PDO;
 use PDOStatement;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class Projects
@@ -24,6 +25,7 @@ final class Projects
         $this->db->exec(<<<'SQL'
             CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NOT NULL);
             INSERT OR IGNORE INTO projects (id, name) VALUES ('42', 'Orchard'), ('43', 'Grove');
+            CREATE TABLE IF NOT EXISTS covers (id TEXT PRIMARY KEY, url TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS preferences (username TEXT PRIMARY KEY, compact INTEGER NOT NULL);
             SQL);
     }
@@ -67,6 +69,22 @@ final class Projects
         if ($query->rowCount() === 0) {
             throw new NotFoundHttpException('Project not found.');
         }
+    }
+
+    /** The image as a data URL, so the demo needs no file storage. */
+    public function cover(string $id): ?string
+    {
+        $query = $this->prepare('SELECT url FROM covers WHERE id = ?');
+        $query->execute([$id]);
+        $url = $query->fetchColumn();
+
+        return is_string($url) ? $url : null;
+    }
+
+    public function saveCover(string $id, UploadedFile $file): void
+    {
+        $url = "data:{$file->getMimeType()};base64," . base64_encode($file->getContent());
+        $this->prepare('INSERT OR REPLACE INTO covers (id, url) VALUES (?, ?)')->execute([$id, $url]);
     }
 
     public function searchVisible(SearchProjects $query): SearchResults
