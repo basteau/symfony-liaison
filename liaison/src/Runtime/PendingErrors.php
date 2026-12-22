@@ -30,7 +30,7 @@ final class PendingErrors
         /**
          * @var array{
          *     url: string,
-         *     selection?: array<string, ?string>,
+         *     selection: array{component: ?string, only: ?string, except: ?string, bag: ?string},
          *     messages: array<string, string|array<string, string>>
          * }|null $pending
          */
@@ -43,8 +43,8 @@ final class PendingErrors
         if ($request->headers->get('X-Inertia') === 'true') {
             $selection = self::selection($request);
             $matches = $partial
-                ? ($pending['selection'] ?? null) === $selection
-                : ($pending['selection']['bag'] ?? null) === $selection['bag'];
+                ? $pending['selection'] === $selection
+                : $pending['selection']['bag'] === $selection['bag'];
             if (!$matches) {
                 return null;
             }
@@ -54,7 +54,7 @@ final class PendingErrors
         return $pending['messages'];
     }
 
-    /** @return array<string, ?string> */
+    /** @return array{component: ?string, only: ?string, except: ?string, bag: ?string} */
     private static function selection(Request $request): array
     {
         return [

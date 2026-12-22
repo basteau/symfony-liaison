@@ -77,7 +77,7 @@ const save = () =>
         id="cover"
         ref="cover-input"
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept="image/*"
         :disabled="form.processing"
         :aria-invalid="!!form.errors.cover"
         aria-describedby="cover-hint cover-error"

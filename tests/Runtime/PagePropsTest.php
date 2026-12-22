@@ -56,12 +56,7 @@ final class PagePropsTest extends TestCase
     {
         $provider = $this->createStub(SharedProps::class);
         $provider->method('share')->willReturn(['viewer' => static fn() => self::fail('Unrequested viewer loaded.')]);
-        $request = Request::create('/');
-        $request->headers->add([
-            'X-Inertia' => 'true',
-            'X-Inertia-Partial-Component' => 'Projects',
-            'X-Inertia-Partial-Data' => 'total',
-        ]);
+        $request = self::partial('total', 'Projects');
 
         $page = PageProps::resolve($request, 'Projects', ['total' => 3], providers: [$provider]);
         self::assertSame(['total' => 3], $page->values);
@@ -77,12 +72,7 @@ final class PagePropsTest extends TestCase
             return ['created'];
         }, 'details');
         $props = ['title' => 'Project', 'activity' => $activity];
-        $request = Request::create('/projects/12');
-        $request->headers->add([
-            'X-Inertia' => 'true',
-            'X-Inertia-Partial-Component' => 'Projects/Index',
-            'X-Inertia-Partial-Data' => 'activity',
-        ]);
+        $request = self::partial('activity', 'Projects/Index');
 
         $full = PageProps::resolve($request, 'Projects/Show', $props);
         self::assertSame(['title' => 'Project'], $full->values);
@@ -116,8 +106,7 @@ final class PagePropsTest extends TestCase
         $full = PageProps::resolve(Request::create('/'), 'Show', $props);
         self::assertSame(['title' => 'Team'], $full->values);
         self::assertSame([], $full->metadata);
-        $request = self::partial('');
-        $request->headers->set('X-Inertia-Partial-Except', 'other');
+        $request = self::partial('', except: 'other');
         self::assertSame(['title' => 'Team'], PageProps::resolve($request, 'Show', $props)->values);
         self::assertSame(['members' => ['Lee']], PageProps::resolve(self::partial('members'), 'Show', $props)->values);
     }
@@ -156,18 +145,6 @@ final class PagePropsTest extends TestCase
         self::assertSame(['scrollProps' => ['log' => [...$scroll, 'reset' => true]]], $metadata($request));
     }
 
-    private static function partial(string $only): Request
-    {
-        $request = Request::create('/');
-        $request->headers->add([
-            'X-Inertia' => 'true',
-            'X-Inertia-Partial-Component' => 'Show',
-            'X-Inertia-Partial-Data' => $only,
-        ]);
-
-        return $request;
-    }
-
     public function testNestedDeferredPropNamesItsPath(): void
     {
         $this->expectException(LogicException::class);
@@ -180,13 +157,7 @@ final class PagePropsTest extends TestCase
 
     public function testNestedPartialSkipsExcludedProvidersAndSimilarNames(): void
     {
-        $request = Request::create('/projects');
-        $request->headers->add([
-            'X-Inertia' => 'true',
-            'X-Inertia-Partial-Component' => 'Projects',
-            'X-Inertia-Partial-Data' => 'user.name, user.email, projects',
-            'X-Inertia-Partial-Except' => 'user.email',
-        ]);
+        $request = self::partial('user.name, user.email, projects', 'Projects', 'user.email');
 
         $excluded = static fn() => self::fail('Excluded provider was evaluated.');
         $partial = PageProps::resolve($request, 'Projects', [
@@ -200,13 +171,7 @@ final class PagePropsTest extends TestCase
 
     public function testPartialReloadKeepsNestedListsIntact(): void
     {
-        $request = Request::create('/');
-        $request->headers->add([
-            'X-Inertia' => 'true',
-            'X-Inertia-Partial-Component' => 'Team',
-            'X-Inertia-Partial-Data' => 'team.members.1.name',
-            'X-Inertia-Partial-Except' => 'team.members.0',
-        ]);
+        $request = self::partial('team.members.1.name', 'Team', 'team.members.0');
         $members = [['name' => 'Lee'], ['name' => 'Luc', 'role' => 'editor']];
         $partial = PageProps::resolve($request, 'Team', ['team' => ['members' => $members, 'count' => 2]]);
         self::assertSame(['team' => ['members' => $members]], $partial->values);
@@ -214,12 +179,7 @@ final class PagePropsTest extends TestCase
 
     public function testSelectsDottedDtoFieldsAfterSerialization(): void
     {
-        $request = Request::create('/projects/12');
-        $request->headers->add([
-            'X-Inertia' => 'true',
-            'X-Inertia-Partial-Component' => 'Projects/Show',
-            'X-Inertia-Partial-Data' => 'project.name',
-        ]);
+        $request = self::partial('project.name', 'Projects/Show');
 
         $partial = PageProps::resolve(
             $request,
@@ -232,5 +192,18 @@ final class PagePropsTest extends TestCase
         );
 
         self::assertSame(['project' => ['name' => 'Orchard']], $partial->values);
+    }
+
+    private static function partial(string $only, string $component = 'Show', string $except = ''): Request
+    {
+        $request = Request::create('/');
+        $request->headers->add([
+            'X-Inertia' => 'true',
+            'X-Inertia-Partial-Component' => $component,
+            'X-Inertia-Partial-Data' => $only,
+            'X-Inertia-Partial-Except' => $except,
+        ]);
+
+        return $request;
     }
 }
