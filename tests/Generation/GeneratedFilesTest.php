@@ -25,7 +25,7 @@ final class GeneratedFilesTest extends TestCase
     public function testReplacesItsOwnFilesWithoutTouchingUnchangedOnesOrTranslations(): void
     {
         $filesystem = new Filesystem();
-        $filesystem->dumpFile("$this->directory/App/stale.ts", 'from a build without a manifest');
+        $filesystem->dumpFile("$this->directory/App/stale.ts", 'stale');
         $filesystem->dumpFile("$this->directory/App/first.ts", 'first');
         $filesystem->dumpFile("$this->directory/translations/index.ts", 'catalog');
         touch("$this->directory/App/first.ts", 1_234_567_890);

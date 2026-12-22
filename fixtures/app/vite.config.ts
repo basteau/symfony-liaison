@@ -1,8 +1,8 @@
 import symfony from "@symfony/reprise/vite";
 import vue from "@vitejs/plugin-vue";
+import { liaison } from "liaison-starter/runtime/vite.ts";
 import { defineConfig } from "vite";
 
-import { liaison } from "../../frontend/runtime/vite.ts";
 import { verifyGraph } from "./tests/verify-graph.ts";
 
 const publicPath = "/liaison/";

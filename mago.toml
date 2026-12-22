@@ -1,13 +1,7 @@
 php-version = "8.5"
 
 [source]
-paths = [
-  "liaison/src",
-  "tests",
-  "scripts",
-  "fixtures/app/src",
-  "fixtures/app/tests",
-]
+paths = ["liaison/src", "tests", "fixtures/app/src", "fixtures/app/tests"]
 # Include only the extra Symfony packages used by the app and functional tests.
 includes = [
   "vendor",

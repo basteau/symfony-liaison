@@ -28,4 +28,4 @@ ui.error.server: Une erreur est survenue
 ui.activity_failed: L’activité n’a pas pu être chargée.
 ui.sign_out: Se déconnecter
 ui.cover: Image de couverture
-ui.cover_hint: Envoyez un fichier JPEG, PNG ou WebP de 200 ko maximum.
+ui.cover_hint: Envoyez une image de 200 ko maximum.
