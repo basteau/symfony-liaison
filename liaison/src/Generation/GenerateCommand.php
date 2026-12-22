@@ -32,10 +32,7 @@ final class GenerateCommand extends Command
         foreach ($generator->diagnostics as $diagnostic) {
             $output->writeln($diagnostic, OutputInterface::OUTPUT_RAW);
         }
-        (new GeneratedFiles())->write(
-            (realpath($this->projectDir) ?: $this->projectDir) . '/' . $this->layout->generated,
-            $files,
-        );
+        GeneratedFiles::write($this->projectDir . '/' . $this->layout->generated, $files);
 
         $output->writeln("Generated Liaison contracts in {$this->layout->generated}/.");
 

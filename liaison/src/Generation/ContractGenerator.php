@@ -35,7 +35,7 @@ final class ContractGenerator
         foreach ($this->layout->dtos as $dir) {
             $directory = $root . '/' . $dir;
             if (!is_dir($directory)) {
-                continue;
+                throw new LogicException("Cannot find '$dir'. Check liaison.dto_dirs.");
             }
             foreach ($source->dtos($directory) as $class) {
                 $types->named($class);

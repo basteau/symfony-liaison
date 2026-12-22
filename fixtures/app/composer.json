@@ -7,6 +7,8 @@
         "php": "^8.5",
         "ext-pdo_sqlite": "*",
         "ext-tokenizer": "*",
+        "phpdocumentor/reflection-docblock": "^6.0",
+        "phpstan/phpdoc-parser": "^2.6",
         "symfony/console": "7.4.*",
         "symfony/framework-bundle": "7.4.*",
         "symfony/http-client": "7.4.*",

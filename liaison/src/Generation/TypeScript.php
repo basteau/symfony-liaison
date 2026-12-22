@@ -55,7 +55,7 @@ final class TypeScript
         }
         $ts =
             $member instanceof ReflectionProperty && $name === 'array'
-                ? $this->named($this->source->listItem($member), $module, $input) . '[]'
+                ? $this->named($this->source->listItem($member, $input), $module, $input) . '[]'
                 : $this->named($name, $module, $input);
 
         return $ts . ($type->allowsNull() ? ' | null' : '');

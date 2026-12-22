@@ -5,50 +5,35 @@ declare(strict_types=1);
 namespace Kuleuven\Liaison\Generation;
 
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Finder\Finder;
 
-/** @internal Only a successful manifest grants ownership for future pruning. */
+/** @internal Liaison owns every TypeScript file in this folder, except the UX Translator dump. */
 final class GeneratedFiles
 {
-    public function __construct(
-        private readonly Filesystem $filesystem = new Filesystem(),
-    ) {}
-
     /** @param array<string, string> $files */
-    public function write(string $directory, array $files): void
+    public static function write(string $directory, array $files): void
     {
-        $directory = rtrim($directory, '/');
-        OutputPath::check($directory, true);
-        ksort($files);
-        $names = array_keys($files);
-        $manifest = new OutputManifest($directory, $names);
-        $created = [];
-        try {
-            // Complete all writes before any pruning or manifest advancement.
-            foreach ($files as $name => $source) {
-                $path = $directory . '/' . $name;
-                $new = !is_file($path);
-                $this->writeChanged($path, $source);
-                if ($new) {
-                    $created[$path] = $source;
-                }
-            }
-            $manifest->prune();
-            $this->writeChanged($manifest->path, json_encode($names, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT) . "\n");
-        } catch (\Throwable $error) {
-            // A retry would otherwise refuse these new files as untracked.
-            foreach ($created as $path => $source) {
-                if (is_file($path) && !is_link($path) && file_get_contents($path) === $source) {
-                    unlink($path);
-                }
-            }
-            throw $error;
-        }
-    }
+        $filesystem = new Filesystem();
+        $filesystem->mkdir($directory);
 
-    private function writeChanged(string $file, string $source): void
-    {
-        if (!is_file($file) || file_get_contents($file) !== $source) {
-            $this->filesystem->dumpFile($file, $source);
+        // Remove stale names first. On a case-insensitive disk they can point to a renamed file.
+        $present = (new Finder())
+            ->files()
+            ->in($directory)
+            ->exclude('translations')
+            ->name('*.ts');
+        foreach ($present as $file) {
+            if (!array_key_exists(str_replace('\\', '/', $file->getRelativePathname()), $files)) {
+                $filesystem->remove($file->getPathname());
+            }
+        }
+
+        foreach ($files as $name => $source) {
+            $path = $directory . '/' . $name;
+            // Vite reloads touched files, so leave unchanged ones alone.
+            if (!is_file($path) || file_get_contents($path) !== $source) {
+                $filesystem->dumpFile($path, $source);
+            }
         }
     }
 }
