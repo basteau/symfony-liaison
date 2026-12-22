@@ -8,16 +8,12 @@ namespace Kuleuven\Liaison\Runtime;
 final readonly class AssetVersion
 {
     public function __construct(
-        private string $version = '',
         private string $entrypoints = '',
     ) {}
 
     public function current(): string
     {
-        if ($this->version !== '' || !is_readable($this->entrypoints)) {
-            return $this->version;
-        }
-        return (string) hash_file('sha256', $this->entrypoints);
+        return is_readable($this->entrypoints) ? (string) hash_file('sha256', $this->entrypoints) : '';
     }
 
     /** @return array<string, list<string>> */

@@ -5,20 +5,15 @@ declare(strict_types=1);
 namespace Kuleuven\Liaison\Tests\Generation;
 
 use Kuleuven\Liaison\Generation\ContractGenerator;
-use Kuleuven\Liaison\Generation\RouteDefinitions;
 use Kuleuven\Liaison\ProjectLayout;
 use LogicException;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
-use Symfony\UX\Router\RouteNormalizer;
-use Symfony\UX\Router\RoutesDumper;
-use Symfony\UX\Router\TypeScriptRoutePrinter;
 
 final class ModulesTest extends TestCase
 {
@@ -27,7 +22,6 @@ final class ModulesTest extends TestCase
         return new Route(
             '/items/{id}',
             ['_controller' => ModuleController::class . '::' . $method, '_liaison' => true],
-            options: ['expose' => true],
             methods: ['GET'],
         );
     }
@@ -63,7 +57,7 @@ final class ModulesTest extends TestCase
         self::assertStringContainsString("export { default as delete } from './ModuleController/delete'", $exports);
     }
 
-    public function testServiceIdAndExplicitExposureWithoutLeakingControllerDefaults(): void
+    public function testServiceIdAndOptOutWithoutLeakingControllerDefaults(): void
     {
         $routes = new RouteCollection();
         $route = $this
@@ -102,12 +96,7 @@ final class ModulesTest extends TestCase
             ->route()
             ->setDefault('_controller', [SliceController::class, 'compare'])
             ->setDefault('_format', 'json'));
-        $layout = new ProjectLayout(
-            'ui',
-            'assets/contracts',
-            ['tests/Generation/Frontend'],
-            ['Store' => 'features/Store/Views'],
-        );
+        $layout = new ProjectLayout('ui', ['tests/*/Frontend'], ['ui/pages', 'features/*/Views']);
         $generator = new ContractGenerator($layout, dirname(__DIR__, 2));
         $files = $generator->generate($routes, defaultLocale: 'nl');
         $base = str_replace('\\', '/', __NAMESPACE__);
@@ -117,7 +106,11 @@ final class ModulesTest extends TestCase
             $files["$base/SliceController/compare.ts"],
         );
         self::assertArrayHasKey("$base/Frontend/Blog/Feed.ts", $files);
-        self::assertStringContainsString("'../../features/Store/Views'", $files['context.ts']);
+        self::assertStringContainsString(
+            "[/^\\.\\/features\\/([^\\/]+)\\/Views\\//, "
+            . "import.meta.glob<DefineComponent>('./features/*/Views/**/*.vue', {base: '../..', import: 'default'})]",
+            $files['context.ts'],
+        );
         self::assertStringContainsString('const defaultLocale = "nl"', $files['context.ts']);
         self::assertStringContainsString("import type { View } from './Billing/View'", $files["$base/Comparison.ts"]);
         self::assertStringContainsString(
@@ -167,37 +160,6 @@ final class ModulesTest extends TestCase
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('Incompatible localized signature');
         (new ContractGenerator())->generate($routes);
-    }
-
-    public function testNormalizerParityWithOfficialDump(): void
-    {
-        $directory = realpath(sys_get_temp_dir()) . '/liaison-parity-' . bin2hex(random_bytes(5));
-        $routes = new RouteCollection();
-        $routes->add('item', $this
-            ->route()
-            ->setHost('{tenant}.example.test')
-            ->setSchemes(['https'])
-            ->setDefault('id', 'home')
-            ->setRequirement('id', '[a-z]+'));
-        $filesystem = new Filesystem();
-        try {
-            (new RoutesDumper(new RouteNormalizer(), new TypeScriptRoutePrinter(), $filesystem))->dump(
-                $routes,
-                $directory,
-                false,
-            );
-            $normalized = json_encode(
-                (new RouteDefinitions())->normalize($routes->get('item') ?? throw new LogicException()),
-                JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
-            );
-            // Compare the adapter output literally against the official dumper, without parsing emitted JS.
-            self::assertStringContainsString(
-                '"item": ' . $normalized,
-                (string) file_get_contents($directory . '/index.js'),
-            );
-        } finally {
-            $filesystem->remove($directory);
-        }
     }
 }
 

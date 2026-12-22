@@ -20,7 +20,7 @@ abstract class FixtureTestCase extends WebTestCase
     protected const string DEMO_LOGIN = 'demo';
     protected const array VISIT = [
         'HTTP_X_INERTIA' => 'true',
-        'HTTP_X_INERTIA_VERSION' => 'fixture-v1:en',
+        'HTTP_X_INERTIA_VERSION' => ':en',
     ];
     protected const string DETAIL = '/projects/42';
     protected const string RENAME = '/projects/42/rename';

@@ -11,40 +11,42 @@ use Symfony\Component\Filesystem\Path;
 final readonly class ProjectLayout
 {
     public string $generated;
-    /** @var array<string, string> */
+    /** @var list<string> */
     public array $pages;
 
     /**
      * @param list<string> $dtos
-     * @param array<string, string> $pages
+     * @param list<string> $pages
      */
     public function __construct(
         public string $frontend = 'frontend',
-        ?string $generated = null,
         public array $dtos = [],
         array $pages = [],
         public bool $translations = false,
     ) {
-        $this->generated = $generated ?? "$frontend/generated";
-        $this->pages = $pages ?: ['*' => "$frontend/pages"];
-        $sources = [$frontend, ...array_values($this->pages), ...$dtos];
-        foreach ([$this->generated, ...$sources] as $path) {
-            if (
-                !preg_match('~^[\w@. -]+(?:/[\w@. -]+)*$~Du', $path)
-                || Path::canonicalize($path) !== $path
-                || str_starts_with($path, '..')
-            ) {
-                throw new InvalidArgumentException("Expected a project-relative Liaison directory, got '$path'.");
+        $this->generated = "$frontend/generated";
+        $this->pages = $pages ?: ["$frontend/pages"];
+        self::check($frontend, 'frontend_dir', '~^[\w@. -]+$~Du');
+        foreach (['page_dirs' => $this->pages, 'dto_dirs' => $dtos] as $option => $dirs) {
+            foreach ($dirs as $dir) {
+                self::check($dir, $option, '~^(?!.*\*\*)[\w@. *-]+$~Du');
+                if (Path::isBasePath(strtolower($this->generated), strtolower($dir))) {
+                    throw new InvalidArgumentException(
+                        "Move '$dir' out of $this->generated. Liaison deletes other files there.",
+                    );
+                }
             }
         }
-        foreach ($sources as $dir) {
-            if (Path::isBasePath(strtolower($this->generated), strtolower($dir))) {
-                throw new InvalidArgumentException("liaison.generated_dir must not contain source directory '$dir'.");
-            }
-        }
-        foreach (array_keys($this->pages) as $prefix) {
-            if ($prefix !== '*' && !preg_match('~^[\w-]+(?:/[\w-]+)*$~D', (string) $prefix)) {
-                throw new InvalidArgumentException("Invalid Liaison prefix '$prefix'. Use * for the root.");
+    }
+
+    private static function check(string $path, string $option, string $segment): void
+    {
+        foreach (explode('/', $path) as $name) {
+            if (!preg_match($segment, $name) || $name === '.' || $name === '..') {
+                throw new InvalidArgumentException(
+                    "Invalid folder '$path' in liaison.$option. Use a path from the project root, such as 'src/Dto'"
+                    . ($option === 'frontend_dir' ? '.' : ". A * matches one folder name, as in 'modules/*/Dto'."),
+                );
             }
         }
     }

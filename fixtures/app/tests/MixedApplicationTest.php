@@ -80,7 +80,7 @@ final class MixedApplicationTest extends FixtureTestCase
         $client->request('GET', self::DETAIL, server: ['HTTP_X_INERTIA_VERSION' => 'old'] + self::VISIT);
         self::assertResponseStatusCodeSame(409);
         self::assertResponseHeaderSame('X-Inertia-Location', 'http://localhost/projects/42');
-        self::assertResponseHeaderSame('X-Inertia-Version', 'fixture-v1:en');
+        self::assertResponseHeaderSame('X-Inertia-Version', ':en');
         self::assertFalse($client->getResponse()->headers->has('X-Inertia'));
     }
 
@@ -91,7 +91,7 @@ final class MixedApplicationTest extends FixtureTestCase
         $client->request('GET', '/projects', server: $french + self::VISIT);
         self::assertResponseStatusCodeSame(409);
         self::assertResponseHeaderSame('X-Inertia-Location', 'http://localhost/projects');
-        self::assertResponseHeaderSame('X-Inertia-Version', 'fixture-v1:fr');
+        self::assertResponseHeaderSame('X-Inertia-Version', ':fr');
         $client->request('GET', '/projects', server: $french);
         self::assertSelectorExists('html[lang="fr"]');
     }

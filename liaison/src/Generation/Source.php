@@ -10,6 +10,7 @@ use PHPStan\PhpDocParser\Parser\PhpDocParser;
 use PhpToken;
 use ReflectionClass;
 use ReflectionProperty;
+use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\TypeInfo\TypeContext\TypeContextFactory;
 
@@ -21,11 +22,15 @@ final readonly class Source
     ) {}
 
     /** @return iterable<class-string> */
-    public function dtos(string $directory): iterable
+    public function dtos(string $root, string $dir): iterable
     {
+        $directories = glob(addcslashes(Path::canonicalize($root), '*?[') . "/$dir", GLOB_ONLYDIR);
+        if (!$directories) {
+            throw new LogicException("Cannot find '$dir'. Check liaison.dto_dirs.");
+        }
         $files = (new Finder())
             ->files()
-            ->in($directory)
+            ->in($directories)
             ->name('*.php');
         foreach ($files as $file) {
             foreach (self::declarations($file->getContents()) as $name) {

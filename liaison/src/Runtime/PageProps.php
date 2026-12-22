@@ -15,13 +15,11 @@ final readonly class PageProps
     /**
      * @param array<string, mixed> $values
      * @param array<string, list<string>> $deferred
-     * @param array<string, array<string, mixed>> $live
      * @param list<string> $sharedKeys
      */
     private function __construct(
         public array $values,
         public array $deferred,
-        public array $live,
         public array $sharedKeys,
         public bool $partial,
     ) {}
@@ -55,7 +53,7 @@ final readonly class PageProps
 
         $selection = new PartialSelection($request, $component);
         $partial = $selection->partial;
-        $deferred = $live = [];
+        $deferred = [];
         foreach ($props as $key => $value) {
             if (!is_string($key) || trim($key) === '') {
                 throw new LogicException(
@@ -66,10 +64,6 @@ final readonly class PageProps
                 throw new LogicException(
                     "Page '$component' uses the reserved prop '$key'. Rename it in render() and defineProps().",
                 );
-            }
-            if ($value instanceof Live) {
-                $live[$key] = $value->metadata();
-                $props[$key] = $value = $value->provider;
             }
             if (!$value instanceof Deferred) {
                 continue;
@@ -86,13 +80,6 @@ final readonly class PageProps
         /** @var array<string, mixed> $props All top-level keys were validated above. */
         $values = $selection->apply($props, $normalize);
 
-        // Inertia merges listener metadata on partial reloads.
-        return new self(
-            $values,
-            $deferred,
-            $partial ? array_intersect_key($live, $values) : $live,
-            $sharedKeys,
-            $partial,
-        );
+        return new self($values, $deferred, $sharedKeys, $partial);
     }
 }

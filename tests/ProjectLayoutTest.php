@@ -15,24 +15,25 @@ final class ProjectLayoutTest extends TestCase
     {
         $layout = new ProjectLayout('ui/Customer Portal');
         self::assertSame('ui/Customer Portal/generated', $layout->generated);
-        self::assertSame(['*' => 'ui/Customer Portal/pages'], $layout->pages);
+        self::assertSame(['ui/Customer Portal/pages'], $layout->pages);
         self::assertSame([], $layout->dtos);
     }
 
-    /** @return iterable<string, array{string}> */
-    public static function unsafeOutput(): iterable
+    /** @return iterable<string, array{string, string}> */
+    public static function unsafeFolders(): iterable
     {
-        yield 'absolute' => ['/outside'];
-        yield 'traversal' => ['app/../other'];
-        yield 'frontend' => ['frontend'];
-        yield 'page ancestor' => ['modules'];
-        yield 'DTO ancestor' => ['src'];
+        yield 'absolute' => ['/outside', "Invalid folder '/outside'"];
+        yield 'traversal' => ['app/../other', "Invalid folder 'app/../other'"];
+        yield 'trailing slash' => ['modules/', "Invalid folder 'modules/'"];
+        yield 'recursive glob' => ['modules/**/Pages', 'A * matches one folder name'];
+        yield 'generated files' => ['Frontend/generated/Pages', "Move 'Frontend/generated/Pages'"];
     }
 
-    #[DataProvider('unsafeOutput')]
-    public function testRefusesUnsafeOutput(string $path): void
+    #[DataProvider('unsafeFolders')]
+    public function testRefusesUnsafeFolders(string $path, string $message): void
     {
         $this->expectException(InvalidArgumentException::class);
-        new ProjectLayout(generated: $path, dtos: ['src/Dto'], pages: ['Catalog' => 'modules/Catalog/UI']);
+        $this->expectExceptionMessage($message);
+        new ProjectLayout(pages: ['modules/*/Pages', $path]);
     }
 }

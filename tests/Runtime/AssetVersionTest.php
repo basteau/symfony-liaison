@@ -37,7 +37,6 @@ final class AssetVersionTest extends TestCase
                 ],
                 $assets->files('/portal'),
             );
-            self::assertSame('release', (new AssetVersion('release', $manifest))->current());
         } finally {
             unlink($manifest);
         }

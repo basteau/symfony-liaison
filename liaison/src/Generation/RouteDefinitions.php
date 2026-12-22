@@ -8,7 +8,6 @@ use Symfony\Component\Routing\Generator\UrlGenerator;
 use Symfony\Component\Routing\RequestContext;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
-use Symfony\UX\Router\RouteNormalizer;
 
 /** @internal Convert Symfony routes to the public @symfony/ux-router wire format. */
 final class RouteDefinitions
@@ -16,12 +15,8 @@ final class RouteDefinitions
     /** @return array{tokens: list<array<int, mixed>>, defaults: object, hostTokens: list<array<int, mixed>>, schemes: list<string>} */
     public function normalize(Route $route): array
     {
-        if (class_exists(RouteNormalizer::class)) {
-            return (new RouteNormalizer())->normalize($route);
-        }
-
-        // UX Router's PHP bundle requires PHP 8.4. Keep route matching and PCRE validation
-        // on the server when unavailable. Never serialize arbitrary controller defaults.
+        // UX Router's own normalizer requires PHP 8.4. Keep route matching and PCRE validation
+        // on the server. Never serialize arbitrary controller defaults.
         $compiled = $route->compile();
         /** @var list<string> $variables */
         $variables = $compiled->getVariables();

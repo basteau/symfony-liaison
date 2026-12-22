@@ -172,7 +172,6 @@ final class ContractGeneratorTest extends TestCase
         return new Route(
             $path,
             defaults: ['_controller' => Blog::class . '::' . $method, '_liaison' => true],
-            options: ['expose' => true],
             methods: [$verb],
         );
     }

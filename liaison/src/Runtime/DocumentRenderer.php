@@ -16,19 +16,21 @@ final readonly class DocumentRenderer
         private Environment $twig,
         private CsrfTokenManagerInterface $csrf,
         private SsrRenderer $renderer,
-        private DocumentOptions $options,
-        private AssetVersion $assets = new AssetVersion(),
+        private AssetVersion $assets,
+        private string $csrfId,
+        private string $template = '@Liaison/app.html.twig',
+        private bool $ssrEnabled = false,
     ) {}
 
     /** @param array<string, mixed> $page */
     public function render(Request $request, array $page, bool $main, ?bool $ssr): Response
     {
-        $render = ($ssr ?? $this->options->ssrEnabled) && $main && $request->isMethod('GET');
-        return new Response($this->twig->render($this->options->template, [
+        $render = ($ssr ?? $this->ssrEnabled) && $main && $request->isMethod('GET');
+        return new Response($this->twig->render($this->template, [
             'page' => $page,
             'assets' => $this->assets->files($request->getBasePath()),
             'ssr' => $render ? $this->renderer->render($page) : null,
-            'csrf' => $this->csrf->getToken($this->options->csrfId)->getValue(),
+            'csrf' => $this->csrf->getToken($this->csrfId)->getValue(),
         ]));
     }
 }

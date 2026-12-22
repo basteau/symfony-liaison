@@ -14,7 +14,15 @@ use Symfony\Component\Routing\RouteCollection;
 $collection = new RouteCollection();
 $collection->add('item', new Route('/items/{id}', ['id' => 'home']));
 $collection->add('named', new Route('/{query}/{fragment}'));
-$collection->add('host', new Route('/items/{id}', host: '{tenant}.example.test', schemes: ['https']));
+$collection->add(
+    'host',
+    new Route(
+        '/items/{id}',
+        requirements: ['id' => '\d+', 'tenant' => '[a-z]+'],
+        host: '{tenant}.example.test',
+        schemes: ['https'],
+    ),
+);
 $collection->add('localized.en', new Route('/items/{id}', ['_canonical_route' => 'localized', '_locale' => 'en']));
 $collection->add('localized.fr', new Route('/articles/{id}', ['_canonical_route' => 'localized', '_locale' => 'fr']));
 $context = new RequestContext('/sub', 'GET', 'origin.test', 'http', 8080, 8443);

@@ -1,4 +1,3 @@
 liaison:
-  version: fixture-v1
   ssr: false
   entrypoints_file: ""
