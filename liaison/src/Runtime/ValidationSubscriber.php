@@ -48,15 +48,17 @@ final readonly class ValidationSubscriber implements EventSubscriberInterface
 
         $key = $request->attributes->get('_liaison.input');
         $messages = ValidationErrors::messages($failure, $this->names, is_string($key) ? $key : null);
-        if ($request->attributes->get(RouteKind::class) === RouteKind::Json) {
+        if ($request->getRequestFormat() === 'json') {
             $errors = array_map(static fn(string $message): array => [$message], $messages);
             $event->setResponse(new JsonResponse(['errors' => $errors], 422));
 
             return;
         }
 
+        // An invalid query on a page has no form to return to. Keep Symfony's response.
         if (
-            $request->headers->get('X-Inertia') !== 'true'
+            $request->isMethodSafe()
+            || $request->headers->get('X-Inertia') !== 'true'
             || !$request->hasSession()
             || $request->attributes->getBoolean('_stateless')
         ) {

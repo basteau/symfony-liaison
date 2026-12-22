@@ -20,10 +20,29 @@ final class PageUrl
         return $request->getBaseUrl() . $request->getPathInfo() . $query;
     }
 
+    public static function isSameOrigin(Request $request, string $target): bool
+    {
+        $url = parse_url($target);
+        if ($url === false) {
+            return false;
+        }
+        if (!isset($url['host'])) {
+            return !isset($url['scheme']);
+        }
+
+        $scheme = strtolower($url['scheme'] ?? $request->getScheme());
+        return (
+            $scheme === $request->getScheme()
+            && strcasecmp($url['host'], $request->getHost()) === 0
+            && ($url['port'] ?? ($scheme === 'https' ? 443 : 80)) === (int) $request->getPort()
+        );
+    }
+
     /** Only send invalid submissions back to a local, participating GET page. */
     public static function referrer(Request $request, RouterInterface $router): ?string
     {
-        $target = $request->headers->get('Referer') ?? '';
+        // A strict Referrer-Policy trims or removes Referer, so the client also sends its page.
+        $target = $request->headers->get('X-Liaison-Page') ?? $request->headers->get('Referer') ?? '';
         $origin = $request->getSchemeAndHttpHost();
         if (str_starts_with($target, $origin . '/')) {
             $target = substr($target, strlen($origin));

@@ -96,6 +96,16 @@ final class PagePropsTest extends TestCase
         self::assertCount(1, $calls);
     }
 
+    public function testNestedDeferredPropNamesItsPath(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage("Prop 'project.activity' uses defer()");
+
+        PageProps::resolve(Request::create('/'), 'Projects/Show', [
+            'project' => ['activity' => new Deferred(static fn(): int => 1, 'default')],
+        ]);
+    }
+
     public function testNestedPartialSkipsExcludedProvidersAndSimilarNames(): void
     {
         $request = Request::create('/projects');

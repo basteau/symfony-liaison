@@ -45,21 +45,20 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
             }
         }
 
-        $reflection = $event->getControllerReflector();
-        $kind = RouteKind::classify($request->getMethod(), $request->getRequestFormat(), $reflection);
-        $request->attributes->set(RouteKind::class, $kind);
-
-        if ($kind === RouteKind::Action || $kind === RouteKind::Json) {
-            $input = MappedInput::forController($reflection, $request->getMethod());
-            if ($input instanceof MappedInput) {
-                $request->attributes->set('_liaison.input', $input->key);
-            }
+        $input = MappedInput::forController($event->getControllerReflector(), $request->getMethod());
+        if ($input instanceof MappedInput) {
+            $request->attributes->set('_liaison.input', $input->key);
         }
     }
 
     public function onView(ViewEvent $event): void
     {
-        if (!$event->isMainRequest() || $event->getRequest()->attributes->get(RouteKind::class) !== RouteKind::Json) {
+        $request = $event->getRequest();
+        if (
+            !$event->isMainRequest()
+            || !$request->attributes->getBoolean('_liaison')
+            || $request->getRequestFormat() !== 'json'
+        ) {
             return;
         }
 

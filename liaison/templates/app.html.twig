@@ -5,6 +5,8 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="liaison-csrf" content="{{ csrf }}">
         {% if ssr %}{{ ssr.head|raw }}{% endif %}
+        {# Inertia replaces this title when a page sets its own. #}
+        {% if not ssr or '<title' not in ssr.head %}<title>{% block title %}{{ page.props.liaison.host }}{% endblock %}</title>{% endif %}
         {% block stylesheets %}
             {% for href in assets.css|default([]) %}<link rel="stylesheet" href="{{ href }}">{% endfor %}
         {% endblock %}

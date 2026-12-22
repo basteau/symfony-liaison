@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Security;
 
-use Kuleuven\Liaison\Liaison;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -17,7 +16,6 @@ final readonly class LoginEntryPoint implements AuthenticationEntryPointInterfac
 {
     public function __construct(
         private UrlGeneratorInterface $urls,
-        private Liaison $liaison,
     ) {}
 
     public function start(Request $request, ?AuthenticationException $authException = null): Response
@@ -26,11 +24,6 @@ final readonly class LoginEntryPoint implements AuthenticationEntryPointInterfac
             return new JsonResponse(['message' => 'Sign in required.'], Response::HTTP_UNAUTHORIZED);
         }
 
-        $login = $this->urls->generate('login');
-        if ($request->attributes->getBoolean('_liaison') && $request->headers->has('X-Inertia')) {
-            return $this->liaison->location($login);
-        }
-
-        return new RedirectResponse($login);
+        return new RedirectResponse($this->urls->generate('login'));
     }
 }

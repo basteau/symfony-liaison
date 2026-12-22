@@ -12,9 +12,10 @@ final class MixedApplicationTest extends FixtureTestCase
         $client->request('GET', '/projects');
         self::assertResponseRedirects('/login');
         $client->request('GET', '/projects', server: self::VISIT);
+        self::assertResponseRedirects('/login');
+        $client->request('GET', '/login', server: self::VISIT);
         self::assertResponseStatusCodeSame(409);
-        self::assertResponseHeaderSame('X-Inertia-Location', '/login');
-        self::assertFalse($client->getResponse()->headers->has('X-Inertia'));
+        self::assertResponseHeaderSame('X-Inertia-Location', 'http://localhost/login');
 
         $client->request('GET', '/data/projects');
         self::assertResponseStatusCodeSame(401);
@@ -24,11 +25,13 @@ final class MixedApplicationTest extends FixtureTestCase
     public function testLegacyFlashAndApiAreIndependentOfLiaison(): void
     {
         $client = self::signIn();
-        $client->request('GET', '/legacy', server: self::VISIT);
-        self::assertSelectorTextSame('h1', 'Legacy page');
-        self::assertFalse($client->getResponse()->headers->has('X-Inertia'));
+        $client->request('GET', '/legacy');
         $client->submitForm('Add notice');
         self::assertResponseRedirects('/legacy');
+        // The visit becomes a document navigation without consuming Twig's flash message.
+        $client->request('GET', '/legacy?from=vue', server: self::VISIT);
+        self::assertResponseStatusCodeSame(409);
+        self::assertResponseHeaderSame('X-Inertia-Location', 'http://localhost/legacy?from=vue');
         $client->request('GET', '/projects', server: self::VISIT);
         self::assertArrayNotHasKey('flash', self::payload($client));
         $client->request('GET', '/legacy');
@@ -177,6 +180,46 @@ final class MixedApplicationTest extends FixtureTestCase
         );
         self::assertResponseStatusCodeSame(422);
         self::assertFalse($client->getResponse()->headers->has('Location'));
+    }
+
+    public function testValidationReturnsToThePageUnderAStrictReferrerPolicy(): void
+    {
+        $client = self::signIn();
+        $client->jsonRequest(
+            'POST',
+            self::RENAME,
+            ['name' => ''],
+            self::writeHeaders($client)
+            + self::VISIT
+            + [
+                'HTTP_REFERER' => 'http://localhost/',
+                'HTTP_X_LIAISON_PAGE' => self::DETAIL,
+            ],
+        );
+        self::assertResponseRedirects(self::DETAIL, 303);
+    }
+
+    public function testRedirectsDoNotDependOnTheDeclaredReturnType(): void
+    {
+        $client = self::signIn();
+        $headers = self::writeHeaders($client) + self::VISIT + ['HTTP_X_LIAISON_PAGE' => self::DETAIL];
+        $client->jsonRequest('POST', '/edge/opaque', ['name' => ''], $headers);
+        self::assertResponseRedirects(self::DETAIL, 303);
+        $client->jsonRequest('DELETE', '/edge/opaque', ['name' => 'Maple'], $headers);
+        self::assertResponseRedirects('/legacy', 303);
+    }
+
+    public function testListInputsReachTheControllerAsObjects(): void
+    {
+        $client = self::signIn();
+        $client->jsonRequest(
+            'POST',
+            '/edge/team',
+            ['members' => [['name' => 'ada'], ['name' => 'lin']]],
+            self::writeHeaders($client),
+        );
+        self::assertResponseIsSuccessful();
+        self::assertSame(['members' => [['name' => 'ADA'], ['name' => 'LIN']]], self::payload($client));
     }
 
     public function testViewerCannotRenameEvenWithValidCsrf(): void
