@@ -9,9 +9,9 @@ use Kuleuven\Liaison\Runtime\AssetVersion;
 use Kuleuven\Liaison\Runtime\DocumentOptions;
 use Kuleuven\Liaison\Runtime\DocumentRenderer;
 use Kuleuven\Liaison\Runtime\LiaisonSubscriber;
-use Kuleuven\Liaison\Runtime\RedirectSubscriber;
 use Kuleuven\Liaison\Runtime\SsrRenderer;
 use Kuleuven\Liaison\Runtime\ValidationSubscriber;
+use Kuleuven\Liaison\Runtime\VisitSubscriber;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -131,7 +131,7 @@ final class LiaisonBundle extends AbstractBundle
                 $csrfId,
             ])
             ->tag('kernel.event_subscriber');
-        $services->set(RedirectSubscriber::class)->tag('kernel.event_subscriber');
+        $services->set(VisitSubscriber::class)->tag('kernel.event_subscriber');
         $services
             ->set(ValidationSubscriber::class)
             ->args([

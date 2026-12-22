@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kuleuven\Liaison\Runtime;
 
 use Closure;
+use LogicException;
 use Symfony\Component\HttpFoundation\Request;
 
 /** @internal Filter before evaluating lazy props, then again for serialized DTO fields. */
@@ -69,21 +70,22 @@ final readonly class PartialSelection
         }
         foreach ($props as $name => $value) {
             $path = $prefix . $name;
-            $include = !$only;
-            foreach ($only as $candidate) {
-                if (str_starts_with($candidate . '.', $path . '.')) {
-                    $include = true;
-                    break;
-                }
-            }
-
-            if (!$include || in_array($path, $except, true)) {
+            $selected = array_filter($only, static fn(string $candidate): bool => str_starts_with(
+                $candidate . '.',
+                $path . '.',
+            ));
+            if ($only && !$selected || in_array($path, $except, true)) {
                 unset($props[$name]);
                 continue;
             }
 
             if ($value instanceof Closure) {
                 $value = $value();
+            }
+            if ($value instanceof Deferred || $value instanceof Live) {
+                throw new LogicException(
+                    "Prop '$path' uses defer() or live() inside another value. Move it to the top level of render().",
+                );
             }
             $props[$name] = is_array($value)
                 ? self::select($value, in_array($path, $only, true) ? [] : $only, $except, $path . '.')

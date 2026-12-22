@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Kuleuven\Liaison\Generation;
 
 use Kuleuven\Liaison\Runtime\MappedInput;
-use Kuleuven\Liaison\Runtime\RouteKind;
 
 /** @internal Determine the binding independently of URL generation. */
 final readonly class Transport

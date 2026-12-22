@@ -49,6 +49,8 @@ final class LiaisonTest extends TestCase
         self::assertSame(1, substr_count($html, 'data-page="app"'));
         self::assertSame(1, substr_count($html, 'id="app"'));
         self::assertSame($expected, str_contains($html, 'Rendered'));
+        self::assertStringContainsString($expected ? '<title>Page</title>' : '<title>localhost</title>', $html);
+        self::assertSame(1, substr_count($html, '<title>'));
         self::assertSame((int) $expected, $http->getRequestsCount());
     }
 

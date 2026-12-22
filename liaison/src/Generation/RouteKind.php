@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Runtime;
+namespace Kuleuven\Liaison\Generation;
 
 use ReflectionFunctionAbstract;
 use ReflectionNamedType;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 
-/** @internal Shared by runtime listeners and contract generation. */
+/** @internal Declared return types select the generated helper. The runtime never reads them. */
 enum RouteKind
 {
     case Page;
