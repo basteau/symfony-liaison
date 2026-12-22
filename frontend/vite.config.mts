@@ -10,7 +10,7 @@ export default defineConfig(({ isSsrBuild }) => ({
   // The output is outside the Vite root, so Vite only empties it on request.
   build: { assetsDir: ".", emptyOutDir: true },
   base: publicPath,
-  resolve: { tsconfigPaths: true, dedupe: ["vue", "@inertiajs/vue3"] },
+  resolve: { dedupe: ["vue", "@inertiajs/vue3"] },
   plugins: isSsrBuild
     ? [vue()]
     : [

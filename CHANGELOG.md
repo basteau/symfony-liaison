@@ -4,7 +4,7 @@ The top entry is the version of your copy. Breaking changes say what to change i
 
 ## Unreleased
 
-Nothing to change in your app.
+The `#liaison` imports moved from `paths` in `frontend/tsconfig.json` to `imports` in `frontend/package.json`. If you changed `paths`, for example for another namespace, move that change too. If you load pages from modules, keep your `paths` and `tsconfigPaths: true` in `vite.config.mts`.
 
 - Clearer docs, with complete examples.
 - Fixed: `action()` now has the right type for Inertia's `<Link>`.

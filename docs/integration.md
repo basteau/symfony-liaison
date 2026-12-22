@@ -29,7 +29,7 @@ For a nested folder such as `ui/web`, also change the paths back to the project 
 
 | To change | Edit |
 | --- | --- |
-| The `App\` namespace | `#liaison/*` in `frontend/tsconfig.json`, for example `["./generated/Company/Portal/*.ts"]` |
+| The `App\` namespace | `#liaison/*` under `imports` in `frontend/package.json`, for example `"./generated/Company/Portal/*.ts"` |
 | The location of `liaison/` | The Composer mapping. Keep `src/` and `templates/` together. |
 | The public asset folder | `outputPath` and `publicPath` in `vite.config.mts`, `.gitignore`, and `liaison.entrypoints_file` |
 
@@ -45,15 +45,19 @@ A `*` matches one folder, and that folder becomes the page prefix. `render('Cata
 
 TypeScript and Vite need to know about the folder too:
 
-1. In `frontend/tsconfig.json`, add `../modules/**/*.vue` to `include`. Add these entries to `paths`, so modules find the packages in `frontend/`:
+1. In `frontend/tsconfig.json`, add `../modules/**/*.vue` to `include`. Add `paths` to `compilerOptions`, so modules find the packages and generated files in `frontend/`:
 
    ```json
-   "vue": ["./node_modules/vue"],
-   "@inertiajs/vue3": ["./node_modules/@inertiajs/vue3"]
+   "paths": {
+     "vue": ["./node_modules/vue"],
+     "@inertiajs/vue3": ["./node_modules/@inertiajs/vue3"],
+     "#liaison": ["./generated/liaison.ts"],
+     "#liaison/*": ["./generated/App/*.ts"]
+   }
    ```
 
 2. Create `modules/tsconfig.json` with `{ "extends": "../frontend/tsconfig.json" }`.
-3. In `vite.config.mts`, watch the PHP files with `liaison({ watch: ['src', 'modules', 'config', 'translations'] })`.
+3. In `vite.config.mts`, add `tsconfigPaths: true` to `resolve`, and watch the PHP files with `liaison({ watch: ['src', 'modules', 'config', 'translations'] })`.
 
 ## Join a pnpm workspace
 
