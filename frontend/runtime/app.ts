@@ -1,5 +1,9 @@
 import { getInitialPageFromDOM } from "@inertiajs/core";
-import type { Page } from "@inertiajs/core";
+import type {
+  HeadManagerTitleCallback,
+  Page,
+  ProgressOptions,
+} from "@inertiajs/core";
 import { createInertiaApp } from "@inertiajs/vue3";
 import { camelize } from "vue";
 import type { App, Component, DefineComponent } from "vue";
@@ -20,6 +24,12 @@ export interface PageContext {
 export interface LiaisonOptions {
   pages: Record<string, () => Promise<DefineComponent>>;
   layout?: Component;
+  /** Add an app name to page titles, as in (title) => `${title} · My app`. */
+  title?: HeadManagerTitleCallback;
+  /** Style the loading bar, or pass false to hide it. */
+  progress?: ProgressOptions | false;
+  /** Install Vue plugins. Runs once per app, so also for every server-rendered page. */
+  setup?: (app: App) => void;
   createContext: (page: PageContext) => Promise<AppContext>;
 }
 
@@ -57,7 +67,7 @@ const warnMissingProps = (
 };
 
 export const preparePage = async (
-  { pages, layout, createContext }: LiaisonOptions,
+  { pages, layout, title, setup, createContext }: LiaisonOptions,
   { component, props }: Pick<Page, "component" | "props">
 ) => {
   const loadPage = (name: string) => {
@@ -82,6 +92,7 @@ export const preparePage = async (
 
   return {
     ...(layout && { layout: () => layout }),
+    ...(title && { title }),
     async resolve(name: string, page?: PageData) {
       const view = await (name === component ? initial : loadPage(name));
 
@@ -91,7 +102,10 @@ export const preparePage = async (
 
       return view;
     },
-    install: (app: App) => installLiaison(app, context),
+    install(app: App) {
+      installLiaison(app, context);
+      setup?.(app);
+    },
   };
 };
 
@@ -109,6 +123,7 @@ export const mount = async (options: LiaisonOptions): Promise<void> => {
   await createInertiaApp({
     page,
     ...view,
+    progress: options.progress,
     withApp: install,
   });
 };

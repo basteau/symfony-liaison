@@ -1,8 +1,10 @@
 /* oxlint-disable vitest/max-expects -- Lifecycle races require asserting each observable state transition. */
+import { setImmediate } from "node:timers/promises";
+
 import { http, HttpNetworkError, HttpResponseError } from "@inertiajs/core";
 import type { HttpRequestConfig, HttpResponse } from "@inertiajs/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createRenderer, createSSRApp, ref } from "vue";
+import { createRenderer, createSSRApp, nextTick, ref } from "vue";
 import { renderToString } from "vue/server-renderer";
 
 import { installLiaison } from "../../frontend/runtime/context.js";
@@ -105,6 +107,9 @@ const response = (
   headers: {},
 });
 
+// Let a settled request run through its promise chain.
+const flush = () => setImmediate();
+
 const controlled = () => {
   const requests: {
     config: HttpRequestConfig;
@@ -151,21 +156,21 @@ describe("JSON bindings", () => {
       expect(requests).toHaveLength(0);
     });
 
-    it("checks enabled first, debounces starts, skips delay on refetch and reuses an in-flight read", async () => {
+    it("checks enabled first, counts the debounce as loading and reuses an in-flight read", async () => {
       vi.useFakeTimers();
       const requests = controlled();
       const enabled = ref(false);
-      const term = ref("a");
-      const query = vi.fn<() => { q: string }>(() => ({ q: term.value }));
+      const query = vi.fn<() => { q: string }>(() => ({ q: "a" }));
 
-      const { value, unmount } = mount(() =>
+      const { value } = mount(() =>
         useQuery(endpoint, { query, enabled, debounce: 250 })
       );
 
       expect(query).not.toHaveBeenCalled();
-      enabled.value = true;
       expect(value.isLoading.value).toBeFalsy();
+      enabled.value = true;
       await vi.advanceTimersByTimeAsync(249);
+      expect(value.isLoading.value).toBeTruthy();
       expect(requests).toHaveLength(0);
       const first = value.refetch();
       expect(value.refetch()).toBe(first);
@@ -173,42 +178,61 @@ describe("JSON bindings", () => {
       expect(requests[0].config.url).toBe("/search?q=a");
       expect(requests[0].config.data).toBeUndefined();
       requests[0].resolve(response({ items: [] }));
-      await expect(first).resolves.toStrictEqual({ items: [] });
+      await expect(first).resolves.toStrictEqual({
+        ok: true,
+        data: { items: [] },
+      });
       expect(value.data.value).toStrictEqual({ items: [] });
-      unmount();
-      expect(value.data.value).toBeUndefined();
+      expect(value.isLoading.value).toBeFalsy();
     });
 
-    it("invalidates ignored aborts immediately and cannot publish stale success, errors or finally state", async () => {
-      vi.useFakeTimers();
+    it("sends one request when several inputs change together", async () => {
+      const requests = controlled();
+      const term = ref("a");
+      const enabled = ref(false);
+
+      mount(() =>
+        useQuery(endpoint, { query: () => ({ q: term.value }), enabled })
+      );
+      enabled.value = true;
+      term.value = "ab";
+      term.value = "abc";
+      await nextTick();
+      expect(requests.map(({ config }) => config.url)).toStrictEqual([
+        "/search?q=abc",
+      ]);
+    });
+
+    it("keeps the previous result until the next one arrives, then clears it when disabled", async () => {
       const requests = controlled();
       const term = ref("old");
 
-      const { value, unmount } = mount(() =>
-        useQuery(endpoint, { query: () => ({ q: term.value }), debounce: 250 })
+      const { value } = mount(() =>
+        useQuery(endpoint, {
+          query: () => ({ q: term.value }),
+          enabled: () => term.value !== "",
+        })
       );
 
-      const old = value.refetch();
+      requests[0].resolve(response({ items: ["old"] }));
+      await flush();
       term.value = "new";
-      expect(requests[0].config.signal?.aborted).toBeTruthy();
-      expect(value.isLoading.value).toBeFalsy();
-      const fresh = value.refetch();
-      requests[0].resolve(response({ errors: { q: ["obsolete"] } }, 422));
-      await expect(old).resolves.toBeUndefined();
-      expect(value.errors.value).toStrictEqual({});
+      await nextTick();
       expect(value.isLoading.value).toBeTruthy();
-      requests[1].resolve(response(null));
-      await expect(fresh).resolves.toBeNull();
-      expect(value.data.value).toBeNull();
-      const next = value.refetch();
-      unmount();
-      requests[2].resolve(response({ items: ["late"] }));
-      await expect(next).resolves.toBeUndefined();
+      expect(value.data.value).toStrictEqual({ items: ["old"] });
+      requests[1].resolve(response({ errors: { q: ["Too short"] } }, 422));
+      await flush();
       expect(value.data.value).toBeUndefined();
+      expect(value.errors.value).toStrictEqual({ q: "Too short" });
+      term.value = "";
+      await nextTick();
+      expect(value.errors.value).toStrictEqual({});
       expect(value.isLoading.value).toBeFalsy();
+      await expect(value.refetch()).resolves.toStrictEqual({ ok: false });
+      expect(requests).toHaveLength(2);
     });
 
-    it("discards late failures even when a query returns to the same URL", async () => {
+    it("ignores every late answer, even when a query returns to the same URL", async () => {
       const requests = controlled();
       const term = ref("first");
 
@@ -218,30 +242,32 @@ describe("JSON bindings", () => {
 
       const first = value.refetch();
       term.value = "second";
-      const second = value.refetch();
+      await nextTick();
+      expect(requests[0].config.signal?.aborted).toBeTruthy();
       term.value = "first";
-      const current = value.refetch();
+      await nextTick();
       requests[0].reject(new HttpNetworkError("Late failure"));
       requests[1].resolve(response({ items: ["stale"] }));
-      await Promise.all([first, second]);
-
+      await expect(first).resolves.toStrictEqual({ ok: false });
+      await flush();
       expect(value.failure.value).toBeUndefined();
       expect(value.data.value).toBeUndefined();
-      expect(value.refetch()).toBe(current);
+      expect(value.isLoading.value).toBeTruthy();
       requests[2].resolve(response({ items: ["current"] }));
-      await expect(current).resolves.toStrictEqual({ items: ["current"] });
+      await flush();
+      expect(value.data.value).toStrictEqual({ items: ["current"] });
+      const last = value.refetch();
       unmount();
-      await expect(value.refetch()).resolves.toBeUndefined();
-      expect(requests).toHaveLength(3);
+      requests[3].resolve(response({ items: ["late"] }));
+      await expect(last).resolves.toStrictEqual({ ok: false });
+      expect(value.data.value).toStrictEqual({ items: ["current"] });
+      expect(value.isLoading.value).toBeFalsy();
     });
 
-    it("normalizes resolved/thrown failures, clears when disabled and retries", async () => {
+    it("separates field errors, HTTP failures and empty results", async () => {
       const requests = controlled();
-      const enabled = ref(true);
 
-      const { value, unmount } = mount(() =>
-        useQuery(endpoint, { query: { q: "x" }, enabled })
-      );
+      const { value } = mount(() => useQuery(endpoint, { query: { q: "x" } }));
 
       let pending = value.refetch();
       requests[0].reject(
@@ -262,23 +288,15 @@ describe("JSON bindings", () => {
       requests[1].resolve({ status: 200, data: "not JSON", headers: {} });
       await pending;
       expect(value.failure.value).toStrictEqual({ status: 200 });
+      expect(value.errors.value).toStrictEqual({});
       pending = value.refetch();
-      requests[2].resolve({ status: 204, data: "", headers: {} });
-      await pending;
-      expect(value.failure.value).toStrictEqual({ status: 204 });
-      pending = value.refetch();
-      requests[3].reject(new HttpNetworkError("Offline"));
+      requests[2].reject(new HttpNetworkError("Offline"));
       await pending;
       expect(value.failure.value).toStrictEqual({ status: null });
-      enabled.value = false;
+      pending = value.refetch();
+      requests[3].resolve({ status: 204, data: "", headers: {} });
+      await expect(pending).resolves.toStrictEqual({ ok: true, data: null });
       expect(value.failure.value).toBeUndefined();
-      await expect(value.refetch()).resolves.toBeUndefined();
-      enabled.value = true;
-      expect(requests).toHaveLength(5);
-      requests[4].resolve(response({ items: ["retry"] }));
-      await value.refetch();
-      expect(value.data.value).toStrictEqual({ items: ["retry"] });
-      unmount();
     });
   });
 
@@ -288,12 +306,17 @@ describe("JSON bindings", () => {
       const { value, unmount } = mount(() => useMutation(mutation));
       expect(requests).toHaveLength(0);
       const pending = value.mutate({ compact: true });
-      await expect(value.mutate({ compact: false })).resolves.toBeUndefined();
+      await expect(value.mutate({ compact: false })).resolves.toStrictEqual({
+        ok: false,
+      });
       expect(requests).toHaveLength(1);
       unmount();
       expect(requests[0].config.signal).toBeUndefined();
       requests[0].resolve(response({ compact: true }));
-      await expect(pending).resolves.toStrictEqual({ compact: true });
+      await expect(pending).resolves.toStrictEqual({
+        ok: true,
+        data: { compact: true },
+      });
       expect(value.isLoading.value).toBeFalsy();
     });
   });

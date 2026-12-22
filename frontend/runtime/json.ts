@@ -52,6 +52,11 @@ const validation = (value: unknown): Record<string, string> | undefined => {
 };
 
 const normalize = <T, Input>(response: HttpResponse): JsonResult<T, Input> => {
+  if (response.status === 204) {
+    // SAFETY: Symfony answers void and null results with 204. Both have the generated type null.
+    return { kind: "success", data: null as T };
+  }
+
   let value: unknown;
 
   try {

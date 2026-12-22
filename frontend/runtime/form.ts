@@ -1,5 +1,9 @@
 /* oxlint-disable anti-slop/no-chained-type-assertions -- Internal type erasure bridges generated DTOs and the original Inertia reactive form; public signatures retain the precise fields. */
-import type { FormDataKeys, UseFormSubmitOptions } from "@inertiajs/core";
+import type {
+  FormDataKeys,
+  FormDataValues,
+  UseFormSubmitOptions,
+} from "@inertiajs/core";
 import { useForm as inertiaForm } from "@inertiajs/vue3";
 import type { InertiaFormProps } from "@inertiajs/vue3";
 import { reactive, shallowRef, toRef } from "vue";
@@ -18,7 +22,8 @@ type Fields<E extends Endpoint, Initial> = Pick<
   Extract<keyof Initial, keyof Body<E>>
 >;
 
-type State<T extends object> = Pick<
+/** Methods return nothing: chaining would expose Inertia's unbound submit methods. */
+type State<T extends object, Input> = Pick<
   InertiaFormProps<T>,
   | "isDirty"
   | "hasErrors"
@@ -31,6 +36,15 @@ type State<T extends object> = Pick<
 > & {
   reset: (...fields: FormDataKeys<T>[]) => void;
   clearErrors: (...fields: (FormDataKeys<T> | "_form")[]) => void;
+  resetAndClearErrors: (...fields: FormDataKeys<T>[]) => void;
+  setError: (errors: Validation<Input>) => void;
+  /** Without arguments, the current values become the defaults. */
+  defaults: {
+    (fields?: Partial<T>): void;
+    <K extends FormDataKeys<T>>(field: K, value: FormDataValues<T, K>): void;
+  };
+  /** Change the submitted body, for example to trim or combine fields. */
+  transform: (callback: (data: T) => Input) => void;
 };
 
 type Options<T> = Omit<UseFormSubmitOptions, "onError" | "method" | "url"> & {
@@ -38,7 +52,7 @@ type Options<T> = Omit<UseFormSubmitOptions, "onError" | "method" | "url"> & {
 };
 
 type Bound<E extends Endpoint, T extends object> = T &
-  State<T> & {
+  State<T, Body<E>> & {
     errors: Validation<Body<E>>;
     failure: Failure | undefined;
     submit: (...args: RouteArgs<E, Options<Body<E>>>) => void;
@@ -131,6 +145,10 @@ export const useForm = <
     clearErrors(...fields: FormDataKeys<object>[]) {
       form.clearErrors(...fields);
     },
+    resetAndClearErrors: form.resetAndClearErrors.bind(form),
+    setError: form.setError.bind(form),
+    defaults: form.defaults.bind(form),
+    transform: form.transform.bind(form),
     cancel: form.cancel.bind(form),
     submit,
   };

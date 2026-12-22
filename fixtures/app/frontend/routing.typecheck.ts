@@ -102,6 +102,29 @@ declare const optionalForm: Endpoint<
   false
 >;
 
+declare const upload: Endpoint<
+  undefined,
+  undefined,
+  { name: string } & { photo?: File | null },
+  undefined,
+  "form",
+  "post",
+  false
+>;
+
+export const uploadContract = () => {
+  const form = useForm(upload, { name: "", photo: null });
+  form.photo = new File([], "photo.png");
+  form.transform((data) => ({ ...data, name: data.name.trim() }));
+  form.setError({ photo: "Too large", _form: "Try again" });
+  form.defaults("name", "Oak");
+  form.defaults();
+  // @ts-expect-error A transformed body still needs every required field.
+  form.transform(({ photo }) => ({ photo }));
+  // @ts-expect-error Chaining would expose Inertia's unbound submit methods.
+  form.transform((data) => data).post("/other");
+};
+
 export const bindingContract = () => {
   const form = useForm(Projects.rename, { name: "" });
   useMutation(empty).mutate();

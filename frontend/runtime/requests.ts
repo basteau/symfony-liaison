@@ -57,6 +57,11 @@ interface RequestState<Result, Input> {
   isLoading: ShallowRef<boolean>;
 }
 
+/** Failures stay in the errors and failure refs, so `ok` only tells whether data arrived. */
+export type Outcome<Result> =
+  | { ok: true; data: Result }
+  | { ok: false; data?: undefined };
+
 const createRequest = <Result, Input>() => {
   const state: RequestState<Result, Input> = {
     data: shallowRef<Result>(),
@@ -71,33 +76,33 @@ const createRequest = <Result, Input>() => {
     state.failure.value = undefined;
   };
 
-  const send = async (
-    config: HttpRequestConfig
-  ): Promise<Result | undefined> => {
+  const send = async (config: HttpRequestConfig): Promise<Outcome<Result>> => {
     state.isLoading.value = true;
-    clearResult();
 
     try {
       const result = await requestJson<Result, Input>(config);
 
       // An HTTP adapter may settle even after the query has changed.
-      if (config.signal?.aborted) {
-        return;
+      if (config.signal?.aborted || result.kind === "cancelled") {
+        return { ok: false };
       }
+
+      // Keep the previous result on screen until this one replaces it.
+      clearResult();
 
       if (result.kind === "success") {
         state.data.value = result.data;
 
-        return result.data;
+        return { ok: true, data: result.data };
       }
 
       if (result.kind === "validation") {
         state.errors.value = result.errors;
-      }
-
-      if (result.kind === "failure") {
+      } else {
         state.failure.value = result.failure;
       }
+
+      return { ok: false };
     } finally {
       if (!config.signal?.aborted) {
         state.isLoading.value = false;
@@ -108,7 +113,7 @@ const createRequest = <Result, Input>() => {
   return { state, clearResult, send };
 };
 
-const idle = () => Promise.resolve(undefined);
+const idle = (): Promise<{ ok: false }> => Promise.resolve({ ok: false });
 
 export const useQuery = <E extends QueryEndpoint>(
   endpoint: E,
@@ -123,7 +128,7 @@ export const useQuery = <E extends QueryEndpoint>(
 
   let refetch: () => ReturnType<typeof send> = idle;
 
-  // Vue stops this watcher on unmount. Each URL owns its timer and in-flight read.
+  // Vue stops this watcher on unmount and runs it once when several inputs change together.
   onMounted(() => {
     watch(
       () =>
@@ -132,6 +137,8 @@ export const useQuery = <E extends QueryEndpoint>(
           : requestUrl(path, endpoint, options),
       (url, _, cleanup) => {
         if (url === undefined) {
+          clearResult();
+
           return;
         }
 
@@ -157,12 +164,12 @@ export const useQuery = <E extends QueryEndpoint>(
           controller.abort();
           refetch = idle;
           state.isLoading.value = false;
-          clearResult();
         });
 
         const delay = options?.debounce ?? 0;
 
         if (delay > 0) {
+          state.isLoading.value = true;
           timer = setTimeout(() => {
             void refetch();
           }, delay);
@@ -170,7 +177,7 @@ export const useQuery = <E extends QueryEndpoint>(
           void refetch();
         }
       },
-      { immediate: true, flush: "sync" }
+      { immediate: true }
     );
   });
 
@@ -189,9 +196,9 @@ export const useMutation = <E extends WriteEndpoint<"mutation">>(
 
   const mutate = async (
     ...[body]: [Body] extends [undefined] ? [body?: never] : [body: Body]
-  ) => {
+  ): Promise<Outcome<Wire<E>["result"]>> => {
     if (state.isLoading.value) {
-      return;
+      return { ok: false };
     }
 
     const url = requestUrl(path, endpoint, options);
