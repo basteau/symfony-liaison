@@ -1,6 +1,12 @@
 {
   "private": true,
   "type": "module",
+  "imports": {
+    "#liaison-runtime": "./runtime/index.ts",
+    "#liaison-server": "./runtime/server.ts",
+    "#liaison": "./generated/liaison.ts",
+    "#liaison/*": "./generated/App/*.ts"
+  },
   "scripts": {
     "generate": "php ../bin/console liaison:generate",
     "dev": "node --run generate && vite",

@@ -10,7 +10,6 @@ const publicPath = "/liaison/";
 export default defineConfig(({ isSsrBuild, mode }) => ({
   base: publicPath,
   build: { assetsDir: "." },
-  resolve: { tsconfigPaths: true },
   plugins:
     isSsrBuild || mode === "test"
       ? [vue()]
