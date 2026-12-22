@@ -81,9 +81,9 @@ final class LiaisonBundle extends AbstractBundle
 
         $services = $configurator->services();
         $services->set(SsrRenderer::class)->args([
+            $config['ssr_url'],
             service('http_client')->nullOnInvalid(),
             service('logger')->nullOnInvalid(),
-            $config['ssr_url'],
             $config['ssr_timeout'],
         ]);
 

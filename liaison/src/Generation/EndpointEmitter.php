@@ -20,16 +20,14 @@ final class EndpointEmitter
 
     /**
      * @param array<string, RouteFamily> $families
-     * @return array<string, string>
+     * @return iterable<string, string> Source by module path.
      */
-    public function emit(array $families, TypeScript $types): array
+    public function emit(array $families, TypeScript $types): iterable
     {
         $groups = [];
         foreach ($families as $name => $family) {
             $groups[$family->class][$family->controller->name][$name] = $family;
         }
-        $files = [];
-        $locations = [];
         foreach ($groups as $class => $methods) {
             $base = str_replace('\\', '/', $class);
             $exports = [];
@@ -42,14 +40,12 @@ final class EndpointEmitter
                     );
                 }
                 $path = "$base/$method.ts";
-                $source = $this->methodSource($path, $routes, $types, $location);
-                $this->put($files, $locations, $path, $source, "$class::$method ($location)");
+                yield $path => $this->methodSource($path, $routes, $types, $location);
                 $export = $method === '__invoke' ? 'default' : $method;
                 $exports[] = "export { default as $export } from './" . basename($base) . "/$method'";
             }
-            $this->put($files, $locations, "$base.ts", implode("\n", $exports), $class);
+            yield "$base.ts" => implode("\n", $exports) . "\n";
         }
-        return $files;
     }
 
     /** @param non-empty-array<string, RouteFamily> $routes */
@@ -72,18 +68,7 @@ final class EndpointEmitter
         }
         $parts[] = $single ? 'export default endpoint' : 'export default { ' . implode(', ', $entries) . ' } as const';
 
-        return "import type { Endpoint } from '#liaison-runtime'\n" . $module->imports() . implode("\n", $parts);
-    }
-
-    /** @param array<string, string> $files @param array<string, string> $locations */
-    private function put(array &$files, array &$locations, string $path, string $source, string $location): void
-    {
-        $key = strtolower($path);
-        if (isset($locations[$key])) {
-            throw new LogicException("Conflicting module $path: {$locations[$key]} and $location.");
-        }
-        $locations[$key] = $location;
-        $files[$path] = $source . "\n";
+        return "import type { Endpoint } from '#liaison-runtime'\n" . $module->imports() . implode("\n", $parts) . "\n";
     }
 
     private function location(ReflectionMethod $method): string

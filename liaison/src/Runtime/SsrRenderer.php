@@ -13,9 +13,9 @@ use UnexpectedValueException;
 final readonly class SsrRenderer
 {
     public function __construct(
+        private string $url,
         private ?HttpClientInterface $http = null,
         private ?LoggerInterface $logger = null,
-        private ?string $url = null,
         private float $timeout = 1.0,
     ) {}
 
@@ -25,9 +25,6 @@ final readonly class SsrRenderer
      */
     public function render(array $page): ?array
     {
-        if (!$this->url) {
-            return null;
-        }
         if (!$this->http) {
             $this->logger?->warning('Install symfony/http-client to enable Liaison SSR.');
 
