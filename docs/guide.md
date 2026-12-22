@@ -1,10 +1,8 @@
 # Liaison developer guide
 
-Complete [Getting started](getting-started.md) first. This guide covers follow-up features, customization and deployment. Run PHP commands from the Symfony root and frontend commands from `frontend/` unless noted.
+Start with [Getting started](getting-started.md) for your first page. Unless noted, run commands from the **Symfony project root**. Only create `config/packages/liaison.yaml` when you need to change a default.
 
-[Routes](#routing-and-imports) · [Page data](#page-data) · [Forms and JSON](#forms-and-json-requests) · [Configuration](#custom-folders-and-namespaces) · [Builds](#existing-workflows) · [Translations](#translations) · [SSR](#server-rendering)
-
-For optional settings, create `config/packages/liaison.yaml` and group them under `liaison`.
+[Routes](#routing-and-imports) · [Page data](#page-data) · [Forms and JSON](#forms-and-json-requests) · [Folders](#custom-folders-and-namespaces) · [Builds](#existing-workflows) · [Translations](#translations) · [SSR](#server-rendering) · [Deployment](#deployment) · [Demo](#run-the-example)
 
 ## Routing and imports
 
@@ -60,7 +58,7 @@ For a service ID, keep your `controller` and set `liaison_controller` in `option
 
 - **Missing route** — Run `php bin/console debug:router`. Check the controller directory, route loader, prefixes and locale.
 - **Wrong controller** — Run `php bin/console router:match /liaison-demo` with the actual path. Check route order and catch-alls.
-- **Missing import** — Check both flags with `php bin/console debug:router liaison_demo`. Run `pnpm run generate` and compare the generated path with your [TypeScript aliases](../frontend/tsconfig.json).
+- **Missing import** — Check both flags with `php bin/console debug:router liaison_demo`. Run `pnpm --dir frontend run generate` and compare the generated path with your [TypeScript aliases](../frontend/tsconfig.json).
 
 ## Page data
 
@@ -75,7 +73,7 @@ return $liaison->render('Projects/Show', [
 
 A closure skips work on partial reloads that omit the prop. `defer()` loads it after the first render. Mark deferred props optional in `defineProps` and wrap their content in Inertia’s `<Deferred>`.
 
-- **Types** — Set `dto_dirs: [src/Dto/Frontend]` under `liaison` for [page DTOs](../fixtures/app/src/Dto/Frontend). Use typed public properties. Annotate arrays with `list<Item>` or `list<\App\Dto\Item>` if an import fails to resolve. Mapped request DTOs and JSON return types are discovered automatically.
+- **Types** — For [page data transfer objects (DTOs)](../fixtures/app/src/Dto/Frontend), set `dto_dirs: [src/Dto/Frontend]` under `liaison` in `config/packages/liaison.yaml`. Discovery uses PHP’s tokenizer extension, enabled by default. Use typed public properties and annotate lists with `list<Item>` or `list<\App\Dto\Item>`. Liaison discovers mapped request DTOs and JSON return types automatically.
 - **Shared data** — Implement [SharedProps](../liaison/src/SharedProps.php) on an autoconfigured service. Share only browser-safe values. Reserve `errors` and `liaison`.
 - **Flash** — Before redirecting, call `$this->addFlash('liaison', ['saved' => true])` in an `AbstractController`. Read `usePage().flash.saved` on the next full visit.
 - **Layout** — Register a [persistent layout](../fixtures/app/frontend/layouts/AppLayout.vue) with [`defineLiaison({ layout: AppLayout })`](../fixtures/app/frontend/liaison.ts) in `frontend/liaison.ts`.
@@ -118,14 +116,22 @@ For expired sessions, see how the [demo login entry point](../fixtures/app/src/S
 
 ## Custom folders and namespaces
 
-If `frontend/` is taken, copy it as `web/` or another unused directory outside the public web root. Set the project-relative path in `config/packages/liaison.yaml`.
+If the [copy step](getting-started.md#2-copy-the-starter-into-your-app) stopped because you already have `frontend/`, use `web/` instead. First check that `liaison/`, `web/` and `public/liaison/` are free. Keep source folders outside the public web root.
+
+```sh
+git clone --depth 1 git@github.com:basteau/symfony-liaison.git ../liaison-starter &&
+  cp -R ../liaison-starter/liaison . &&
+  cp -R ../liaison-starter/frontend web
+```
+
+Continue with [PHP dependencies](getting-started.md#3-install-the-php-dependencies). **After registering the bundle**, set the project-relative path in `config/packages/liaison.yaml`:
 
 ```yaml
 liaison:
   frontend_dir: web
 ```
 
-Run frontend commands from `web/`. Pages and generated files follow automatically. Update any explicit paths in CI and translation settings.
+Replace `frontend` with `web` in paths and commands, for example `pnpm --dir web install`. Pages and generated files follow automatically. Update explicit paths in CI and translation settings.
 
 For a nested folder such as `ui/web/`, set `frontend_dir: ui/web` and adjust the paths back to the Symfony root.
 
@@ -160,7 +166,7 @@ The same rules apply to generated files outside `frontend/`. For `modules/genera
 
 The [scripts](../frontend/package.json) work with pnpm, npm, Yarn and Bun. Keep Node.js installed. For example, with npm run `npm install` and `npm run build` in `frontend/`.
 
-- **Independent frontend** — If a parent `pnpm-workspace.yaml` exists, run `pnpm install --ignore-workspace`. Use the same flag for `pnpm add` and CI installs. For Yarn, create an empty `frontend/yarn.lock` before the first install.
+- **Independent frontend** — If a parent `pnpm-workspace.yaml` exists, run `pnpm --dir frontend install --ignore-workspace`. Use the same flag for `pnpm add` and CI installs. For Yarn, create an empty `frontend/yarn.lock` before the first install.
 - **Shared workspace** — Include `frontend` in the workspace packages, install from the workspace root and commit its lockfile.
 
 ## Existing workflows
@@ -178,38 +184,69 @@ The [scripts](../frontend/package.json) work with pnpm, npm, Yarn and Bun. Keep 
 | --- | --- |
 | Unknown `liaison` command | Verify the Composer mapping and bundle registration. Run `composer dump-autoload` and `php bin/console cache:clear`. |
 | Generation fails | Run `php bin/console liaison:generate` from the Symfony root. Check the PHP path used by `generate`. |
-| Missing manifest or stopped Vite server | Run `pnpm run build`. Check that PHP can read `public/liaison/entrypoints.json`. |
+| Missing manifest or stopped Vite server | Run `pnpm --dir frontend run build`. Check that PHP can read `public/liaison/entrypoints.json`. |
 | Blank page | Open the Symfony URL and check failed asset requests. Verify `publicPath` and the [Vite server settings](https://vite.dev/config/server-options). |
 
 ## Translations
 
-Translations are optional and disabled by default. The demo enables them, but the starter does not include Symfony UX Translator.
-
-To enable translations, install Symfony UX Translator 3, which requires PHP 8.4+. Run both commands from the Symfony root.
+The demo enables translations. To add them to the starter, install Symfony UX Translator 3 (PHP 8.4+):
 
 ```sh
 composer require symfony/translation 'symfony/ux-translator:^3.9'
 pnpm --dir frontend add '@symfony/ux-translator@^3.9' 'intl-messageformat@^10.5.11'
 ```
 
-1. Set `translations: true` under `liaison` in `config/packages/liaison.yaml`. Without Flex, [register the translator bundle](../fixtures/app/config/bundles.php).
-2. In `config/packages/ux_translator.yaml`, use the [demo’s `ux_translator` settings](../fixtures/app/config/packages/liaison.yaml) to export only public `ui.*` messages to `%kernel.project_dir%/frontend/generated/translations`.
-3. In `frontend/package.json`, set `generate` to `php ../bin/console ux:translator:warm-cache && php ../bin/console liaison:generate`.
-4. Add `ui.greeting: "Hello, %name%!"` to `translations/messages.en.yaml`.
+Set `translations: true` under `liaison` in **`config/packages/liaison.yaml`**. Without Flex, [register the translator bundle](../fixtures/app/config/bundles.php).
 
-In Vue setup, import `useTranslator` from `#liaison` and call `const { trans } = useTranslator()`. Render `{{ trans('ui.greeting', { '%name%': 'Ada' }) }}` in the template. Run `pnpm run build` and check for **Hello, Ada!** on the English page.
+In **`config/packages/ux_translator.yaml`**, replace the default `ux_translator` block. Flex points it at `var/translations`; Liaison needs the files in its generated folder. Only export messages safe to send to the browser.
+
+```yaml
+ux_translator:
+  dump_directory: '%kernel.project_dir%/frontend/generated/translations'
+  domains: [messages]
+  keys_patterns: ['ui.*']
+```
+
+In **`frontend/package.json`**, replace `scripts.generate` so Symfony exports the messages before generating types:
+
+```json
+"generate": "php ../bin/console ux:translator:warm-cache && php ../bin/console liaison:generate"
+```
+
+Add `ui.greeting: "Welcome, %name%!"` to **`translations/messages.en.yaml`**. In `About.vue`, add these lines to `<script setup>`:
+
+```ts
+import { useTranslator } from '#liaison'
+
+const { trans } = useTranslator()
+```
+
+Replace the heading in `<template>` and run `pnpm --dir frontend run build`. The English page should now say **Welcome, Ada!** when the controller passes `Ada`.
+
+```vue
+<h1>{{ trans('ui.greeting', { '%name%': name }) }}</h1>
+```
 
 Use an ordinary link to switch languages. When the locale changes during an Inertia visit, Liaison reloads the document to refresh translations and localized links.
 
 ## Server rendering
 
-Server rendering is optional and disabled by default. Without it, Vue renders pages in the browser and no Node.js server is needed at runtime.
+By default, Vue renders pages in the browser. To include the rendered HTML in the first response, install `symfony/http-client` with Composer and set `ssr: true` under `liaison` in `config/packages/liaison.yaml`.
 
-1. Run `composer require symfony/http-client` and set `ssr: true` under `liaison` in `config/packages/liaison.yaml`.
-2. From `frontend/`, run `pnpm run build`, `pnpm run build:ssr` and `pnpm run ssr`.
-3. Open `/liaison-demo` directly and look for `data-server-rendered` in the page source. Stop the renderer and reload to verify browser fallback.
+```sh
+composer require symfony/http-client
+pnpm --dir frontend run build
+pnpm --dir frontend run build:ssr
+pnpm --dir frontend run ssr
+```
 
-To skip SSR for one page, return `$liaison->render('About', ssr: false)`.
+Open `/liaison-demo` and look for `data-server-rendered` in the page source. Stop the renderer and reload to check that Vue still renders the greeting in the browser.
+
+To skip SSR for this page only, keep its props and add `ssr: false`:
+
+```php
+return $liaison->render('About', ['name' => 'Ada'], ssr: false);
+```
 
 ## Deployment
 
@@ -223,7 +260,7 @@ pnpm --dir frontend run typecheck
 
 **Separate build stages** — Run `php bin/console liaison:generate` in the PHP stage after any translation warmup. Pass `frontend/generated/` to the Node stage. Replace `pnpm --dir frontend run build` with `pnpm --dir frontend exec vite build` to skip PHP.
 
-Deploy `public/liaison/` including the manifest. For SSR, also deploy `frontend/dist/`, package files and runtime dependencies. Run `node dist/ssr.js` from `frontend/`. Keep the renderer private. Its default address is `127.0.0.1:13714`.
+Deploy `public/liaison/` including the manifest. For SSR, also run `pnpm --dir frontend run build:ssr` in the Node build stage and deploy `frontend/dist/`, package files and runtime dependencies. Run `node dist/ssr.js` from `frontend/`. Keep the renderer private. Its default address is `127.0.0.1:13714`.
 
 ## Maintenance
 
