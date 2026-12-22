@@ -1,29 +1,21 @@
 # Symfony Liaison
 
-Add Vue 3 pages to a Symfony application one route at a time. Symfony handles routing, validation and access control. Inertia v3 connects each controller to its Vue page, without a separate API for page rendering.
+Add Vue 3 pages to a Symfony app one route at a time. Keep your existing Twig pages and asset build. Symfony still handles routing, validation and access control.
 
-**[Get started →](docs/getting-started.md)** Set up Liaison in an existing or minimal new Symfony project, then create your first page.
+**[Get started](docs/getting-started.md)** with a new or existing Symfony app, or [try the demo](docs/guide.md#run-the-example).
 
-## How it works
+## From controller to Vue page
 
-A Symfony controller calls `$liaison->render('About', $props)`. Liaison loads `frontend/pages/About.vue` and passes those props to it. The first request loads a complete HTML document; subsequent Inertia visits update the Vue page without reloading the document.
+```php
+return $liaison->render('About', ['name' => 'Ada']);
+```
 
-Liaison also generates TypeScript modules from exposed Symfony routes and PHP DTOs. Import controller methods in Vue for typed URLs, forms and JSON requests. Symfony remains the source of truth for routes and request validation.
+This renders `frontend/pages/About.vue` with a `name` prop. Symfony serves the initial HTML document. On subsequent visits between Vue pages, Inertia v3 updates the page without a full reload. You don’t need a separate API to pass data to the page.
 
-## Adopt it at your own pace
+Liaison also generates TypeScript imports from Symfony routes and PHP data classes. Use them in Vue to build links, submit forms and make JSON requests without repeating URL patterns or field definitions.
 
-Keep existing Twig pages, layouts and asset builds. Enable Liaison only on the routes you choose, and use ordinary links when moving between Twig and Vue.
+## What lives in your app
 
-Liaison is a **copy-in starter**: its PHP bundle and Vue runtime live in your application, where you can read and change them. Composer and your JavaScript package manager install their dependencies. There is no separate Liaison package to install.
+You copy two folders into your project: [the PHP bundle and Twig template](liaison/) and [the Vue runtime and Vite build](frontend/). You own the source and decide which updates to bring in. By default, Vue runs in the browser and Node.js is only needed for development and builds.
 
-The default setup renders Vue in the browser. Translations and server-side rendering are optional; a Node.js server is only needed in production if you enable server-side rendering.
-
-## Where to go next
-
-| Goal | Read |
-| --- | --- |
-| Set up Liaison and build a first page | [Getting started](docs/getting-started.md) |
-| Add navigation, page data, forms and JSON requests | [Developer guide](docs/guide.md) |
-| Change folders or fit an existing build | [Customization](docs/guide.md#custom-folders-and-namespaces) · [Existing workflows](docs/guide.md#existing-workflows) |
-| Try the full demo application | [Run the example](docs/guide.md#run-the-example) |
-| Deploy or maintain your copy | [Deployment](docs/guide.md#deployment) · [Maintenance](docs/guide.md#maintenance) |
+The [developer guide](docs/guide.md) covers navigation, forms, [custom folders](docs/guide.md#custom-folders-and-namespaces), [server rendering](docs/guide.md#server-rendering) and [deployment](docs/guide.md#deployment).
