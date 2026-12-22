@@ -4,7 +4,6 @@ import { useForm as inertiaForm } from "@inertiajs/vue3";
 import type { InertiaFormProps } from "@inertiajs/vue3";
 import { reactive, shallowRef, toRef } from "vue";
 
-import { csrfHeaders } from "./csrf.js";
 import type { Endpoint, WriteEndpoint } from "./endpoint.js";
 import type { Failure, Validation } from "./json.js";
 import { useRouter } from "./routing.js";
@@ -86,7 +85,6 @@ export const useForm = <
       { method: endpoint.method, url },
       {
         ...options,
-        headers: { ...options.headers, ...csrfHeaders(url) },
         onStart(visit) {
           failure.value = undefined;
 

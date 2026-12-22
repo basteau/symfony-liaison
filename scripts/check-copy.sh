@@ -64,7 +64,7 @@ grep -q 'Legacy page' ../before
 
 # Copy tracked working files so this check also covers uncommitted edits.
 (cd "$root" && git ls-files -z liaison frontend | tar -cf - --null -T -) | tar -xk
-composer require symfony/security-csrf symfony/serializer symfony/validator symfony/property-access symfony/type-info
+composer require symfony/security-csrf symfony/serializer-pack symfony/validator symfony/type-info
 php <<'PHP'
 <?php
 $composer = json_decode(file_get_contents('composer.json'), flags: JSON_THROW_ON_ERROR);
@@ -95,6 +95,9 @@ cmp ../before ../after
     pnpm install --no-frozen-lockfile
     pnpm exec tsc --noEmit --project ../tsconfig.json
     pnpm run build
+    touch ../public/liaison/stale.js
+    pnpm run build
+    test ! -e ../public/liaison/stale.js
     pnpm run typecheck
     pnpm run build:ssr
     test -f generated/App/Controller/LiaisonDemoController.ts

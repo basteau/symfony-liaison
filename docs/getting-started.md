@@ -43,8 +43,8 @@ Check for `liaison/src/LiaisonBundle.php` and `frontend/package.json`. Your app 
 Twig renders the initial document. The other components handle CSRF checks, serialization, validation and type discovery. In an existing app, omit packages you already require at compatible versions and review Flex’s changes.
 
 ```sh
-composer require symfony/twig-bundle symfony/security-csrf symfony/serializer \
-  symfony/validator symfony/property-access symfony/type-info
+composer require symfony/twig-bundle symfony/security-csrf symfony/serializer-pack \
+  symfony/validator symfony/type-info
 ```
 
 ### 4. Register the local PHP bundle
