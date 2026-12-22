@@ -20,8 +20,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { symfony: "7.4", php: "8.2", node: "24.15.0" }
-          - { symfony: "8.2", php: "8.5", node: "26" }
+          - {
+              symfony: "7.4",
+              php: "8.2",
+              node: "24.15.0",
+              folder: frontend,
+              manager: pnpm,
+            }
+          - {
+              symfony: "8.2",
+              php: "8.5",
+              node: "26",
+              folder: web,
+              manager: npm,
+            }
     steps:
       - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
@@ -32,7 +44,20 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - uses: pnpm/action-setup@v6
-      - run: bash scripts/check-copy.sh ${{ matrix.symfony }}
+      - run: bash scripts/check-copy.sh ${{ matrix.symfony }} ${{ matrix.folder }} ${{ matrix.manager }}
+
+  # The lock file needs a newer PHP. An update on 8.2 resolves to Symfony 7.4.
+  oldest-php:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          coverage: none
+      - run: composer update --no-interaction --no-progress
+      - run: vendor/bin/phpunit
 
   workspace:
     runs-on: ubuntu-latest
