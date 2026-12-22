@@ -1,6 +1,7 @@
 {
   "name": "@kuleuven/liaison-fixture",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "php:deps": "test -f vendor/autoload.php || composer install --no-interaction",

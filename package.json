@@ -1,6 +1,7 @@
 {
   "name": "@kuleuven/liaison-workspace",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "setup": "composer install && composer --working-dir=fixtures/app install",
@@ -15,7 +16,7 @@
     "test:browser": "pnpm run build && pnpm --dir fixtures/app run test:browser",
     "fix": "vendor/bin/mago fmt && pnpm exec ultracite fix",
     "test:copy": "bash scripts/check-copy.sh",
-    "release:check": "pnpm run check && pnpm --dir fixtures/app run test:browser && pnpm run test:copy"
+    "release:check": "pnpm run check && pnpm --dir fixtures/app run test:browser && pnpm run test:copy && pnpm run test:copy 8.2 web npm"
   },
   "devDependencies": {
     "@inertiajs/core": "^3.11.0",
