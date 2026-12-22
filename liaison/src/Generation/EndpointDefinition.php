@@ -36,7 +36,6 @@ final class EndpointDefinition
                 'variables' => array_keys($variables),
                 'localized' => $localized,
                 'routes' => $definitions,
-                ...($diagnostic ? ['diagnostic' => $diagnostic] : []),
             ],
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
         );

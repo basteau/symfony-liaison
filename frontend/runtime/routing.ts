@@ -28,6 +28,12 @@ export type RouteArgs<E extends Endpoint, O = UrlOptions<E>> = [
       : [params: Wire<E>["params"], options: O]
     : [params: Wire<E>["params"], ...options: OptionsArgs<O>];
 
+/** Inertia's <Link>, <Form> and router.visit() accept this in place of a URL. */
+interface Action<Method> {
+  method: Method;
+  url: string;
+}
+
 export interface RoutingContext {
   routing: Partial<RequestContext>;
   defaultLocale: string;
@@ -102,7 +108,10 @@ export const bindRouter = ({ routing, defaultLocale }: RoutingContext) => {
   >(
     endpoint: E,
     ...args: RouteArgs<NoInfer<E>>
-  ) => ({ method: endpoint.method, url: resolve(false, endpoint, args) });
+  ): Action<E["method"]> => ({
+    method: endpoint.method,
+    url: resolve(false, endpoint, args),
+  });
 
   return { path, url, action };
 };

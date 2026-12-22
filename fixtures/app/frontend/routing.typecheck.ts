@@ -1,3 +1,5 @@
+import type { UrlMethodPair } from "@inertiajs/core";
+
 import { useRouter, useForm, useQuery, useMutation } from "#liaison";
 import type { Endpoint } from "#liaison-runtime";
 import * as Projects from "#liaison/Controller/Projects/ProjectsController";
@@ -58,7 +60,8 @@ export const routingContract = () => {
   path(Projects.index);
   path(Projects.index, { query: { page: 2 }, fragment: "results" });
   url(Projects.show, { id: "42" });
-  action(Projects.rename, { id: "42" });
+  // Inertia's <Link> accepts this as its href.
+  action(Projects.rename, { id: "42" }) satisfies UrlMethodPair;
   path(defaultRoute);
   path(defaultRoute, {}, { locale: "fr" });
   path(

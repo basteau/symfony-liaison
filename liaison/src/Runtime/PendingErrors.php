@@ -39,7 +39,7 @@ final class PendingErrors
             return null;
         }
 
-        // A poll or live refresh may race the redirect. Document reloads have no Inertia headers.
+        // A poll may race the redirect. Document reloads have no Inertia headers.
         if ($request->headers->get('X-Inertia') === 'true') {
             $selection = self::selection($request);
             $matches = $partial

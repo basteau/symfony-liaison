@@ -16,7 +16,6 @@ export interface Endpoint<
   readonly variables: readonly string[];
   readonly localized: Localized;
   readonly routes: Routes;
-  readonly diagnostic?: string;
   readonly __types?: {
     params: Params;
     query: Query;

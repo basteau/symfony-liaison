@@ -110,7 +110,7 @@ final class LiaisonTest extends TestCase
             new DocumentRenderer(
                 $twig,
                 $csrf,
-                new SsrRenderer($http, url: 'http://localhost:13714'),
+                new SsrRenderer('http://localhost:13714', $http),
                 new AssetVersion(),
                 'submit',
                 ssrEnabled: $ssrEnabled,

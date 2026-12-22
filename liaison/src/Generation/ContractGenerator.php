@@ -42,28 +42,34 @@ final class ContractGenerator
             }
         }
         $emitter = new EndpointEmitter($root);
-        $modules = $emitter->emit((new Discovery())->discover($routes), $types);
+        $files = $this->runtime($defaultLocale);
+        self::add($files, $emitter->emit((new Discovery())->discover($routes), $types));
         $this->diagnostics = $emitter->diagnostics;
         if ($types->problems) {
             throw new LogicException(
                 "Cannot generate these types:\n- " . implode("\n- ", array_unique($types->problems)),
             );
         }
-
-        $files = [];
-        $owners = [];
-        foreach ([$this->runtime($defaultLocale), $modules, $types->modules()] as $group) {
-            foreach ($group as $path => $content) {
-                $key = strtolower($path);
-                if (array_key_exists($key, $owners)) {
-                    throw new LogicException("Conflicting generated modules: {$owners[$key]} and {$path}.");
-                }
-                $owners[$key] = $path;
-                $files[$path] = $content;
-            }
-        }
+        self::add($files, $types->modules());
         ksort($files);
         return $files;
+    }
+
+    /**
+     * @param array<string, string> $files
+     * @param iterable<string, string> $modules
+     */
+    private static function add(array &$files, iterable $modules): void
+    {
+        $taken = array_change_key_case($files);
+        foreach ($modules as $path => $source) {
+            // Paths that only differ in case are one file on macOS and Windows.
+            $key = strtolower($path);
+            if (isset($taken[$key])) {
+                throw new LogicException("Two classes or methods generate the same file, $path. Rename one of them.");
+            }
+            $taken[$key] = $files[$path] = $source;
+        }
     }
 
     /** @return array<string, string> */
