@@ -2,7 +2,7 @@
 
 Read only the sections you need. Each one covers a setup that differs from [Getting started](getting-started.md). Run commands from the Symfony project root. Setups marked **untested** should work, but nobody has tried them yet.
 
-[Another folder](#use-another-folder) · [Modules](#load-pages-from-modules) · [Package managers](#package-managers) · [Existing builds](#keep-an-existing-build) · [Docker](#docker-and-separate-build-stages) · [Routes](#routes-without-attributes) · [CSRF](#csrf-tokens-in-the-session) · [Translations](#translations) · [Server rendering](#server-rendering) · [Deployment](#deployment) · [Updates](#update-your-copy) · [Troubleshooting](#fix-a-broken-setup)
+[Another folder](#use-another-folder) · [Modules](#load-pages-from-modules) · [pnpm workspace](#join-a-pnpm-workspace) · [Existing builds](#keep-an-existing-build) · [Docker](#docker-and-separate-build-stages) · [Routes](#routes-without-attributes) · [CSRF](#csrf-tokens-in-the-session) · [Translations](#translations) · [Server rendering](#server-rendering) · [Deployment](#deployment) · [Updates](#update-your-copy) · [Troubleshooting](#fix-a-broken-setup)
 
 ## Use another folder
 
@@ -55,17 +55,18 @@ TypeScript and Vite need to know about the folder too:
 2. Create `modules/tsconfig.json` with `{ "extends": "../frontend/tsconfig.json" }`.
 3. In `vite.config.mts`, watch the PHP files with `liaison({ watch: ['src', 'modules', 'config', 'translations'] })`.
 
-## Package managers
+## Join a pnpm workspace
 
-pnpm and npm are tested. With npm, run `npm install` and `npm run build` inside `frontend/`. Bun is **untested**.
+If a parent folder has a `pnpm-workspace.yaml`, add `frontend` to its packages. Write the path from the folder that holds that file:
 
-If a parent folder has a `pnpm-workspace.yaml`, pnpm installs there instead of in `frontend/`. Make `frontend/` independent with an empty workspace file of its own:
-
-```sh
-touch frontend/pnpm-workspace.yaml
+```yaml
+packages:
+  - my-app/frontend
 ```
 
-Or add `frontend` to the packages of the parent workspace and install from there (**untested**).
+All `pnpm --dir frontend …` commands in these docs stay the same. pnpm keeps one lock file, next to `pnpm-workspace.yaml`, so commit that one.
+
+To keep `frontend/` out of the workspace instead, give it an empty `pnpm-workspace.yaml` of its own.
 
 ## Keep an existing build
 
@@ -183,6 +184,13 @@ pnpm --dir frontend run typecheck
 Deploy `public/liaison/`, including `entrypoints.json`.
 
 For server rendering, also run `pnpm --dir frontend run build:ssr`. Deploy `frontend/dist/`, `frontend/package.json` and `frontend/node_modules/`, and keep `node dist/ssr.js` running in `frontend/`.
+
+In a [pnpm workspace](#join-a-pnpm-workspace), `frontend/node_modules/` only links to packages elsewhere. Collect them in one folder and deploy that instead:
+
+```sh
+pnpm --dir frontend --filter . deploy --prod /tmp/renderer
+cp -R frontend/dist /tmp/renderer/
+```
 
 ## Update your copy
 

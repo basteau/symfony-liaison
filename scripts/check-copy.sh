@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Exercise the quickstart in a disposable Symfony app, outside the pnpm workspace.
-# Usage: check-copy.sh [Symfony version] [frontend folder] [pnpm or npm]
+# Usage: check-copy.sh [Symfony version] [frontend folder]
 set -Eeuo pipefail
 ui=${2:-frontend}
-manager=${3:-pnpm}
 trap 'printf "Quickstart failed at line %s: %s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 root=$(git rev-parse --show-toplevel)
 work=$(mktemp -d)
@@ -97,18 +96,14 @@ php -d display_errors=stderr request.php /about > ../after
 cmp ../before ../after
 (
     cd "$ui"
-    if [ "$manager" = pnpm ]; then
-        pnpm install --no-frozen-lockfile
-    else
-        "$manager" install
-    fi
-    node_modules/.bin/tsc --noEmit --project ../tsconfig.json
-    "$manager" run build
+    pnpm install --no-frozen-lockfile
+    pnpm exec tsc --noEmit --project ../tsconfig.json
+    pnpm run build
     touch ../public/liaison/stale.js
-    "$manager" run build
+    pnpm run build
     test ! -e ../public/liaison/stale.js
-    "$manager" run typecheck
-    "$manager" run build:ssr
+    pnpm run typecheck
+    pnpm run build:ssr
     test -f generated/App/Controller/LiaisonDemoController.ts
     test ! -f generated/App/Controller/LegacyController.ts
 )
@@ -132,7 +127,7 @@ php bin/console cache:clear --env=prod --no-debug
 php bin/console liaison:generate --env=prod --no-debug
 grep -Fq 'items: ProjectView[]' "$ui/generated/App/Dto/SearchResults.ts"
 # A module page is named after the folder that the * matched.
-(cd "$ui" && "$manager" run build:ssr)
+(cd "$ui" && pnpm run build:ssr)
 LIAISON_SSR_PORT=13715 node "$ui/dist/ssr.js" &
 ssr=$!
 trap 'kill "$ssr"; rm -rf "$work"' EXIT

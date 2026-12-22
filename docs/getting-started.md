@@ -2,7 +2,7 @@
 
 Build a page at `/liaison-demo` that says **Hello, Ada!** Symfony supplies the name and Vue renders it.
 
-You need Composer 2, PHP 8.2+, Node.js 24.15+ or 26+, [pnpm](https://pnpm.io/installation) and Git. You can also use [another package manager](integration.md#package-managers).
+You need Composer 2, PHP 8.2+, Node.js 24.15+ or 26+, [pnpm](https://pnpm.io/installation) and Git.
 
 ## Set up Liaison
 
@@ -69,7 +69,7 @@ Add `/public/liaison/` to **`.gitignore`**, then install Vue and the build tools
 pnpm --dir frontend install
 ```
 
-If a parent folder has a `pnpm-workspace.yaml`, [read this first](integration.md#package-managers).
+If a parent folder has a `pnpm-workspace.yaml`, [add `frontend` to it](integration.md#join-a-pnpm-workspace) before you install.
 
 ## Create a page
 
