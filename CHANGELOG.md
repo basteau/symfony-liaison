@@ -2,7 +2,7 @@
 
 In your app, the top entry of `liaison/CHANGELOG.md` is the version you copied.
 
-## Unreleased
+## 0.1.1 (2026-12-22)
 
 - `#liaison` imports are defined under `imports` in `frontend/package.json`.
 - `action()` has the right type for Inertia's `<Link>`.
