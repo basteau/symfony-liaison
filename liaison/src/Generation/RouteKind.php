@@ -6,6 +6,8 @@ namespace Kuleuven\Liaison\Generation;
 
 use ReflectionFunctionAbstract;
 use ReflectionNamedType;
+use ReflectionType;
+use ReflectionUnionType;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -19,19 +21,27 @@ enum RouteKind
     public static function classify(string $method, ?string $format, ReflectionFunctionAbstract $controller): ?self
     {
         $type = $controller->getReturnType();
-        if (!$type instanceof ReflectionNamedType || $type->isBuiltin()) {
-            return null;
-        }
-
-        $class = $type->getName();
         if ($format === 'json') {
-            return is_a($class, Response::class, true) ? null : self::Json;
+            // A Response hides the shape of its JSON.
+            return $type === null || self::includes($type, Response::class) ? null : self::Json;
         }
 
         if (in_array(strtoupper($method), ['GET', 'HEAD'], true)) {
-            return is_a($class, Response::class, true) ? self::Page : null;
+            return self::includes($type, Response::class) ? self::Page : null;
         }
 
-        return is_a($class, RedirectResponse::class, true) ? self::Action : null;
+        return self::includes($type, RedirectResponse::class) ? self::Action : null;
+    }
+
+    /** @param class-string $class */
+    private static function includes(?ReflectionType $type, string $class): bool
+    {
+        foreach ($type instanceof ReflectionUnionType ? $type->getTypes() : [$type] as $part) {
+            if ($part instanceof ReflectionNamedType && is_a($part->getName(), $class, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

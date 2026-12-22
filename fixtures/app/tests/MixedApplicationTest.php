@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+
 final class MixedApplicationTest extends FixtureTestCase
 {
     public function testFirewallChoosesTheCorrectLoginResponse(): void
@@ -223,6 +225,37 @@ final class MixedApplicationTest extends FixtureTestCase
             ['members' => [['name' => 'ADA']], 'roles' => ['lead' => ['name' => 'LIN']], 'due' => null],
             self::payload($client),
         );
+    }
+
+    public function testUploadsKeepTheirFieldAndReportInvalidFiles(): void
+    {
+        $client = self::signIn();
+        $headers = self::writeHeaders($client) + self::VISIT + ['HTTP_X_LIAISON_PAGE' => self::DETAIL];
+        $photo = static fn(string $content): UploadedFile => new UploadedFile(
+            (static function () use ($content): string {
+                $path = (string) tempnam(sys_get_temp_dir(), 'liaison-');
+                file_put_contents($path, $content);
+
+                return $path;
+            })(),
+            'photo.gif',
+            test: true,
+        );
+        $gif = (string) base64_decode('R0lGODlhAQABAAAAACwAAAAAAQABAAACAkQBADs=', strict: true);
+        $client->request('POST', '/edge/photo', ['name' => 'Oak'], ['photo' => $photo($gif)], $headers);
+        self::assertResponseRedirects('/projects?name=Oak&size=' . strlen($gif));
+        $client->request('POST', '/edge/photo', ['name' => 'Oak'], ['photo' => $photo('text')], $headers);
+        self::assertResponseRedirects(self::DETAIL, 303);
+        $client->request('GET', self::DETAIL, server: self::VISIT);
+        self::assertSame(['photo' => 'Choose an image.'], self::payload($client)['props']['errors']);
+    }
+
+    public function testVoidMutationsAnswerWithoutContent(): void
+    {
+        $client = self::signIn();
+        $client->jsonRequest('POST', '/edge/ping', server: self::writeHeaders($client));
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame('', $client->getResponse()->getContent());
     }
 
     public function testViewerCannotRenameEvenWithValidCsrf(): void

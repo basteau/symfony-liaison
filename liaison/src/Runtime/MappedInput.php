@@ -8,31 +8,42 @@ use ReflectionFunctionAbstract;
 use ReflectionParameter;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Attribute\MapUploadedFile;
 
 /** @internal The same input shape drives generated requests and field error paths. */
 final readonly class MappedInput
 {
+    /** @param array<string, ReflectionParameter> $files Uploads by form field. */
     private function __construct(
-        public ReflectionParameter $parameter,
+        public ?ReflectionParameter $parameter,
         public ?string $key,
+        public array $files,
     ) {}
 
     /** Null means no mapping; false means Symfony must handle ambiguous inputs itself. */
     public static function forController(ReflectionFunctionAbstract $controller, string $method): self|false|null
     {
         $get = in_array(strtolower($method), ['get', 'head'], true);
-        $input = null;
+        $mapped = $key = null;
+        $files = [];
         foreach ($controller->getParameters() as $parameter) {
             $query = $parameter->getAttributes(MapQueryString::class)[0] ?? null;
             $body = $parameter->getAttributes(MapRequestPayload::class)[0] ?? null;
-            if (!$query && !$body) {
-                continue;
-            }
-            if ($input !== null || ($get ? $body : $query)) {
+            $file = $parameter->getAttributes(MapUploadedFile::class)[0] ?? null;
+            if ($get ? $body || $file : $query) {
                 return false;
             }
-            $input = new self($parameter, $query?->newInstance()->key);
+            if ($file) {
+                $files[$file->newInstance()->name ?? $parameter->name] = $parameter;
+            } elseif ($query || $body) {
+                if ($mapped !== null) {
+                    return false;
+                }
+                $mapped = $parameter;
+                $key = $query?->newInstance()->key;
+            }
         }
-        return $input;
+
+        return $mapped || $files ? new self($mapped, $key, $files) : null;
     }
 }

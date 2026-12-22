@@ -6,6 +6,7 @@ namespace Kuleuven\Liaison\Runtime;
 
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
 use Symfony\Component\HttpKernel\Event\ViewEvent;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -62,7 +63,11 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $json = $this->serializer->serialize($event->getControllerResult(), 'json');
-        $event->setResponse(JsonResponse::fromJsonString($json));
+        $result = $event->getControllerResult();
+        $event->setResponse(
+            $result === null
+                ? new Response(status: Response::HTTP_NO_CONTENT)
+                : JsonResponse::fromJsonString($this->serializer->serialize($result, 'json')),
+        );
     }
 }

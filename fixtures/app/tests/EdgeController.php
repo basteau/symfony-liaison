@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use App\Dto\RenameProject;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Attribute\MapUploadedFile;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Constraints as Assert;
 
 /** Routes that only the test environment loads. */
 #[Route('/edge', defaults: ['_liaison' => true])]
@@ -18,6 +21,19 @@ final class EdgeController
     public function opaque(#[MapRequestPayload] RenameProject $input): Response
     {
         return new RedirectResponse('/legacy');
+    }
+
+    #[Route('/ping', methods: ['POST'], format: 'json')]
+    public function ping(): void {}
+
+    #[Route('/photo', methods: ['POST'])]
+    public function photo(
+        #[MapRequestPayload]
+        RenameProject $input,
+        #[MapUploadedFile(new Assert\Image(mimeTypesMessage: 'Choose an image.'))]
+        ?UploadedFile $photo,
+    ): RedirectResponse {
+        return new RedirectResponse('/projects?name=' . $input->name . '&size=' . ($photo?->getSize() ?? 0));
     }
 
     #[Route('/team', methods: ['POST'], format: 'json')]

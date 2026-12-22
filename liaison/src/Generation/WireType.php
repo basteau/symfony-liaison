@@ -31,6 +31,8 @@ final readonly class WireType
         'false' => 'false',
         'null' => 'null',
         'mixed' => 'unknown',
+        // Liaison answers a void action with an empty response.
+        'void' => 'null',
     ];
 
     /** Symfony's serializer reads and writes these classes as strings. */

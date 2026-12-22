@@ -32,11 +32,18 @@ final readonly class Transport
             return new self(
                 $verb,
                 'url',
-                'Ambiguous mapped inputs; use one mapped query for GET or one mapped body for writes. URL still available.',
+                'Ambiguous mapped inputs; use one mapped query for GET or one mapped body for writes. Uploads need a write. URL still available.',
             );
         }
         $format = $family->route->getDefault('_format');
         $kind = RouteKind::classify($verb, is_string($format) ? $format : null, $family->controller);
+        if ($kind === RouteKind::Json && $input?->files) {
+            return new self(
+                $verb,
+                'url',
+                'Return RedirectResponse and use useForm to upload files. URL still available.',
+            );
+        }
         return match ($kind) {
             RouteKind::Page => new self($verb, 'page', input: $input),
             RouteKind::Action => new self($verb, 'form', input: $input),
@@ -45,11 +52,11 @@ final readonly class Transport
                 $verb,
                 'url',
                 $verb === 'get'
-                    ? 'Declare Response for a page or a concrete DTO with JSON format for useQuery. URL still available.'
+                    ? 'Declare Response for a page, or a DTO with format: json for useQuery. URL still available.'
                     : strtoupper($verb)
                     . ' returns '
                     . ($family->controller->getReturnType() ?? 'an opaque response')
-                    . '; declare RedirectResponse for useForm or a concrete JSON DTO for useMutation. URL still available.',
+                    . '; declare RedirectResponse for useForm, or a DTO or void with format: json for useMutation. URL still available.',
             ),
         };
     }
