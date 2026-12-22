@@ -31,10 +31,10 @@ const { mutate, failure, errors, isLoading } = useMutation(
 
 const save = async () => {
   savedNotice.value = false;
-  const saved = await mutate({ compact: draftCompact.value });
+  const { ok, data } = await mutate({ compact: draftCompact.value });
 
-  if (saved !== undefined) {
-    compact.value = saved.compact;
+  if (ok) {
+    compact.value = data.compact;
     savedNotice.value = true;
   }
 };

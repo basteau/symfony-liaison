@@ -32,7 +32,7 @@ const { data, errors, failure, isLoading, refetch } = useQuery(
           :aria-invalid="!!errors.q"
           aria-describedby="query-error"
         />
-        <button type="submit" :disabled="isLoading">
+        <button type="submit">
           {{ failure ? trans("ui.try_again") : trans("ui.search") }}
         </button>
       </div>
@@ -40,12 +40,14 @@ const { data, errors, failure, isLoading, refetch } = useQuery(
         {{ errors.q || errors._form }}
       </p>
     </form>
-    <p v-if="isLoading" role="status">{{ trans("ui.searching") }}</p>
-    <p v-else-if="failure" role="alert">{{ trans("ui.search_failed") }}</p>
+    <p v-if="failure" role="alert">{{ trans("ui.search_failed") }}</p>
+    <p v-else-if="isLoading && !data" role="status">
+      {{ trans("ui.searching") }}
+    </p>
     <p v-else-if="data?.items.length === 0" role="status">
       {{ trans("ui.no_matches") }}
     </p>
-    <ul v-else-if="data" class="results">
+    <ul v-else-if="data" class="results" :aria-busy="isLoading">
       <li v-for="item in data.items" :key="item.id">
         <Link :href="path(Projects.show, { id: item.id })">{{
           item.name

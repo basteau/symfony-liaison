@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createSSRApp, defineComponent } from "vue";
+import { createSSRApp, defineComponent, inject } from "vue";
 import type { DefineComponent } from "vue";
 
 import { preparePage } from "../../frontend/runtime/app.js";
@@ -27,6 +27,10 @@ describe("Liaison startup", () => {
         About: loadAbout,
         "Projects/Show": loadShow,
       },
+      title: (title) => `${title} · Demo`,
+      setup: (vue) => {
+        vue.provide("plugin", "installed");
+      },
       createContext: ({ locale, baseUrl }) =>
         Promise.resolve({
           routing: { baseUrl },
@@ -43,11 +47,12 @@ describe("Liaison startup", () => {
     const app = createSSRApp({});
     page.install(app);
 
-    const context = app.runWithContext(() =>
-      readContext<{ trans: () => string }>()
-    );
+    const { greeting, plugin } = app.runWithContext(() => ({
+      greeting: readContext<{ trans: () => string }>().trans(),
+      plugin: inject("plugin"),
+    }));
 
-    expect(context.trans()).toBe("fr");
+    expect([greeting, plugin]).toStrictEqual(["fr", "installed"]);
     await expect(page.resolve("About")).resolves.toBe(about);
     expect(loadAbout).toHaveBeenCalledOnce();
     expect(loadShow).not.toHaveBeenCalled();

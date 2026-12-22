@@ -92,6 +92,28 @@ describe("form lifecycle", () => {
       expect(form.note).toBeUndefined();
     });
 
+    it("submits transformed values and moves the defaults", async () => {
+      const post = vi.spyOn(router, "post").mockImplementation(() => {});
+      const form = create();
+      form.name = " edited ";
+      form.transform(({ name, note }) => ({ name: name.trim(), note }));
+      form.submit();
+      expect(post.mock.calls[0]?.[1]).toStrictEqual({
+        name: "edited",
+        note: undefined,
+      });
+      form.setError({ name: "Taken", _form: "Check the form" });
+      expect(form.errors).toStrictEqual({
+        name: "Taken",
+        _form: "Check the form",
+      });
+      form.defaults("name", "saved");
+      form.resetAndClearErrors();
+      await nextTick();
+      expect(form.name).toBe("saved");
+      expect(form.hasErrors).toBeFalsy();
+    });
+
     it("keeps failure separate and honors inline/global callback policy", () => {
       const post = vi.spyOn(router, "post").mockImplementation(() => {});
       const form = create();
