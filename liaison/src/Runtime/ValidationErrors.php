@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Runtime;
 
+use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\PropertyAccess\PropertyPath;
 use Symfony\Component\Serializer\NameConverter\MetadataAwareNameConverter;
 use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
@@ -39,7 +40,8 @@ final class ValidationErrors
         // Walk only public DTO fields. Keep list offsets as separate dot segments.
         $segments = [];
         foreach ((new PropertyPath($path))->getElements() as $segment) {
-            if (is_object($value)) {
+            // The path of an upload starts with its form field.
+            if (is_object($value) && !$value instanceof File) {
                 $segments[] = $names instanceof MetadataAwareNameConverter
                     ? $names->normalize($segment, $value::class, 'json')
                     : $names?->normalize($segment) ?? $segment;

@@ -7,9 +7,11 @@ namespace Kuleuven\Liaison\Tests\Generation;
 use Kuleuven\Liaison\Generation\ContractGenerator;
 use LogicException;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Attribute\MapUploadedFile;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Serializer\Attribute\Ignore;
@@ -73,6 +75,27 @@ final class WireTypesTest extends TestCase
         $files = $this->generate('byState', 'GET', '/posts/{state}');
         self::assertStringContainsString('Endpoint<{ state: State }', $files[$this->path('Gallery/byState')]);
         self::assertStringContainsString('import type { State }', $files[$this->path('Gallery/byState')]);
+    }
+
+    public function testUploadsJoinTheMappedBody(): void
+    {
+        $files = $this->generate('upload', 'POST');
+        self::assertStringContainsString(
+            'Endpoint<undefined, undefined, DraftInput & { photo?: File | null; pages: File[] }, undefined, "form"',
+            $files[$this->path('Gallery/upload')],
+        );
+    }
+
+    public function testJsonResultsCanBeListsOrEmpty(): void
+    {
+        self::assertStringContainsString(
+            'undefined, Post[], "query"',
+            $this->generate('posts')[$this->path('Gallery/posts')],
+        );
+        self::assertStringContainsString(
+            'undefined, null, "query"',
+            $this->generate('nothing')[$this->path('Gallery/nothing')],
+        );
     }
 
     public function testReportsEveryUnsupportedTypeAtOnce(): void
@@ -258,6 +281,26 @@ final class Gallery
     {
         throw new LogicException();
     }
+
+    /** @param list<UploadedFile> $pages */
+    public function upload(
+        #[MapRequestPayload]
+        Draft $draft,
+        #[MapUploadedFile]
+        ?UploadedFile $photo,
+        #[MapUploadedFile]
+        array $pages,
+    ): RedirectResponse {
+        throw new LogicException();
+    }
+
+    /** @return list<Post> */
+    public function posts(): array
+    {
+        throw new LogicException();
+    }
+
+    public function nothing(): void {}
 
     public function accessors(): Accessors
     {

@@ -54,7 +54,7 @@ for (const [directory, files] of groups) {
 }
 
 export const defineLiaison = (
-  options: Pick<LiaisonOptions, "layout"> = {}
+  options: Omit<LiaisonOptions, "createContext" | "pages"> = {}
 ): LiaisonOptions => ({
   ...options,
   createContext,
