@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Generation;
 
+use BackedEnum;
 use LogicException;
 use ReflectionNamedType;
 
@@ -23,10 +24,11 @@ final class EndpointTypes
         $mapping = $transport->input;
         if ($mapping !== null) {
             $type = $mapping->parameter->getType();
-            if (!$type instanceof ReflectionNamedType || $type->isBuiltin()) {
+            $class = $type instanceof ReflectionNamedType ? $type->getName() : '';
+            if (!class_exists($class)) {
                 throw new LogicException("$name: give {$mapping->parameter->name} a concrete input DTO.");
             }
-            $alias = $types->named($type->getName(), $module, true);
+            $alias = $types->dto($class, $module, true);
             $input = $mapping->key === null ? $alias : '{ ' . TypeModule::field($mapping->key, $alias) . ' }';
             if ($verb === 'get') {
                 $query =
@@ -42,21 +44,31 @@ final class EndpointTypes
         }
         $result = 'undefined';
         if (in_array($transport->capability, ['query', 'mutation'], true)) {
-            $result = $types->reflected($controller, $module);
+            $result = $types->member($controller, $module);
         }
+        $params = self::parameters($family, $types, $module);
+
+        return "$params, $query, $body, $result";
+    }
+
+    private static function parameters(RouteFamily $family, TypeScript $types, TypeModule $module): string
+    {
         $parameters = [];
         $parameterTypes = [];
-        foreach ($controller->getParameters() as $parameter) {
+        foreach ($family->controller->getParameters() as $parameter) {
             $type = $parameter->getType();
-            if (in_array((string) $type, ['int', '?int'], true)) {
+            $class = $type instanceof ReflectionNamedType ? $type->getName() : '';
+            if ($class === 'int') {
                 $parameterTypes[$parameter->name] = 'number';
+            } elseif (is_subclass_of($class, BackedEnum::class)) {
+                $parameterTypes[$parameter->name] = $types->dto($class, $module);
             }
         }
         $variables = RouteFamily::variables($family->route);
         foreach ($variables as $variable => $optional) {
             $parameters[] = TypeModule::field($variable, $parameterTypes[$variable] ?? 'string', $optional);
         }
-        $params = $parameters ? '{ ' . implode('; ', $parameters) . ' }' : 'undefined';
-        return "$params, $query, $body, $result";
+
+        return $parameters ? '{ ' . implode('; ', $parameters) . ' }' : 'undefined';
     }
 }

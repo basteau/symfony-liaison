@@ -215,11 +215,14 @@ final class MixedApplicationTest extends FixtureTestCase
         $client->jsonRequest(
             'POST',
             '/edge/team',
-            ['members' => [['name' => 'ada'], ['name' => 'lin']]],
+            ['members' => [['name' => 'ada']], 'roles' => ['lead' => ['name' => 'lin']]],
             self::writeHeaders($client),
         );
         self::assertResponseIsSuccessful();
-        self::assertSame(['members' => [['name' => 'ADA'], ['name' => 'LIN']]], self::payload($client));
+        self::assertSame(
+            ['members' => [['name' => 'ADA']], 'roles' => ['lead' => ['name' => 'LIN']], 'due' => null],
+            self::payload($client),
+        );
     }
 
     public function testViewerCannotRenameEvenWithValidCsrf(): void

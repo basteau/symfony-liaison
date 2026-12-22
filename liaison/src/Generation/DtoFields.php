@@ -4,65 +4,97 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Generation;
 
-use BackedEnum;
-use LogicException;
 use ReflectionClass;
+use ReflectionMethod;
+use ReflectionParameter;
 use ReflectionProperty;
-use Symfony\Component\Serializer\Attribute\Ignore;
-use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
+use Symfony\Component\PropertyInfo\Extractor\ReflectionExtractor;
+use Symfony\Component\PropertyInfo\PropertyReadInfo;
+use Symfony\Component\PropertyInfo\PropertyWriteInfo;
+use Symfony\Component\Serializer\Mapping\Factory\ClassMetadataFactoryInterface;
 
-/** @internal Serializer field names and input defaults of a concrete DTO. */
-final class DtoFields
+/** @internal The members that Symfony's ObjectNormalizer reads and writes, including getters and setters. */
+final readonly class DtoFields
 {
-    /** @param ReflectionClass<object> $class */
-    public static function render(
-        ReflectionClass $class,
-        TypeScript $types,
-        TypeModule $module,
-        bool $input,
-        NameConverterInterface $names,
-    ): string {
-        $name = $class->name;
-        if (is_subclass_of($name, BackedEnum::class)) {
-            $values = array_map(static fn(BackedEnum $case): string => json_encode(
-                $case->value,
-                JSON_THROW_ON_ERROR,
-            ), $name::cases());
-            return $values ? implode(' | ', $values) : 'never';
-        }
+    private const ACCESSORS = ['enable_getter_setter_extraction' => true];
 
-        if ($class->isEnum()) {
-            throw new LogicException("$name needs string or integer values. Use a backed enum.");
-        }
+    public function __construct(
+        private ClassMetadataFactoryInterface $metadata,
+        private ReflectionExtractor $extractor = new ReflectionExtractor(),
+    ) {}
 
-        $defaults = $class->getDefaultProperties();
-        foreach ($class->getConstructor()?->getParameters() ?? [] as $param) {
-            if ($param->isDefaultValueAvailable()) {
-                $defaults[$param->name] = true;
-            }
-        }
-
-        $fields = [];
-        foreach ($class->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
-            if ($property->isStatic() || $property->getAttributes(Ignore::class) !== []) {
+    /**
+     * @param ReflectionClass<object> $class
+     * @return iterable<string, ReflectionMethod|ReflectionProperty>
+     */
+    public function output(ReflectionClass $class): iterable
+    {
+        foreach ($this->names($class) as $name) {
+            $read = $this->extractor->getReadInfo($class->name, $name, self::ACCESSORS);
+            if ($read === null || $read->isStatic() || $read->getVisibility() !== PropertyReadInfo::VISIBILITY_PUBLIC) {
                 continue;
             }
+            yield $name => $read->getType() === PropertyReadInfo::TYPE_METHOD
+                ? $class->getMethod($read->getName())
+                : $class->getProperty($name);
+        }
+    }
 
-            $wire = $names->normalize($property->name, $name, 'json');
-            if ($input && $wire === '_form') {
-                throw new LogicException("$name reserves _form for validation errors. Rename that field.");
+    /**
+     * @param ReflectionClass<object> $class
+     * @return iterable<string, ReflectionParameter|ReflectionProperty>
+     */
+    public function input(ReflectionClass $class): iterable
+    {
+        $constructor = [];
+        foreach ($class->getConstructor()?->getParameters() ?? [] as $parameter) {
+            $constructor[$parameter->name] = $parameter;
+        }
+        foreach (array_unique([...array_keys($constructor), ...$this->names($class)]) as $name) {
+            $property = $class->hasProperty($name) ? $class->getProperty($name) : null;
+            if (isset($constructor[$name])) {
+                // A promoted property can also carry its own @var annotation.
+                yield $name => $property?->isPromoted() ? $property : $constructor[$name];
+                continue;
             }
+            $write = $this->extractor->getWriteInfo($class->name, $name, ['enable_constructor_extraction' => false]);
+            if ($write?->getType() === PropertyWriteInfo::TYPE_METHOD) {
+                yield $name => $class->getMethod($write->getName())->getParameters()[0];
+            } elseif ($property?->isPublic() && !$property->isStatic() && !$property->isReadOnly()) {
+                yield $name => $property;
+            }
+        }
+    }
 
-            $optional = $input && array_key_exists($property->name, $defaults);
-            if (array_key_exists($wire, $fields)) {
-                throw new LogicException("$name has multiple properties serialized as '$wire'.");
+    /** @param ReflectionClass<object> $class */
+    public static function isOptional(ReflectionClass $class, string $name): bool
+    {
+        foreach ($class->getConstructor()?->getParameters() ?? [] as $parameter) {
+            if ($parameter->name === $name) {
+                // Symfony passes null for a missing nullable argument.
+                return $parameter->isDefaultValueAvailable() || $parameter->allowsNull();
             }
-            $fields[$wire] = TypeModule::field($wire, $types->reflected($property, $module, $input), $optional);
         }
 
-        if (!$fields) {
-            throw new LogicException("$name has no serializable public fields. Use an explicit DTO.");
+        return $class->hasProperty($name) && $class->getProperty($name)->hasDefaultValue();
+    }
+
+    /**
+     * @param ReflectionClass<object> $class
+     * @return list<string>
+     */
+    private function names(ReflectionClass $class): array
+    {
+        $names = array_column($class->getProperties(), 'name');
+        foreach ($this->extractor->getProperties($class->name) ?? [] as $name) {
+            // The serializer writes getURL() as "uRL" unless the class declares $URL.
+            $names[] = $class->hasProperty($name) ? $name : lcfirst($name);
         }
-        return '{ ' . implode('; ', $fields) . ' }';
+        $metadata = $this->metadata->getMetadataFor($class->name)->getAttributesMetadata();
+
+        return array_values(array_filter(
+            array_unique($names),
+            static fn(string $name): bool => !($metadata[$name] ?? null)?->isIgnored(),
+        ));
     }
 }
