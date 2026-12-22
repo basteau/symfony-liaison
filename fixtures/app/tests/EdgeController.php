@@ -23,9 +23,8 @@ final class EdgeController
     #[Route('/team', methods: ['POST'], format: 'json')]
     public function team(#[MapRequestPayload] TeamInput $input): TeamInput
     {
-        return new TeamInput(array_map(
-            static fn(RenameProject $member): RenameProject => new RenameProject(strtoupper($member->name)),
-            $input->members,
-        ));
+        $upper = static fn(RenameProject $member): RenameProject => new RenameProject(strtoupper($member->name));
+
+        return new TeamInput(array_map($upper, $input->members), array_map($upper, $input->roles), $input->due);
     }
 }

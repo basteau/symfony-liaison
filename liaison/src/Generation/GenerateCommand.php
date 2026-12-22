@@ -10,6 +10,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Routing\RouterInterface;
+use Symfony\Component\Serializer\Mapping\Factory\ClassMetadataFactoryInterface;
 use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
 
 #[AsCommand(name: 'liaison:generate', description: 'Generate Vue types and bindings from Symfony routes and DTOs')]
@@ -18,8 +19,9 @@ final class GenerateCommand extends Command
     public function __construct(
         private readonly RouterInterface $router,
         private readonly string $projectDir,
-        private readonly string $defaultLocale = 'en',
-        private readonly ProjectLayout $layout = new ProjectLayout(),
+        private readonly string $defaultLocale,
+        private readonly ProjectLayout $layout,
+        private readonly ClassMetadataFactoryInterface $metadata,
         private readonly ?NameConverterInterface $names = null,
     ) {
         parent::__construct();
@@ -27,7 +29,7 @@ final class GenerateCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $generator = new ContractGenerator($this->layout, $this->projectDir, $this->names);
+        $generator = new ContractGenerator($this->layout, $this->projectDir, $this->metadata, $this->names);
         $files = $generator->generate($this->router->getRouteCollection(), defaultLocale: $this->defaultLocale);
         foreach ($generator->diagnostics as $diagnostic) {
             $output->writeln($diagnostic, OutputInterface::OUTPUT_RAW);

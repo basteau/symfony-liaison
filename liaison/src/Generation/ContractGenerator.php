@@ -9,6 +9,7 @@ use LogicException;
 use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Serializer\Mapping\Factory\ClassMetadataFactory;
+use Symfony\Component\Serializer\Mapping\Factory\ClassMetadataFactoryInterface;
 use Symfony\Component\Serializer\Mapping\Loader\AttributeLoader;
 use Symfony\Component\Serializer\NameConverter\MetadataAwareNameConverter;
 use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
@@ -22,24 +23,32 @@ final class ContractGenerator
     public function __construct(
         private readonly ProjectLayout $layout = new ProjectLayout(),
         private readonly string $projectDir = '',
+        private readonly ClassMetadataFactoryInterface $metadata = new ClassMetadataFactory(new AttributeLoader()),
         private readonly ?NameConverterInterface $names = null,
     ) {}
 
     /** @return array<string, string> */
     public function generate(RouteCollection $routes, string $defaultLocale = 'en'): array
     {
-        $source = new Source();
-        $names = $this->names ?? new MetadataAwareNameConverter(new ClassMetadataFactory(new AttributeLoader()));
-        $types = new TypeScript($source, $names);
         $root = $this->projectDir ?: (string) getcwd();
+        $types = new TypeScript(
+            $root,
+            new DtoFields($this->metadata),
+            $this->names ?? new MetadataAwareNameConverter($this->metadata),
+        );
         foreach ($this->layout->dtos as $dir) {
-            foreach ($source->dtos($root, $dir) as $class) {
-                $types->named($class);
+            foreach (Source::dtos($root, $dir) as $class) {
+                $types->dto($class);
             }
         }
         $emitter = new EndpointEmitter($root);
         $modules = $emitter->emit((new Discovery())->discover($routes), $types);
         $this->diagnostics = $emitter->diagnostics;
+        if ($types->problems) {
+            throw new LogicException(
+                "Cannot generate these types:\n- " . implode("\n- ", array_unique($types->problems)),
+            );
+        }
 
         $files = [];
         $owners = [];

@@ -4,26 +4,37 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Generation;
 
-use LogicException;
+use BackedEnum;
 use ReflectionClass;
 use ReflectionMethod;
-use ReflectionNamedType;
+use ReflectionParameter;
 use ReflectionProperty;
+use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
+use Symfony\Component\TypeInfo\Exception\ExceptionInterface;
+use Symfony\Component\TypeInfo\TypeResolver\TypeResolver;
 
 /** @internal Public DTOs and wire types used by the selected endpoints. */
 final class TypeScript
 {
+    /** @var list<string> Every type without a TypeScript equivalent, so one run reports them all. */
+    public array $problems = [];
+
     /** @var array<string, array<string, string>> */
     private array $declarations = [];
 
     /** @var array<string, TypeModule> */
     private array $modules = [];
 
+    private readonly TypeResolver $resolver;
+
     public function __construct(
-        private readonly Source $source,
+        private readonly string $projectDir,
+        private readonly DtoFields $fields,
         private readonly NameConverterInterface $names,
-    ) {}
+    ) {
+        $this->resolver = TypeResolver::create();
+    }
 
     /** @return array<string, string> */
     public function modules(): array
@@ -39,48 +50,33 @@ final class TypeScript
         return $files;
     }
 
-    public function reflected(
-        ReflectionMethod|ReflectionProperty $member,
+    /** The declared type of a property or parameter, or the return type of a method. */
+    public function member(
+        ReflectionMethod|ReflectionParameter|ReflectionProperty $member,
         TypeModule $module,
         bool $input = false,
     ): string {
-        $type = $member instanceof ReflectionMethod ? $member->getReturnType() : $member->getType();
-        if (!$type instanceof ReflectionNamedType) {
-            throw new LogicException("Give {$member->class}::{$member->name} a concrete PHP type.");
+        $report = function (string $problem) use ($member): string {
+            $class = $member->getDeclaringClass();
+            $file = Path::makeRelative((string) $class?->getFileName(), $this->projectDir);
+            $name = $member instanceof ReflectionMethod ? "$member->name()" : "\$$member->name";
+            $this->problems[] = "$file: {$class?->name}::$name $problem";
+
+            return 'unknown';
+        };
+
+        try {
+            $type = $this->resolver->resolve($member);
+        } catch (ExceptionInterface) {
+            return $report('needs a PHP type or a valid PHPDoc type.');
         }
 
-        $name = $type->getName();
-        if ($name === 'self') {
-            $name = $member->class;
-        }
-        $ts =
-            $member instanceof ReflectionProperty && $name === 'array'
-                ? $this->named($this->source->listItem($member, $input), $module, $input) . '[]'
-                : $this->named($name, $module, $input);
-
-        return $ts . ($type->allowsNull() ? ' | null' : '');
+        return (new WireType($this, $module, $input, $report))->of($type);
     }
 
-    public function named(string $name, ?TypeModule $module = null, bool $input = false): string
+    /** @param class-string $name */
+    public function dto(string $name, ?TypeModule $from = null, bool $input = false): string
     {
-        $primitives = [
-            'string' => 'string',
-            'int' => 'number',
-            'float' => 'number',
-            'bool' => 'boolean',
-            'true' => 'true',
-            'false' => 'false',
-            'null' => 'null',
-        ];
-        return $primitives[$name] ?? $this->dto($name, $module, $input);
-    }
-
-    private function dto(string $name, ?TypeModule $from, bool $input): string
-    {
-        if (!class_exists($name)) {
-            throw new LogicException("Unsupported type '$name'. Use a concrete DTO.");
-        }
-
         $class = new ReflectionClass($name);
         $short = $class->getShortName();
         $path = str_replace('\\', '/', $class->name) . '.ts';
@@ -93,8 +89,55 @@ final class TypeScript
         // Reserve both the module and its export before following recursive references.
         $module = $this->modules[$path] ??= new TypeModule($path, $short);
         $this->declarations[$path][$export] = '';
+        $this->declarations[$path][$export] = is_subclass_of($name, BackedEnum::class)
+            ? self::enum($name)
+            : $this->fields($class, $module, $input);
 
-        $this->declarations[$path][$export] = DtoFields::render($class, $this, $module, $input, $this->names);
         return $alias;
+    }
+
+    /** @param class-string<BackedEnum> $name */
+    private static function enum(string $name): string
+    {
+        $values = array_map(static fn(BackedEnum $case): string => json_encode(
+            $case->value,
+            JSON_THROW_ON_ERROR,
+        ), $name::cases());
+
+        return $values ? implode(' | ', $values) : 'never';
+    }
+
+    /** @param ReflectionClass<object> $class */
+    private function fields(ReflectionClass $class, TypeModule $module, bool $input): string
+    {
+        $fields = [];
+        $file = Path::makeRelative((string) $class->getFileName(), $this->projectDir);
+        foreach ($input ? $this->fields->input($class) : $this->fields->output($class) as $name => $member) {
+            $wire = $this->names->normalize($name, $class->name, 'json');
+            if ($input && $wire === '_form') {
+                $this->problems[] = "$file: {$class->name} reserves _form for validation errors. Rename that field.";
+            }
+            if (isset($fields[$wire])) {
+                $this->problems[] = "$file: {$class->name} has multiple properties serialized as '$wire'.";
+            }
+            $fields[$wire] = TypeModule::field(
+                $wire,
+                $this->member($member, $module, $input),
+                $input && DtoFields::isOptional($class, $name),
+            );
+        }
+        if (!$fields || $class->isEnum()) {
+            $this->problems[] =
+                "$file: {$class->name} "
+                . (
+                    $class->isEnum()
+                        ? 'needs string or integer values. Use a backed enum.'
+                        : 'has no fields that the serializer can use. Add public properties.'
+                );
+
+            return 'unknown';
+        }
+
+        return '{ ' . implode('; ', $fields) . ' }';
     }
 }

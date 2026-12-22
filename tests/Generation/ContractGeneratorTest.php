@@ -163,7 +163,7 @@ final class ContractGeneratorTest extends TestCase
         $routes = new RouteCollection();
         $routes->add('invalid', $this->route('invalid', 'GET', '/invalid')->setDefault('_format', 'json'));
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('InvalidList::items with /** @var list<Item> */');
+        $this->expectExceptionMessage('InvalidList::$items needs an array type. Annotate it with list<Item>');
         (new ContractGenerator())->generate($routes);
     }
 
