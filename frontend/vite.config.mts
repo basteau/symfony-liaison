@@ -7,7 +7,8 @@ import { liaison } from "./runtime/vite.ts";
 const publicPath = "/liaison/";
 
 export default defineConfig(({ isSsrBuild }) => ({
-  build: { assetsDir: ".", emptyOutDir: false },
+  // The output is outside the Vite root, so Vite only empties it on request.
+  build: { assetsDir: ".", emptyOutDir: true },
   base: publicPath,
   resolve: { tsconfigPaths: true, dedupe: ["vue", "@inertiajs/vue3"] },
   plugins: isSsrBuild

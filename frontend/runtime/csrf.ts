@@ -1,8 +1,9 @@
-export const csrfHeaders = (url: string) => {
-  if (new URL(url, document.baseURI).origin !== window.location.origin) {
-    throw new Error("Liaison writes require a same-origin URL.");
-  }
+import { http } from "@inertiajs/core";
 
+const safe = new Set(["get", "head", "options", "query"]);
+
+/** Every same-origin write needs the CSRF marker, and the page to return to when validation fails. */
+export const signWrites = () => {
   const marker = document.querySelector<HTMLMetaElement>(
     'meta[name="liaison-csrf"]'
   );
@@ -11,5 +12,21 @@ export const csrfHeaders = (url: string) => {
     throw new Error("The Twig shell is missing the liaison-csrf meta tag.");
   }
 
-  return { "X-CSRF-Token": marker.content };
+  return http.onRequest((config) => {
+    const { origin } = new URL(config.url, document.baseURI);
+    const { location } = window;
+
+    if (safe.has(config.method.toLowerCase()) || origin !== location.origin) {
+      return config;
+    }
+
+    return {
+      ...config,
+      headers: {
+        "X-CSRF-Token": marker.content,
+        "X-Liaison-Page": location.pathname + location.search,
+        ...config.headers,
+      },
+    };
+  });
 };

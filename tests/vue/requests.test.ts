@@ -130,7 +130,6 @@ describe("JSON bindings", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
-    vi.unstubAllGlobals();
   });
 
   describe("reactive reads", () => {
@@ -173,7 +172,6 @@ describe("JSON bindings", () => {
       expect(requests).toHaveLength(1);
       expect(requests[0].config.url).toBe("/search?q=a");
       expect(requests[0].config.data).toBeUndefined();
-      expect(requests[0].config.headers).not.toHaveProperty("X-CSRF-Token");
       requests[0].resolve(response({ items: [] }));
       await expect(first).resolves.toStrictEqual({ items: [] });
       expect(value.data.value).toStrictEqual({ items: [] });
@@ -285,20 +283,13 @@ describe("JSON bindings", () => {
   });
 
   describe("intentional writes", () => {
-    it("sends the CSRF marker, refuses overlap and retains writes after unmount", async () => {
+    it("refuses overlap and retains writes after unmount", async () => {
       const requests = controlled();
-      vi.stubGlobal("window", { location: new URL("https://example.test/") });
-
-      vi.stubGlobal("document", {
-        baseURI: "https://example.test/",
-        querySelector: () => ({ content: "liaison-csrf" }),
-      });
       const { value, unmount } = mount(() => useMutation(mutation));
       expect(requests).toHaveLength(0);
       const pending = value.mutate({ compact: true });
       await expect(value.mutate({ compact: false })).resolves.toBeUndefined();
       expect(requests).toHaveLength(1);
-      expect(requests[0].config.headers?.["X-CSRF-Token"]).toBe("liaison-csrf");
       unmount();
       expect(requests[0].config.signal).toBeUndefined();
       requests[0].resolve(response({ compact: true }));

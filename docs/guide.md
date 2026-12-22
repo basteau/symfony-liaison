@@ -11,7 +11,7 @@ Set these flags per route or on a [dedicated route import](../fixtures/app/confi
 - `defaults: { _liaison: true }` enables Liaison, including CSRF checks on writes.
 - `options: { expose: true }` also generates a TypeScript import for that route.
 
-Use a normal link between Twig and Vue so the browser loads the new layout.
+Use a normal link between Twig and Vue so the browser loads the new layout. When a Vue visit or form redirect ends at a Twig page or another origin, Liaison turns it into a full page load.
 
 ```twig
 <a href="{{ path('liaison_demo') }}">About</a>
@@ -71,7 +71,7 @@ return $liaison->render('Projects/Show', [
 ]);
 ```
 
-A closure skips work on partial reloads that omit the prop. `defer()` loads it after the first render. Mark deferred props optional in `defineProps` and wrap their content in Inertia’s `<Deferred>`.
+A closure skips work on partial reloads that omit the prop. `defer()` loads it after the first render and only works on a top-level prop. Mark deferred props optional in `defineProps` and wrap their content in Inertia’s `<Deferred>`.
 
 - **Types** — For [page data transfer objects (DTOs)](../fixtures/app/src/Dto/Frontend), set `dto_dirs: [src/Dto/Frontend]` under `liaison` in `config/packages/liaison.yaml`. Discovery uses PHP’s tokenizer extension, enabled by default. Use typed public properties and annotate lists with `list<Item>` or `list<\App\Dto\Item>`. Liaison discovers mapped request DTOs and JSON return types automatically.
 - **Shared data** — Implement [SharedProps](../liaison/src/SharedProps.php) on an autoconfigured service. Share only browser-safe values. Reserve `errors` and `liaison`.
@@ -108,11 +108,11 @@ Queries and mutations expose `isLoading`, `errors` and `failure` as refs. Use `f
 
 Liaison uses Symfony’s `SameOriginCsrfTokenManager` independently of Twig forms. Symfony checks `Sec-Fetch-Site: same-origin`. If that header is absent, it checks `Origin` or `Referer`.
 
-`useForm` and `useMutation` send the `liaison-csrf` meta value as `X-CSRF-Token`. Do the same for custom writes. For a 403, check that header, the browser’s origin headers and your trusted proxy settings.
+Liaison adds the `liaison-csrf` meta value as `X-CSRF-Token` to every same-origin write that goes through Inertia, including `<Form>`, `<Link method="post">`, `router.post` and `useHttp`. Add it yourself when you call `fetch`. For a 403, check that header, the browser’s origin headers and your trusted proxy settings.
 
 For **session-backed tokens**, enable Symfony sessions and CSRF protection. Set `liaison: { csrf_id: liaison_form }` in `config/packages/liaison.yaml` to use your app’s token manager. Keep `liaison_form` out of `stateless_token_ids`.
 
-For expired sessions, see how the [demo login entry point](../fixtures/app/src/Security/LoginEntryPoint.php) handles page visits and JSON requests.
+When a session expires, a redirect to your Twig login page reloads the document. JSON requests need a `401` instead, as in the [demo login entry point](../fixtures/app/src/Security/LoginEntryPoint.php).
 
 ## Custom folders and namespaces
 
@@ -241,6 +241,8 @@ pnpm --dir frontend run ssr
 ```
 
 Open `/liaison-demo` and look for `data-server-rendered` in the page source. Stop the renderer and reload to check that Vue still renders the greeting in the browser.
+
+The renderer gives up on a page after 5 seconds, so one stuck page cannot block the others.
 
 To skip SSR for this page only, keep its props and add `ssr: false`:
 

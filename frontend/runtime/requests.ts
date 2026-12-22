@@ -3,7 +3,6 @@ import type { QueryValue } from "@symfony/ux-router";
 import { onMounted, shallowRef, toValue, watch } from "vue";
 import type { MaybeRefOrGetter, ShallowRef } from "vue";
 
-import { csrfHeaders } from "./csrf.js";
 import type { Endpoint, WriteEndpoint } from "./endpoint.js";
 import { requestJson } from "./json.js";
 import type { Failure, Validation } from "./json.js";
@@ -201,7 +200,7 @@ export const useMutation = <E extends WriteEndpoint<"mutation">>(
       method: endpoint.method,
       url,
       data: body ?? {},
-      headers: { "Content-Type": "application/json", ...csrfHeaders(url) },
+      headers: { "Content-Type": "application/json" },
     });
   };
 

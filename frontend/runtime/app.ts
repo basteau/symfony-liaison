@@ -6,6 +6,7 @@ import type { App, Component, DefineComponent } from "vue";
 
 import { installLiaison } from "./context.js";
 import type { AppContext } from "./context.js";
+import { signWrites } from "./csrf.js";
 
 export interface PageContext {
   locale: string;
@@ -101,6 +102,8 @@ export const mount = async (options: LiaisonOptions): Promise<void> => {
   if (!page) {
     throw new Error("Missing Inertia page in the Symfony document.");
   }
+
+  signWrites();
 
   const { install, ...view } = await preparePage(options, page);
 
