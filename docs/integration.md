@@ -1,6 +1,6 @@
 # Integration
 
-One-time setup for apps that differ from the default. Run commands from the Symfony project root. Setups marked **untested** should work, but nobody has tried them yet.
+Read only the sections you need. Each one covers a setup that differs from [Getting started](getting-started.md). Run commands from the Symfony project root. Setups marked **untested** should work, but nobody has tried them yet.
 
 [Another folder](#use-another-folder) · [Modules](#load-pages-from-modules) · [Package managers](#package-managers) · [Existing builds](#keep-an-existing-build) · [Docker](#docker-and-separate-build-stages) · [Routes](#routes-without-attributes) · [CSRF](#csrf-tokens-in-the-session) · [Translations](#translations) · [Server rendering](#server-rendering) · [Deployment](#deployment) · [Updates](#update-your-copy) · [Troubleshooting](#fix-a-broken-setup)
 
@@ -57,12 +57,15 @@ TypeScript and Vite need to know about the folder too:
 
 ## Package managers
 
-pnpm and npm are tested. With npm, run `npm install` and `npm run build` inside `frontend/`. Yarn and Bun are **untested**.
+pnpm and npm are tested. With npm, run `npm install` and `npm run build` inside `frontend/`. Bun is **untested**.
 
-If a parent folder has a `pnpm-workspace.yaml`, choose one (**untested**):
+If a parent folder has a `pnpm-workspace.yaml`, pnpm installs there instead of in `frontend/`. Make `frontend/` independent with an empty workspace file of its own:
 
-- Keep `frontend/` separate by adding `--ignore-workspace` to every `pnpm install` and `pnpm add`.
-- Add `frontend` to the workspace packages and install from the workspace root.
+```sh
+touch frontend/pnpm-workspace.yaml
+```
+
+Or add `frontend` to the packages of the parent workspace and install from there (**untested**).
 
 ## Keep an existing build
 
@@ -130,11 +133,25 @@ In `frontend/package.json`, export the messages before the types:
 "generate": "php ../bin/console ux:translator:warm-cache && php ../bin/console liaison:generate"
 ```
 
-```ts
+Add a message to `translations/messages.en.yaml`:
+
+```yaml
+ui.greeting: "Welcome, %name%!"
+```
+
+Then use it in a Vue page:
+
+```vue
+<script setup lang="ts">
 import { useTranslator } from '#liaison'
 
+const { name } = defineProps<{ name: string }>()
 const { trans } = useTranslator()
-trans('ui.greeting', { '%name%': name })
+</script>
+
+<template>
+  <h1>{{ trans('ui.greeting', { '%name%': name }) }}</h1>
+</template>
 ```
 
 Switch languages with a normal link. If the locale changes during a visit, Liaison reloads the page.
@@ -155,17 +172,17 @@ The renderer listens on `127.0.0.1:13714`. Change that with `LIAISON_SSR_HOST` a
 
 ## Deployment
 
-After `composer install`, with `APP_ENV=prod`:
+Run these after `composer install`, with `APP_ENV=prod`. The build generates the types that `typecheck` reads, so keep this order.
 
 ```sh
 pnpm --dir frontend install --frozen-lockfile
-pnpm --dir frontend run typecheck
 pnpm --dir frontend run build
+pnpm --dir frontend run typecheck
 ```
 
-Deploy `public/liaison/`, including `entrypoints.json`. For server rendering, also run `build:ssr`, deploy `frontend/dist/`, `frontend/package.json` and `frontend/node_modules/`, and run `node dist/ssr.js` from `frontend/`.
+Deploy `public/liaison/`, including `entrypoints.json`.
 
-`typecheck` reads the generated files, so on a clean checkout run `pnpm --dir frontend run generate` first.
+For server rendering, also run `pnpm --dir frontend run build:ssr`. Deploy `frontend/dist/`, `frontend/package.json` and `frontend/node_modules/`, and keep `node dist/ssr.js` running in `frontend/`.
 
 ## Update your copy
 

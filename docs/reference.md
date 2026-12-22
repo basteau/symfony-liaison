@@ -70,7 +70,14 @@ Import these from `#liaison`.
 | `usePoll(interval, reload, options)` | `polling`, `start()`, `stop()` |
 | `useTranslator()` | `trans()`, when `translations` is on |
 
-Call these in `setup`. `path()`, `url()`, `action()` and `form.submit()` take the route parameters first, if the route has any, and then options. The URL options are `query`, `fragment` and, for localized routes, `locale`. The inputs of `useQuery` and `useMutation` can be values, refs or functions. `refetch()` and `mutate()` return `{ ok, data }`.
+Call the `use…` functions in `<script setup>`.
+
+- `path()`, `url()`, `action()` and `form.submit()` take the route parameters first, if the route has any, and then options.
+- The URL options are `query`, `fragment` and, for localized routes, `locale`.
+- `action()` also works as the `href` of a link that writes: `<Link :href="action(Projects.signOut)" as="button">`.
+- `params`, `query` and `enabled` can be values, refs or functions.
+- `refetch()` and `mutate()` return `{ ok, data }`. `data` is `null` when the PHP action returns `void`.
+- If one PHP method has several routes, choose one by name: `Projects.show['project_show']`.
 
 A form has its fields and:
 
