@@ -93,6 +93,13 @@ final class ContractGeneratorTest extends TestCase
         self::assertArrayNotHasKey($this->path(Filter::class), $files);
     }
 
+    public function testMissingDtoDirectoryIsReported(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage("Cannot find 'Fronted'. Check liaison.dto_dirs.");
+        (new ContractGenerator(new ProjectLayout(dtos: ['Fronted']), __DIR__))->generate(new RouteCollection());
+    }
+
     public function testInputDefaultsDoNotMakeResultFieldsOptional(): void
     {
         $routes = new RouteCollection();

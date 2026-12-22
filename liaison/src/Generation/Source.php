@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Kuleuven\Liaison\Generation;
 
 use LogicException;
+use phpDocumentor\Reflection\Types\ContextFactory;
+use PHPStan\PhpDocParser\Parser\PhpDocParser;
 use PhpToken;
 use ReflectionClass;
 use ReflectionProperty;
@@ -58,7 +60,7 @@ final readonly class Source
         }
     }
 
-    public function listItem(ReflectionProperty $member): string
+    public function listItem(ReflectionProperty $member, bool $input = false): string
     {
         $class = $member->getDeclaringClass();
         $pattern = 'list<\s*([\w\\\\]+)\s*>';
@@ -81,6 +83,14 @@ final readonly class Source
             throw new LogicException(
                 "Cannot resolve list<{$name}> on {$class->name}::{$member->name}. "
                 . 'Check the import or use a fully qualified name such as list<\App\Dto\Item>.',
+            );
+        }
+
+        // FrameworkBundle only lets the serializer read list<Item> when both packages are installed.
+        if ($input && !(class_exists(PhpDocParser::class) && class_exists(ContextFactory::class))) {
+            throw new LogicException(
+                "{$member->class}::{$member->name} would reach the controller as plain arrays. "
+                . 'Run composer require symfony/serializer-pack.',
             );
         }
 

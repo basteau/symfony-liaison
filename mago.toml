@@ -20,3 +20,8 @@ includes = [
 [formatter]
 # The copied PHP also runs on Symfony 7.4 with PHP 8.2.
 parentheses-around-new-in-member-access = true
+
+[linter.rules]
+# Limit each method. A strict class limit splits one responsibility over several files.
+cyclomatic-complexity = { threshold = 30, method-threshold = 15 }
+too-many-methods = { threshold = 25 }
