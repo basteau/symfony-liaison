@@ -26,3 +26,6 @@ ui.error.forbidden: You cannot open this page
 ui.error.not_found: Page not found
 ui.error.server: Something went wrong
 ui.activity_failed: The activity could not be loaded.
+ui.sign_out: Sign out
+ui.cover: Cover image
+ui.cover_hint: Upload a JPEG, PNG or WebP file of at most 200 kB.

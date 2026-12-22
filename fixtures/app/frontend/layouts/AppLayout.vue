@@ -3,12 +3,13 @@ import type { GlobalEvent } from "@inertiajs/core";
 import { Link, router, usePage } from "@inertiajs/vue3";
 import { onMounted, onUnmounted, ref } from "vue";
 
-import { useRouter, useTranslator } from "#liaison";
+import { useForm, useRouter, useTranslator } from "#liaison";
 import * as Projects from "#liaison/Controller/Projects/ProjectsController";
 
 const { path } = useRouter();
 const { trans } = useTranslator();
 const page = usePage();
+const session = useForm(Projects.signOut, {});
 const expanded = ref(true);
 const notice = ref("");
 const listeners: (() => void)[] = [];
@@ -76,6 +77,11 @@ onUnmounted(() => {
         >
           {{ trans("ui.about") }}
         </Link>
+        <form v-if="page.props.viewer" @submit.prevent="session.submit()">
+          <button type="submit" class="link" :disabled="session.processing">
+            {{ trans("ui.sign_out") }}
+          </button>
+        </form>
       </nav>
     </aside>
     <main>

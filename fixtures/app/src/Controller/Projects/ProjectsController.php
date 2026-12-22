@@ -13,13 +13,17 @@ use App\Dto\UpdatePreferences;
 use App\Projects;
 use Kuleuven\Liaison\Liaison;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Attribute\MapUploadedFile;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
+use Symfony\Component\Validator\Constraints as Assert;
 
 final class ProjectsController extends AbstractController
 {
@@ -45,18 +49,38 @@ final class ProjectsController extends AbstractController
 
         return $liaison->render('Projects/Show', [
             'project' => $project,
+            'cover' => fn(): ?string => $projects->cover($id),
             'activity' => $liaison->defer(fn(): ActivityList => $projects->activity($id)),
         ]);
     }
 
     #[Route('/projects/{id}/rename', name: 'project_rename', methods: ['POST'])]
-    public function rename(string $id, #[MapRequestPayload] RenameProject $input, Projects $projects): RedirectResponse
-    {
+    public function rename(
+        string $id,
+        #[MapRequestPayload]
+        RenameProject $input,
+        #[MapUploadedFile(new Assert\Image(maxSize: '200k'))]
+        ?UploadedFile $cover,
+        Projects $projects,
+    ): RedirectResponse {
         $this->denyAccessUnlessGranted('ROLE_EDITOR');
         $projects->rename($id, $input->name);
+        if ($cover) {
+            $projects->saveCover($id, $cover);
+        }
         $this->addFlash('liaison', ['saved' => true]);
 
         return $this->redirectToRoute('project_show', ['id' => $id]);
+    }
+
+    /** The login page uses Twig, so Liaison turns this redirect into a full page load. */
+    #[Route('/sign-out', name: 'sign_out', methods: ['POST'])]
+    public function signOut(Security $security): RedirectResponse
+    {
+        // Liaison already checked the CSRF token.
+        $security->logout(validateCsrfToken: false);
+
+        return $this->redirectToRoute('login');
     }
 
     #[Route('/data/projects', name: 'project_search', methods: ['GET'], format: 'json')]
