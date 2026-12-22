@@ -1,6 +1,6 @@
 # Guide
 
-This guide covers daily work in a Liaison app, after you finished [Getting started](getting-started.md). The examples build on one small project list. The [demo app](../CONTRIBUTING.md#run-the-demo) has a working version of all of them.
+This guide covers daily work in a Liaison app, after you finished [Getting started](getting-started.md). The examples build on one small project list. The [demo app](../CONTRIBUTING.md#run-the-demo) shows most of them in a working app.
 
 [Link to a page](#link-to-a-page) · [Send data to a page](#send-data-to-a-page) · [Submit a form](#submit-a-form) · [Load or save without leaving the page](#load-or-save-without-leaving-the-page) · [Handle errors](#handle-errors) · [Layout and plugins](#layout-and-plugins) · [Test a page](#test-a-page)
 

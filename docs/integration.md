@@ -2,13 +2,14 @@
 
 Read only the sections you need. Each one covers a setup that differs from [Getting started](getting-started.md). Run commands from the Symfony project root. Setups marked **untested** should work, but nobody has tried them yet.
 
-[Another folder](#use-another-folder) · [Modules](#load-pages-from-modules) · [pnpm workspace](#join-a-pnpm-workspace) · [Existing builds](#keep-an-existing-build) · [Docker](#docker-and-separate-build-stages) · [Routes](#routes-without-attributes) · [CSRF](#csrf-tokens-in-the-session) · [Translations](#translations) · [Server rendering](#server-rendering) · [Deployment](#deployment) · [Updates](#update-your-copy) · [Troubleshooting](#fix-a-broken-setup)
+[Another folder](#use-another-folder) · [Modules](#load-pages-from-modules) · [pnpm workspace](#join-a-pnpm-workspace) · [Existing builds](#keep-an-existing-build) · [Docker](#docker-and-separate-build-stages) · [Routes](#routes-without-attributes) · [CSRF](#csrf-tokens-in-the-session) · [Translations](#translations) · [Server rendering](#server-rendering) · [Deployment](#deployment) · [Troubleshooting](#fix-a-broken-setup)
 
 ## Use another folder
 
-If `frontend/` is taken, copy it to another name in [step 2](getting-started.md#2-copy-the-starter):
+If `frontend/` is taken, copy it to another name, such as `web`. Run this instead of the commands in [step 2](getting-started.md#2-copy-the-starter):
 
 ```sh
+git clone --depth 1 git@github.com:basteau/symfony-liaison.git ../liaison-starter
 cp -R ../liaison-starter/liaison .
 cp -R ../liaison-starter/frontend web
 cp ../liaison-starter/LICENSE ../liaison-starter/CHANGELOG.md liaison/
@@ -194,14 +195,6 @@ In a [pnpm workspace](#join-a-pnpm-workspace), `frontend/node_modules/` only lin
 ```sh
 pnpm --dir frontend --filter . deploy --prod /tmp/renderer
 cp -R frontend/dist /tmp/renderer/
-```
-
-## Update your copy
-
-The top entry in `liaison/CHANGELOG.md` is your version. Read the newer entries in the [current changelog](../CHANGELOG.md), then compare the two versions in a Liaison clone and merge what you need:
-
-```sh
-git diff v0.1.0 v0.2.0 -- liaison frontend
 ```
 
 ## Fix a broken setup

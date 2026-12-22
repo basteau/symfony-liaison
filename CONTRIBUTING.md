@@ -31,4 +31,4 @@ The browser test needs ports 8137 and 13714, and Chromium: `pnpm --dir fixtures/
 
 ## Release a version
 
-Add an entry to `CHANGELOG.md`, run `pnpm run release:check`, and tag the commit, for example `v0.2.0`. Apps compare tags to update their copy.
+Add an entry to `CHANGELOG.md`, run `pnpm run release:check`, and tag the commit, for example `v0.2.0`.
