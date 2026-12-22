@@ -24,6 +24,6 @@ Liaison also generates TypeScript from your routes and PHP data classes. Links, 
 
 PHP 8.2+, Symfony 7.4+ and Node.js 24.15+ or 26+. Production only needs Node.js for [server rendering](docs/integration.md#server-rendering).
 
-You copy two folders into your app, `liaison/` and `frontend/`, and own them from then on. The [changelog](CHANGELOG.md) shows what changed since your copy. Before 1.0, a new version can break existing code.
+You copy two folders into your app, `liaison/` and `frontend/`, and own them from then on. The [changelog](CHANGELOG.md) lists what each version contains.
 
 Liaison is available under the [MIT license](LICENSE). To work on it, read [CONTRIBUTING.md](CONTRIBUTING.md).

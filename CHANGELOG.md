@@ -1,14 +1,13 @@
 # Changelog
 
-The top entry is the version of your copy. Breaking changes say what to change in your app.
+In your app, the top entry of `liaison/CHANGELOG.md` is the version you copied.
 
 ## Unreleased
 
-The `#liaison` imports moved from `paths` in `frontend/tsconfig.json` to `imports` in `frontend/package.json`. If you changed `paths`, for example for another namespace, move that change too. If you load pages from modules, keep your `paths` and `tsconfigPaths: true` in `vite.config.mts`.
-
-- Clearer docs, with complete examples.
-- Fixed: `action()` now has the right type for Inertia's `<Link>`.
-- Generated route files are smaller, because they no longer contain diagnostics.
+- `#liaison` imports are defined under `imports` in `frontend/package.json`.
+- `action()` has the right type for Inertia's `<Link>`.
+- Generated route files are smaller.
+- The docs have complete examples.
 
 ## 0.1.0 (2026-12-22)
 
