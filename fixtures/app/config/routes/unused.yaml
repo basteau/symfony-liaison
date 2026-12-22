@@ -1,0 +1,6 @@
+when@dev:
+  liaison_unused_route:
+    path: /liaison-unused-route-marker
+    controller: App\Controller\UnusedRoute::__invoke
+    methods: [GET]
+    defaults: { _liaison: true }

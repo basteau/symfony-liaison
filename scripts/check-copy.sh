@@ -116,7 +116,17 @@ cksum templates/base.html.twig importmap.php package.json vite.config.js public/
 mkdir -p src/Dto/Frontend
 cp "$root/fixtures/app/src/Dto/Frontend/ProjectView.php" src/Dto/Frontend/
 cp "$root/fixtures/app/src/Dto/SearchResults.php" src/Dto/
-echo 'liaison: { dto_dirs: [src/Dto] }' > config/packages/liaison.yaml
+mkdir -p modules/Catalog/UI/Pages
+echo '<template><p>Catalog module</p></template>' > modules/Catalog/UI/Pages/Show.vue
+echo "liaison: { dto_dirs: [src/Dto], page_dirs: [frontend/pages, 'modules/*/UI/Pages'] }" > config/packages/liaison.yaml
 php bin/console cache:clear --env=prod --no-debug
 php bin/console liaison:generate --env=prod --no-debug
 grep -Fq 'items: ProjectView[]' frontend/generated/App/Dto/SearchResults.ts
+# A module page is named after the folder that the * matched.
+(cd frontend && pnpm run build:ssr)
+LIAISON_SSR_PORT=13715 node frontend/dist/ssr.js &
+ssr=$!
+trap 'kill "$ssr"; rm -rf "$work"' EXIT
+curl --silent --retry 20 --retry-connrefused --retry-delay 1 --json \
+    '{"component":"Catalog/Show","url":"/","version":"","props":{"errors":{},"liaison":{"locale":"en"}}}' \
+    http://127.0.0.1:13715/render | grep -q 'Catalog module'

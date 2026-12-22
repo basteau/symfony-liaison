@@ -33,11 +33,7 @@ final class ContractGenerator
         $types = new TypeScript($source, $names);
         $root = $this->projectDir ?: (string) getcwd();
         foreach ($this->layout->dtos as $dir) {
-            $directory = $root . '/' . $dir;
-            if (!is_dir($directory)) {
-                throw new LogicException("Cannot find '$dir'. Check liaison.dto_dirs.");
-            }
-            foreach ($source->dtos($directory) as $class) {
+            foreach ($source->dtos($root, $dir) as $class) {
                 $types->named($class);
             }
         }
@@ -87,11 +83,11 @@ final class ContractGenerator
     private function pageGlobs(): string
     {
         $groups = [];
-        foreach ($this->layout->pages as $prefix => $directory) {
-            $base = Path::makeRelative('/' . $directory, '/' . $this->layout->generated);
-            $base = str_starts_with($base, '../') ? $base : './' . $base;
-            $prefix = $prefix === '*' ? '' : $prefix . '/';
-            $groups[] = "['$prefix', import.meta.glob<DefineComponent>('./**/*.vue', {base: '$base', import: 'default'})]";
+        foreach ($this->layout->pages as $directory) {
+            $root = Path::makeRelative('/', '/' . $this->layout->generated);
+            // The folder names matched by * become the page prefix.
+            $pattern = str_replace(['\*', '/'], ['([^/]+)', '\/'], preg_quote("./$directory/"));
+            $groups[] = "[/^$pattern/, import.meta.glob<DefineComponent>('./$directory/**/*.vue', {base: '$root', import: 'default'})]";
         }
         return implode(",\n", $groups);
     }

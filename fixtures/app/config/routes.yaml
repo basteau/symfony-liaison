@@ -6,4 +6,3 @@ projects:
   resource: ../src/Controller/Projects/
   type: attribute
   defaults: { _liaison: true }
-  options: { expose: true }

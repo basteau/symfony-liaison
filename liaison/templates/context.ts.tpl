@@ -34,13 +34,14 @@ export const useContext = () =>
 
 const pages: LiaisonOptions["pages"] = {};
 
-const groups: [string, Record<string, () => Promise<DefineComponent>>][] = [
+const groups: [RegExp, Record<string, () => Promise<DefineComponent>>][] = [
   /*__LIAISON_PAGE_GROUPS__*/
 ];
 
-for (const [prefix, files] of groups) {
+for (const [directory, files] of groups) {
   for (const [file, load] of Object.entries(files)) {
-    const name = prefix + file.slice(2, -4);
+    const [path = "", ...folders] = directory.exec(file) ?? [];
+    const name = [...folders, file.slice(path.length, -4)].join("/");
 
     if (Object.hasOwn(pages, name)) {
       throw new Error(
@@ -53,7 +54,7 @@ for (const [prefix, files] of groups) {
 }
 
 export const defineLiaison = (
-  options: Pick<LiaisonOptions, "layout" | "live"> = {}
+  options: Pick<LiaisonOptions, "layout"> = {}
 ): LiaisonOptions => ({
   ...options,
   createContext,

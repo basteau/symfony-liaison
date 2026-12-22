@@ -1,4 +1,8 @@
 services:
+  # Symfony's fallback logger prints debug messages between the test results.
+  logger:
+    class: Psr\Log\NullLogger
+
   test.projects:
     alias: App\Projects
     public: true

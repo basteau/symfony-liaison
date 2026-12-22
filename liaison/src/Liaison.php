@@ -8,7 +8,6 @@ use Closure;
 use Kuleuven\Liaison\Runtime\AssetVersion;
 use Kuleuven\Liaison\Runtime\Deferred;
 use Kuleuven\Liaison\Runtime\DocumentRenderer;
-use Kuleuven\Liaison\Runtime\Live;
 use Kuleuven\Liaison\Runtime\PageProps;
 use Kuleuven\Liaison\Runtime\PageSession;
 use Kuleuven\Liaison\Runtime\PageUrl;
@@ -71,10 +70,6 @@ final readonly class Liaison
             $page['deferredProps'] = $selected->deferred;
         }
 
-        if ($selected->live) {
-            $page['liveProps'] = $selected->live;
-        }
-
         $main = $this->requests->getMainRequest() === $request;
         if ($main) {
             $page = PageSession::apply($request, $page, $selected, $this->serializer);
@@ -95,16 +90,6 @@ final readonly class Liaison
     public function defer(Closure $provider, string $group = 'default'): Deferred
     {
         return new Deferred($provider, $group);
-    }
-
-    /**
-     * @template T
-     * @param (Closure(): T)|Deferred<T> $provider
-     * @return Live<T>
-     */
-    public function live(Closure|Deferred $provider, string $channel, string $event, string $type = 'private'): Live
-    {
-        return new Live($provider, $channel, $event, $type);
     }
 
     /** Force full document navigation, for instance to a Twig-only login page. */

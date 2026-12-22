@@ -6,7 +6,6 @@ namespace Kuleuven\Liaison;
 
 use Kuleuven\Liaison\Generation\GenerateCommand;
 use Kuleuven\Liaison\Runtime\AssetVersion;
-use Kuleuven\Liaison\Runtime\DocumentOptions;
 use Kuleuven\Liaison\Runtime\DocumentRenderer;
 use Kuleuven\Liaison\Runtime\LiaisonSubscriber;
 use Kuleuven\Liaison\Runtime\SsrRenderer;
@@ -36,18 +35,12 @@ final class LiaisonBundle extends AbstractBundle
             ->defaultValue('@Liaison/app.html.twig')
             ->cannotBeEmpty()
             ->end()
-            ->scalarNode('version')
-            ->defaultValue('')
-            ->end()
             ->scalarNode('entrypoints_file')
             ->defaultValue('%kernel.project_dir%/public/liaison/entrypoints.json')
             ->end()
             ->scalarNode('frontend_dir')
             ->defaultValue('frontend')
             ->cannotBeEmpty()
-            ->end()
-            ->scalarNode('generated_dir')
-            ->defaultNull()
             ->end()
             ->arrayNode('dto_dirs')
             ->defaultValue([])
@@ -56,8 +49,7 @@ final class LiaisonBundle extends AbstractBundle
             ->end()
             ->end()
             ->arrayNode('page_dirs')
-            ->normalizeKeys(false)
-            ->useAttributeAsKey('prefix')
+            ->defaultValue([])
             ->scalarPrototype()
             ->cannotBeEmpty()
             ->end()
@@ -102,18 +94,15 @@ final class LiaisonBundle extends AbstractBundle
             $csrf = service('liaison.csrf');
         }
 
-        $services->set(AssetVersion::class)->args([$config['version'], $config['entrypoints_file']]);
-        $services->set(DocumentOptions::class)->args([
-            $csrfId,
-            $config['template'],
-            $config['ssr'],
-        ]);
+        $services->set(AssetVersion::class)->args([$config['entrypoints_file']]);
         $services->set(DocumentRenderer::class)->args([
             service('twig'),
             $csrf,
             service(SsrRenderer::class),
-            service(DocumentOptions::class),
             service(AssetVersion::class),
+            $csrfId,
+            $config['template'],
+            $config['ssr'],
         ]);
         $services->set(Liaison::class)->args([
             service('request_stack'),
@@ -142,7 +131,6 @@ final class LiaisonBundle extends AbstractBundle
 
         $services->set(ProjectLayout::class)->args([
             $config['frontend_dir'],
-            $config['generated_dir'],
             $config['dto_dirs'],
             $config['page_dirs'],
             $config['translations'],

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Kuleuven\Liaison\Generation;
 
 use LogicException;
+use ReflectionClass;
 use ReflectionMethod;
+use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 
 /** @internal Discover the final collection without invoking application code. */
@@ -20,31 +22,35 @@ final class Discovery
         foreach ($ordered as $key => $route) {
             if (
                 !filter_var($route->getDefault('_liaison'), FILTER_VALIDATE_BOOL)
-                || !filter_var($route->getOption('expose'), FILTER_VALIDATE_BOOL)
+                || !filter_var($route->getOption('expose') ?? true, FILTER_VALIDATE_BOOL)
             ) {
                 continue;
             }
             $name = $route->getDefault('_canonical_route') ?? $key;
-            $target = $route->getOption('liaison_controller') ?? $route->getDefault('_controller');
-            $target = is_string($target) ? explode('::', $target, 2) : $target;
             if (!is_string($name)) {
                 throw new LogicException("Expected a canonical name for $key.");
             }
-            $method = is_array($target) ? $target[1] ?? '__invoke' : null;
-            if (
-                !is_array($target)
-                || !isset($target[0])
-                || !is_string($target[0])
-                || !class_exists($target[0])
-                || !is_string($method)
-            ) {
-                throw new LogicException("Set the controller or liaison_controller option to Class::method for $name.");
-            }
-            $class = (new \ReflectionClass($target[0]))->getName();
-            $controller = new ReflectionMethod($class, $method);
+            [$class, $controller] = self::controller($route) ?? throw new LogicException(
+                "Cannot find the controller method of route '$name'. Set its liaison_controller option to "
+                . 'Class::method, or set expose: false to skip the generated import.',
+            );
             $families[$name] ??= new RouteFamily($name, $class, $controller, $route);
             $families[$name]->add($key, $class, $controller, $route);
         }
         return $families;
+    }
+
+    /** @return array{class-string, ReflectionMethod}|null */
+    private static function controller(Route $route): ?array
+    {
+        $target = $route->getOption('liaison_controller') ?? $route->getDefault('_controller');
+        [$class, $method] = [...(is_string($target) ? explode('::', $target, 2) : (array) $target), '__invoke', null];
+
+        return (
+            is_string($class) && class_exists($class) && is_string($method) && method_exists($class, $method)
+                // An inherited method belongs to the registered subclass.
+                ? [(new ReflectionClass($class))->getName(), new ReflectionMethod($class, $method)]
+                : null
+        );
     }
 }

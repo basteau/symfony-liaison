@@ -25,7 +25,6 @@
         "symfony/serializer": "^7.4 || ^8.0",
         "symfony/twig-bundle": "^7.4 || ^8.0",
         "symfony/type-info": "^7.4 || ^8.0",
-        "symfony/ux-router": "^3.9",
         "symfony/validator": "^7.4 || ^8.0",
         "symfony/yaml": "^7.4 || ^8.0",
         "twig/twig": "^3.15"

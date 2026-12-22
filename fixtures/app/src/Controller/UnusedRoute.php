@@ -7,7 +7,7 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Response;
 
 /** Development-only route used to verify elimination of unused route definitions. */
-final class MigrationProbe
+final class UnusedRoute
 {
     public function __invoke(): Response
     {
