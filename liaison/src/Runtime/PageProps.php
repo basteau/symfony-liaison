@@ -8,20 +8,23 @@ use Closure;
 use Kuleuven\Liaison\SharedProps;
 use LogicException;
 use Symfony\Component\HttpFoundation\Request;
+use Throwable;
 
 /** @internal Select props before running providers or invoking Serializer. */
 final readonly class PageProps
 {
     /**
      * @param array<string, mixed> $values
-     * @param array<string, list<string>> $deferred
+     * @param array<string, mixed> $metadata Fields of the Inertia page object that describe the props.
      * @param list<string> $sharedKeys
+     * @param array<string, Throwable> $failures Deferred props that could not load.
      */
     private function __construct(
         public array $values,
-        public array $deferred,
+        public array $metadata,
         public array $sharedKeys,
         public bool $partial,
+        public array $failures,
     ) {}
 
     /**
@@ -52,34 +55,90 @@ final readonly class PageProps
         }
 
         $selection = new PartialSelection($request, $component);
-        $partial = $selection->partial;
-        $deferred = [];
+        $deferred = $special = $failures = [];
         foreach ($props as $key => $value) {
-            if (!is_string($key) || trim($key) === '') {
-                throw new LogicException(
-                    "Page '$component' needs named props. Pass an associative array such as ['project' => \$project] to render().",
-                );
-            }
-            if ($key === 'errors' || $key === 'liaison') {
-                throw new LogicException(
-                    "Page '$component' uses the reserved prop '$key'. Rename it in render() and defineProps().",
-                );
-            }
-            if (!$value instanceof Deferred) {
+            $key = self::name($key, $component);
+            if (!$value instanceof Prop) {
                 continue;
             }
 
-            if ($partial) {
-                $props[$key] = $value->provider;
-            } else {
+            $special[$key] = $value;
+            $props[$key] = $value->provider;
+            if ($value->optional && !$selection->names($key)) {
+                unset($props[$key]);
+            } elseif ($value->group !== null && !$selection->partial) {
                 $deferred[$value->group][] = $key;
                 unset($props[$key]);
+            } elseif ($value->group !== null) {
+                // One broken panel must not fail the others in its group.
+                $props[$key] = static function () use ($key, $value, &$failures): mixed {
+                    try {
+                        return ($value->provider)();
+                    } catch (Throwable $failure) {
+                        $failures[$key] = $failure;
+
+                        return null;
+                    }
+                };
             }
         }
 
         /** @var array<string, mixed> $props All top-level keys were validated above. */
-        $values = $selection->apply($props, $normalize);
+        $values = array_diff_key($selection->apply($props, $normalize), $failures);
 
-        return new self($values, $deferred, $sharedKeys, $partial);
+        return new self(
+            $values,
+            array_filter([
+                'deferredProps' => $deferred,
+                'rescuedProps' => array_keys($failures),
+                ...self::merging($request, array_intersect_key($special, $values), $selection->partial),
+            ]),
+            $sharedKeys,
+            $selection->partial,
+            $failures,
+        );
+    }
+
+    private static function name(int|string $key, string $component): string
+    {
+        if (!is_string($key) || trim($key) === '') {
+            throw new LogicException(
+                "Page '$component' needs named props. Pass an associative array such as ['project' => \$project] to render().",
+            );
+        }
+        if ($key === 'errors' || $key === 'liaison') {
+            throw new LogicException(
+                "Page '$component' uses the reserved prop '$key'. Rename it in render() and defineProps().",
+            );
+        }
+
+        return $key;
+    }
+
+    /**
+     * @param array<string, Prop<mixed>> $props
+     * @return array<string, mixed>
+     */
+    private static function merging(Request $request, array $props, bool $partial): array
+    {
+        $reset = explode(',', $request->headers->get('X-Inertia-Reset') ?? '');
+        $prepend = $request->headers->get('X-Inertia-Infinite-Scroll-Merge-Intent') === 'prepend';
+        $metadata = [];
+        foreach ($props as $key => $prop) {
+            $isReset = in_array($key, $reset, true);
+            if ($prop->scroll !== null) {
+                $metadata['scrollProps'][$key] = [...$prop->scroll, 'reset' => $isReset];
+            }
+            // A full visit replaces every prop, so only partial reloads can merge.
+            if (!$prop->merge || $isReset || !$partial) {
+                continue;
+            }
+            $metadata[$prop->scroll !== null && $prepend ? 'prependProps' : 'mergeProps'][] = $key;
+            if ($prop->matchOn !== null) {
+                $metadata['matchPropsOn'][] = "$key.$prop->matchOn";
+            }
+        }
+
+        return $metadata;
     }
 }

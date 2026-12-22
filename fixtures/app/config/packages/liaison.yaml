@@ -4,6 +4,7 @@ parameters:
 
 liaison:
   dto_dirs: [src/Dto/Frontend]
+  error_page: Error
   translations: true
   ssr: "%env(bool:LIAISON_SSR)%"
   ssr_url: "%env(LIAISON_SSR_URL)%"

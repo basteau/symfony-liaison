@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Deferred, Head, Link } from "@inertiajs/vue3";
+import { Deferred, Head, Link, router } from "@inertiajs/vue3";
 
 import { useRouter, useTranslator, useForm } from "#liaison";
 import * as Projects from "#liaison/Controller/Projects/ProjectsController";
@@ -60,6 +60,16 @@ const save = () =>
       <template #fallback
         ><p role="status">{{ trans("ui.loading") }}</p></template
       >
+      <template #rescue="{ reloading }">
+        <p role="alert">{{ trans("ui.activity_failed") }}</p>
+        <button
+          type="button"
+          :disabled="reloading"
+          @click="router.reload({ only: ['activity'] })"
+        >
+          {{ trans("ui.try_again") }}
+        </button>
+      </template>
       <ul>
         <li v-for="item in activity?.items" :key="item">{{ item }}</li>
       </ul>

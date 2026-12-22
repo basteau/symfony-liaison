@@ -33,14 +33,26 @@ export interface LiaisonOptions {
   createContext: (page: PageContext) => Promise<AppContext>;
 }
 
-type PageData = Pick<Page, "props" | "deferredProps" | "sharedProps">;
+type PageData = Pick<Page, "props" | "deferredProps" | "sharedProps"> &
+  Partial<Pick<Page, "rescuedProps">>;
 
 // Inertia resolves pages after merging partial reloads. Vue handles value types.
 const warnMissingProps = (
   name: string,
   component: DefineComponent,
-  { props, deferredProps, sharedProps = ["errors", "liaison"] }: PageData
+  {
+    props,
+    deferredProps,
+    rescuedProps = [],
+    sharedProps = ["errors", "liaison"],
+  }: PageData
 ) => {
+  for (const key of rescuedProps) {
+    console.warn(
+      `[Liaison] The deferred prop "${key}" of ${name}.vue failed on the server. Check the Symfony log.`
+    );
+  }
+
   const keys = Object.keys(props);
   const received = new Set(keys.map(camelize));
 

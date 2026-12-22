@@ -6,12 +6,13 @@ namespace Kuleuven\Liaison;
 
 use Closure;
 use Kuleuven\Liaison\Runtime\AssetVersion;
-use Kuleuven\Liaison\Runtime\Deferred;
 use Kuleuven\Liaison\Runtime\DocumentRenderer;
 use Kuleuven\Liaison\Runtime\PageProps;
 use Kuleuven\Liaison\Runtime\PageSession;
 use Kuleuven\Liaison\Runtime\PageUrl;
+use Kuleuven\Liaison\Runtime\Prop;
 use LogicException;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -28,6 +29,7 @@ final readonly class Liaison
         private DocumentRenderer $documents,
         private AssetVersion $assets = new AssetVersion(),
         private iterable $sharedProps = [],
+        private ?LoggerInterface $logger = null,
     ) {}
 
     /** @param array<string, mixed> $props */
@@ -66,8 +68,8 @@ final readonly class Liaison
             'url' => $url,
             'version' => $version,
         ];
-        if ($selected->deferred) {
-            $page['deferredProps'] = $selected->deferred;
+        foreach ($selected->failures as $prop => $failure) {
+            $this->logger?->error("The deferred prop '$prop' of $component failed.", ['exception' => $failure]);
         }
 
         $main = $this->requests->getMainRequest() === $request;
@@ -75,6 +77,7 @@ final readonly class Liaison
             $page = PageSession::apply($request, $page, $selected, $this->serializer);
         }
 
+        $page += $selected->metadata;
         $response = $visit
             ? new JsonResponse($page, headers: ['X-Inertia' => 'true'])
             : $this->documents->render($request, $page, $main, $ssr);
@@ -83,13 +86,69 @@ final readonly class Liaison
     }
 
     /**
+     * Load a prop after the first render. Props in one group load in one request.
+     *
+     * If the provider throws, Liaison logs the exception and <Deferred> shows its rescue slot.
+     *
      * @template T
      * @param Closure(): T $provider
-     * @return Deferred<T>
+     * @return Prop<T>
      */
-    public function defer(Closure $provider, string $group = 'default'): Deferred
+    public function defer(Closure $provider, string $group = 'default'): Prop
     {
-        return new Deferred($provider, $group);
+        return new Prop($provider, group: $group);
+    }
+
+    /**
+     * Load a prop only when a partial reload names it, as in router.reload({ only: ['members'] }).
+     *
+     * @template T
+     * @param Closure(): T $provider
+     * @return Prop<T>
+     */
+    public function optional(Closure $provider): Prop
+    {
+        return new Prop($provider, optional: true);
+    }
+
+    /**
+     * Append a reloaded list to the one that the browser already has.
+     *
+     * @template T of array
+     * @param (Closure(): T)|Prop<T> $provider A closure, or the result of defer() or optional().
+     * @param ?string $matchOn Field that identifies an item, such as 'id'. A match replaces the old item.
+     * @return Prop<T>
+     */
+    public function merge(Closure|Prop $provider, ?string $matchOn = null): Prop
+    {
+        return $provider instanceof Prop
+            ? new Prop($provider->provider, $provider->group, $provider->optional, merge: true, matchOn: $matchOn)
+            : new Prop($provider, merge: true, matchOn: $matchOn);
+    }
+
+    /**
+     * Send one page of a list to Inertia's <InfiniteScroll>, which requests the next one.
+     *
+     * @template T of array
+     * @param Closure(): T $provider The items on this page.
+     * @param int $page The current page, starting at 1.
+     * @param ?string $matchOn Field that identifies an item, such as 'id'. A match replaces the old item.
+     * @param string $pageName The query parameter that holds the page number.
+     * @return Prop<T>
+     */
+    public function scroll(
+        Closure $provider,
+        int $page,
+        bool $hasMore,
+        ?string $matchOn = null,
+        string $pageName = 'page',
+    ): Prop {
+        return new Prop($provider, merge: true, matchOn: $matchOn, scroll: [
+            'pageName' => $pageName,
+            'previousPage' => $page > 1 ? $page - 1 : null,
+            'nextPage' => $hasMore ? $page + 1 : null,
+            'currentPage' => $page,
+        ]);
     }
 
     /** Force full document navigation, for instance to a Twig-only login page. */

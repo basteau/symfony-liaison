@@ -27,3 +27,4 @@ cyclomatic-complexity = { threshold = 30, method-threshold = 15 }
 too-many-methods = { threshold = 25 }
 # The container passes constructor arguments.
 excessive-parameter-list = { constructor-threshold = 8 }
+kan-defect = { threshold = 2.0 }

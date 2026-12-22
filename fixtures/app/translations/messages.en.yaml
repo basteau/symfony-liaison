@@ -22,3 +22,7 @@ ui.cancel: Cancel
 ui.empty: Nothing here yet.
 ui.details: Details
 ui.request_failed: Request failed. Please try again.
+ui.error.forbidden: You cannot open this page
+ui.error.not_found: Page not found
+ui.error.server: Something went wrong
+ui.activity_failed: The activity could not be loaded.

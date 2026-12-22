@@ -6,3 +6,6 @@ services:
   test.projects:
     alias: App\Projects
     public: true
+
+  App\Tests\EdgeController:
+    tags: [controller.service_arguments]

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { GlobalEvent } from "@inertiajs/core";
 import { Link, router, usePage } from "@inertiajs/vue3";
 import { onMounted, onUnmounted, ref } from "vue";
 
@@ -17,10 +18,17 @@ const report = (event: Event) => {
   notice.value = trans("ui.request_failed");
 };
 
+const reportException = (event: GlobalEvent<"httpException">) => {
+  // Symfony answered with the Error page, which Inertia shows by itself.
+  if (event.detail.response.headers["x-inertia"] !== "true") {
+    report(event);
+  }
+};
+
 onMounted(() => {
   listeners.push(
     router.on("networkError", report),
-    router.on("httpException", report),
+    router.on("httpException", reportException),
     router.on("start", () => {
       notice.value = "";
     })

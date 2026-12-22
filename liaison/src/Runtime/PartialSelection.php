@@ -45,6 +45,15 @@ final readonly class PartialSelection
         return $values;
     }
 
+    /** Whether a partial reload asks for this prop, or for a field inside it. */
+    public function names(string $prop): bool
+    {
+        return array_filter($this->only, static fn(string $path): bool => str_starts_with(
+            $path . '.',
+            $prop . '.',
+        )) !== [];
+    }
+
     /** @return list<string> */
     private static function paths(?string $header): array
     {
@@ -82,9 +91,10 @@ final readonly class PartialSelection
             if ($value instanceof Closure) {
                 $value = $value();
             }
-            if ($value instanceof Deferred) {
+            if ($value instanceof Prop) {
                 throw new LogicException(
-                    "Prop '$path' uses defer() inside another value. Move it to the top level of render().",
+                    "Prop '$path' uses defer(), optional(), merge() or scroll() inside another value. "
+                    . 'Move it to the top level of render().',
                 );
             }
             $props[$name] = is_array($value)
