@@ -93,7 +93,7 @@ defineProps<{ name: string }>()
 
 ### 2. Add the route
 
-Create **`src/Controller/LiaisonDemoController.php`**. The `_liaison` default marks a route as part of your Vue app.
+Create **`src/Controller/LiaisonDemoController.php`**. The `_liaison` default marks the route as part of your Vue app.
 
 ```php
 <?php

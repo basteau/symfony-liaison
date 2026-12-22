@@ -2,6 +2,14 @@
 
 The top entry is the version of your copy. Breaking changes say what to change in your app.
 
+## Unreleased
+
+Nothing to change in your app.
+
+- Clearer docs, with complete examples.
+- Fixed: `action()` now has the right type for Inertia's `<Link>`.
+- Generated route files are smaller, because they no longer contain diagnostics.
+
 ## 0.1.0 (2026-12-22)
 
 First numbered version. It supports PHP 8.2+, Symfony 7.4 to 8.2, Vue 3 and Inertia 3.
