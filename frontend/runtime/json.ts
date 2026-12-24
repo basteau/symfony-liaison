@@ -15,7 +15,17 @@ export interface Failure {
   status: number | null;
 }
 
-export type Validation<T> = Partial<FormDataErrors<NonNullable<T>>> & {
+// Inertia skips indexed keys on optional arrays. Errors describe submitted rows,
+// so traverse their non-null shape without changing the editable payload type.
+type ErrorFields<T> = T extends Blob | Date
+  ? T
+  : T extends object
+    ? { [K in keyof T]-?: ErrorFields<NonNullable<T[K]>> }
+    : T;
+
+export type Validation<T> = Partial<
+  FormDataErrors<ErrorFields<NonNullable<T>>>
+> & {
   _form?: string;
 };
 
