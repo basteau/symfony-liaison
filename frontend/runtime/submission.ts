@@ -8,25 +8,45 @@ import type {
 import { getCurrentScope, onScopeDispose, shallowRef, watch } from "vue";
 
 import type { Endpoint, Target, WriteEndpoint } from "./endpoint.js";
+import { executeJson, RequestError } from "./json.js";
 import type { Validation } from "./json.js";
 import type { Wire } from "./routing.js";
 
+export type FormEndpoint = WriteEndpoint<"form" | "mutation">;
+
 export type FormBody<E extends Endpoint> = Wire<E>["body"] extends undefined
   ? Record<string, never>
-  : Wire<E>["body"];
+  : NonNullable<Wire<E>["body"]>;
 
-export type FormTarget<E extends WriteEndpoint<"form">> =
-  | Target<E>
-  | (() => Target<E>);
+type Destination<E extends FormEndpoint> = Target<E> | (() => Target<E>);
+
+export type FormTarget<
+  E extends FormEndpoint,
+  Allowed = object | undefined,
+> = Destination<E> &
+  (Wire<E>["body"] extends undefined
+    ? undefined extends Allowed
+      ? unknown
+      : never
+    : FormBody<E> extends Allowed
+      ? Extract<Wire<E>["body"], readonly unknown[]> extends never
+        ? unknown
+        : never
+      : never);
 
 export interface SubmissionFailure {
   status: number | null;
   category: "http" | "network" | "protocol" | "preparation";
 }
 
-export type SubmissionResult<T> =
-  | { kind: "success" }
-  | { kind: "invalid"; errors: Validation<T> }
+type Success<E extends FormEndpoint> =
+  E extends WriteEndpoint<"mutation">
+    ? { kind: "success"; data: Wire<E>["result"] }
+    : { kind: "success" };
+
+export type SubmissionResult<E extends FormEndpoint> =
+  | Success<E>
+  | { kind: "invalid"; errors: Validation<FormBody<E>> }
   | { kind: "failure"; failure: SubmissionFailure }
   | { kind: "cancelled" };
 
@@ -49,9 +69,35 @@ export type SubmissionOptions<T> = Omit<
 
 let nextBag = 0;
 
-/** Inertia owns navigation, redirect/error handling, multipart encoding and write hooks. */
-export const useSubmission = <E extends WriteEndpoint<"form">>(
+export type SubmitArgs<E extends FormEndpoint> = E["capability"] extends "form"
+  ? [options?: SubmissionOptions<FormBody<E>>]
+  : [];
+
+type SendArgs<E extends FormEndpoint> = E["capability"] extends "form"
+  ? [payload: FormBody<E>, options?: SubmissionOptions<FormBody<E>>]
+  : Wire<E>["body"] extends undefined
+    ? []
+    : undefined extends Wire<E>["body"]
+      ? [payload?: FormBody<E>]
+      : [payload: FormBody<E>];
+
+export const useSubmission = <E extends FormEndpoint>(
   target: FormTarget<E>
+): {
+  readonly processing: boolean;
+  readonly failure: SubmissionFailure | undefined;
+  cancel: () => void;
+  send: (...args: SendArgs<E>) => Promise<SubmissionResult<E>>;
+} => createSubmission<E>(target);
+
+/** Both transports share the same active request and optional model store. */
+export const createSubmission = <E extends FormEndpoint>(
+  target: Destination<E>,
+  model?: {
+    prepare: () => FormBody<E>;
+    success: () => void;
+    invalid: (errors: Validation<FormBody<E>>) => void;
+  }
 ) => {
   const read = () => (typeof target === "function" ? target() : target);
   const action = read().endpoint;
@@ -67,7 +113,13 @@ export const useSubmission = <E extends WriteEndpoint<"form">>(
     try {
       const value = read();
 
-      return JSON.stringify([value.endpoint.name, value.method, value.url]);
+      return JSON.stringify([
+        value.endpoint.name,
+        value.endpoint.capability,
+        value.method,
+        value.url,
+        value.locale,
+      ]);
     } catch {
       return null;
     }
@@ -85,26 +137,26 @@ export const useSubmission = <E extends WriteEndpoint<"form">>(
   }
 
   const send = (
-    payload: FormBody<NoInfer<E>>,
+    body?: FormBody<E>,
     options: SubmissionOptions<FormBody<E>> = {}
-  ): Promise<SubmissionResult<FormBody<E>>> => {
+  ): Promise<SubmissionResult<E>> => {
     if (disposed || active) {
       return Promise.resolve({ kind: "cancelled" });
     }
 
-    let settle!: (result: SubmissionResult<FormBody<E>>) => void;
+    let settle!: (result: SubmissionResult<E>) => void;
 
-    const promise = new Promise<SubmissionResult<FormBody<E>>>((resolve) => {
+    const promise = new Promise<SubmissionResult<E>>((resolve) => {
       settle = resolve;
     });
 
     const startedAt = identity();
     let token: CancelToken | undefined;
-    let outcome: SubmissionResult<FormBody<E>> | undefined;
+    let outcome: SubmissionResult<E> | undefined;
     let settled = false;
     const current = () => !settled && !disposed && startedAt === identity();
 
-    const finish = (result: SubmissionResult<FormBody<E>>) => {
+    const finish = (result: SubmissionResult<E>) => {
       if (settled) {
         return;
       }
@@ -168,10 +220,61 @@ export const useSubmission = <E extends WriteEndpoint<"form">>(
 
       if (
         destination.endpoint.name !== action.name ||
-        destination.endpoint.capability !== "form" ||
+        destination.endpoint.capability !== action.capability ||
         destination.method !== action.method
       ) {
         throw new Error("A form target getter must keep the same action.");
+      }
+
+      const payload = model ? model.prepare() : body;
+
+      if (!current()) {
+        finish({ kind: "cancelled" });
+
+        return promise;
+      }
+
+      if (action.capability === "mutation") {
+        const controller = new AbortController();
+        token = { cancel: () => controller.abort() };
+
+        const submitJson = async () => {
+          try {
+            const data = await executeJson<Wire<E>["result"], FormBody<E>>(
+              destination,
+              payload,
+              controller.signal
+            );
+
+            if (current()) {
+              model?.success();
+            }
+
+            // SAFETY: Only JSON mutations return the endpoint's result.
+            finish({ kind: "success", data } as Success<E>);
+          } catch (error) {
+            if (!(error instanceof RequestError)) {
+              failed("preparation");
+            } else if (error.category === "cancelled") {
+              finish({ kind: "cancelled" });
+            } else if (error.category === "validation") {
+              // SAFETY: executeJson validated this request's wire errors; catch erases the generic.
+              const errors = error.errors as Validation<FormBody<E>>;
+
+              if (current()) {
+                invoke(() => model?.invalid(errors));
+              }
+
+              finish({ kind: "invalid", errors });
+            } else {
+              failed(error.category, error.status);
+            }
+          }
+        };
+
+        void submitJson();
+
+        return promise;
       }
 
       router.visit(destination.url, {
@@ -216,8 +319,13 @@ export const useSubmission = <E extends WriteEndpoint<"form">>(
         },
         async onSuccess(page) {
           if (current()) {
-            outcome = { kind: "success" };
-            await invokeAsync(() => options.onSuccess?.(page));
+            // SAFETY: A redirect visit has no JSON result.
+            outcome = { kind: "success" } as Success<E>;
+            await invokeAsync(() => {
+              model?.success();
+
+              return options.onSuccess?.(page);
+            });
           }
         },
         async onError(errors) {
@@ -225,7 +333,11 @@ export const useSubmission = <E extends WriteEndpoint<"form">>(
             // SAFETY: Inertia has selected this instance's server error bag.
             const validation = errors as Validation<FormBody<E>>;
             outcome = { kind: "invalid", errors: validation };
-            await invokeAsync(() => options.onError?.(validation));
+            await invokeAsync(() => {
+              model?.invalid(validation);
+
+              return options.onError?.(validation);
+            });
           }
         },
         onHttpException(response) {

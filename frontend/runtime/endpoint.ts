@@ -32,6 +32,7 @@ export type WriteEndpoint<Kind extends "form" | "mutation"> = Endpoint & {
 /** Inertia consumes url/method. The endpoint keeps transport and wire types correlated. */
 export interface Target<E extends Endpoint = Endpoint> {
   readonly url: string;
+  readonly locale: string;
   readonly method: E["method"];
   readonly endpoint: E;
 }

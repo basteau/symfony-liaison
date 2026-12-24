@@ -5,15 +5,14 @@ import {
   HttpNetworkError,
   HttpResponseError,
 } from "@inertiajs/core";
-import type {
-  FormDataErrors,
-  HttpRequestConfig,
-  HttpResponse,
-} from "@inertiajs/core";
+import type { FormDataErrors, HttpResponse, Method } from "@inertiajs/core";
 
-export interface Failure {
-  status: number | null;
-}
+import type { Endpoint, Target, WriteEndpoint } from "./endpoint.js";
+import type { Wire } from "./routing.js";
+
+export type Read = Endpoint & { capability: "query"; method: "get" };
+
+export type Write = WriteEndpoint<"mutation">;
 
 // Inertia skips indexed keys on optional arrays. Errors describe submitted rows,
 // so traverse their non-null shape without changing the editable payload type.
@@ -29,11 +28,39 @@ export type Validation<T> = Partial<
   _form?: string;
 };
 
-export type JsonResult<T, Input> =
-  | { kind: "success"; data: T }
-  | { kind: "validation"; errors: Validation<Input> }
-  | { kind: "failure"; failure: Failure }
-  | { kind: "cancelled" };
+export class RequestError<Input = unknown> extends Error {
+  readonly category:
+    | "http"
+    | "network"
+    | "protocol"
+    | "validation"
+    | "cancelled";
+  readonly status: number | null;
+  readonly errors: Validation<Input>;
+  readonly route?: string;
+
+  constructor(
+    category: RequestError["category"],
+    status: number | null = null,
+    errors: Validation<Input> = {},
+    route?: string
+  ) {
+    super(`Liaison request failed: ${category}${status ? ` (${status})` : ""}`);
+    this.name = "RequestError";
+    this.category = category;
+    this.status = status;
+    this.errors = errors;
+    this.route = route;
+  }
+}
+
+export const isValidationError = <E extends Read | Write>(
+  error: unknown,
+  target: Target<E>
+): error is RequestError<E extends Read ? Wire<E>["query"] : Wire<E>["body"]> =>
+  error instanceof RequestError &&
+  error.category === "validation" &&
+  error.route === target.endpoint.name;
 
 const validation = (value: unknown): Record<string, string> | undefined => {
   if (!value || typeof value !== "object" || !("errors" in value)) {
@@ -61,10 +88,10 @@ const validation = (value: unknown): Record<string, string> | undefined => {
   return result;
 };
 
-const normalize = <T, Input>(response: HttpResponse): JsonResult<T, Input> => {
+const normalize = <T, Input>(response: HttpResponse, route: string): T => {
   if (response.status === 204) {
     // SAFETY: Symfony answers void and null results with 204. Both have the generated type null.
-    return { kind: "success", data: null as T };
+    return null as T;
   }
 
   let value: unknown;
@@ -72,7 +99,10 @@ const normalize = <T, Input>(response: HttpResponse): JsonResult<T, Input> => {
   try {
     value = JSON.parse(response.data);
   } catch {
-    return { kind: "failure", failure: { status: response.status } };
+    throw new RequestError(
+      response.status >= 300 ? "http" : "protocol",
+      response.status
+    );
   }
 
   if (response.status === 422) {
@@ -80,51 +110,90 @@ const normalize = <T, Input>(response: HttpResponse): JsonResult<T, Input> => {
 
     if (errors) {
       // SAFETY: Symfony emits mapped DTO paths; each parsed message is a string.
-      return { kind: "validation", errors: errors as Validation<Input> };
+      throw new RequestError<Input>(
+        "validation",
+        422,
+        errors as Validation<Input>,
+        route
+      );
     }
   }
 
   if (response.status < 200 || response.status >= 300) {
-    return { kind: "failure", failure: { status: response.status } };
+    throw new RequestError("http", response.status);
   }
 
   // SAFETY: Successful JSON follows the generated server return contract. No runtime DTO schema is generated.
-  return { kind: "success", data: value as T };
+  return value as T;
 };
 
 /** Normalize only transport failures; unexpected application errors still reject. */
-export const requestJson = async <T, Input>(
-  config: HttpRequestConfig
-): Promise<JsonResult<T, Input>> => {
+export const executeJson = async <T, Input>(
+  target: Target & { readonly method: Method },
+  body: unknown,
+  signal?: AbortSignal
+): Promise<T> => {
+  if (typeof window === "undefined") {
+    throw new RequestError("protocol");
+  }
+
+  if (signal?.aborted) {
+    throw new RequestError("cancelled");
+  }
+
   let response: HttpResponse;
 
   try {
     response = await http.getClient().request({
-      ...config,
-      headers: { Accept: "application/json", ...config.headers },
+      method: target.method,
+      url: target.url,
+      data: body,
+      signal,
+      headers:
+        body === undefined
+          ? { Accept: "application/json" }
+          : { Accept: "application/json", "Content-Type": "application/json" },
     });
   } catch (error) {
-    if (
-      error instanceof HttpCancelledError ||
-      (config.signal?.aborted &&
-        error instanceof DOMException &&
-        error.name === "AbortError")
-    ) {
-      return { kind: "cancelled" };
+    if (error instanceof HttpCancelledError || signal?.aborted) {
+      throw new RequestError("cancelled");
     }
 
     if (error instanceof HttpResponseError) {
-      return normalize<T, Input>(error.response);
+      ({ response } = error);
+    } else if (error instanceof HttpNetworkError) {
+      throw new RequestError("network");
+    } else {
+      throw error;
     }
-
-    if (error instanceof HttpNetworkError) {
-      return { kind: "failure", failure: { status: null } };
-    }
-
-    throw error;
   }
 
-  return config.signal?.aborted
-    ? { kind: "cancelled" }
-    : normalize<T, Input>(response);
+  if (signal?.aborted) {
+    throw new RequestError("cancelled");
+  }
+
+  return normalize<T, Input>(response, target.endpoint.name);
 };
+
+export function request<E extends Read>(
+  target: Target<E>,
+  options?: { signal?: AbortSignal }
+): Promise<Wire<E>["result"]>;
+export function request<E extends Write>(
+  target: Target<E>,
+  ...args: undefined extends Wire<NoInfer<E>>["body"]
+    ? [body?: Wire<E>["body"]]
+    : [body: Wire<NoInfer<E>>["body"]]
+): Promise<Wire<E>["result"]>;
+export function request(target: Target<Read | Write>, input?: unknown) {
+  if (target.method === "get") {
+    // SAFETY: The GET overload accepts only request options.
+    return executeJson(
+      target,
+      undefined,
+      (input as { signal?: AbortSignal } | undefined)?.signal
+    );
+  }
+
+  return executeJson(target, input);
+}

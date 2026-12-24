@@ -1,3 +1,5 @@
 packages:
   - frontend
   - fixtures/app
+allowBuilds:
+  vue-demi: false

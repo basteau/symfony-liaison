@@ -106,8 +106,18 @@ const endpoint: Endpoint<
 
 const target = (url = "/save"): Target<typeof endpoint> => ({
   url,
+  locale: "en",
   method: "post",
   endpoint,
+});
+
+const mutation = <Body = { name: string }, Result = { id: number }>(
+  url: string
+): Target<
+  Endpoint<undefined, undefined, Body, Result, "mutation", "post", false>
+> => ({
+  ...target(url),
+  endpoint: { ...endpoint, capability: "mutation", __types: undefined },
 });
 
 const page = (
@@ -170,6 +180,20 @@ const server = createServer(async (request, response) => {
 
   if (url.pathname === "/protocol") {
     response.end('{"not":"an inertia page"}');
+
+    return;
+  }
+
+  if (url.pathname === "/command") {
+    response.writeHead(204);
+    response.end();
+
+    return;
+  }
+
+  if (url.pathname === "/json") {
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify({ id: 42 }));
 
     return;
   }
@@ -342,6 +366,66 @@ describe("headless form submission using real Inertia", () => {
     expect(submission.failure).toBeUndefined();
     expect(submission).not.toHaveProperty("errors");
     expect(submission).not.toHaveProperty("data");
+  });
+
+  it("sends signed JSON without a visit and omits the body for commands", async () => {
+    const submission = useSubmission(mutation(`${origin}/json`));
+    await expect(submission.send({ name: "Oak" })).resolves.toStrictEqual({
+      kind: "success",
+      data: { id: 42 },
+    });
+    expect(requests[0].headers).toMatchObject({
+      "x-csrf-token": "csrf-marker",
+      accept: "application/json",
+    });
+    expect(requests[0].headers).not.toHaveProperty("x-inertia");
+    expect(JSON.parse(requests[0].body)).toStrictEqual({ name: "Oak" });
+
+    const command = useSubmission(
+      mutation<undefined, null>(`${origin}/command`)
+    );
+
+    await expect(command.send()).resolves.toStrictEqual({
+      kind: "success",
+      data: null,
+    });
+    expect(requests[1].body).toBe("");
+  });
+
+  it("cancels stale JSON requests, refuses duplicates and isolates subsequent failures", async () => {
+    const url = ref(`${origin}/slow`);
+    const scope = effectScope();
+
+    const submission = scope.run(() =>
+      useSubmission(() => mutation(url.value))
+    );
+
+    if (!submission) {
+      throw new Error("The submission effect scope was not active.");
+    }
+
+    const pending = submission.send({ name: "first" });
+    await until(() => held.length > 0);
+    await expect(submission.send({ name: "duplicate" })).resolves.toStrictEqual(
+      { kind: "cancelled" }
+    );
+    expect(submission.processing).toBeTruthy();
+    url.value = `${origin}/http`;
+    await expect(pending).resolves.toStrictEqual({ kind: "cancelled" });
+    const failure = { category: "http", status: 403 };
+    await expect(submission.send({ name: "second" })).resolves.toStrictEqual({
+      kind: "failure",
+      failure,
+    });
+    expect(submission.failure).toStrictEqual(failure);
+    url.value = `${origin}/slow`;
+    const last = submission.send({ name: "last" });
+    expect(submission.failure).toBeUndefined();
+    scope.stop();
+    await expect(last).resolves.toStrictEqual({ kind: "cancelled" });
+    await expect(submission.send({ name: "disposed" })).resolves.toStrictEqual({
+      kind: "cancelled",
+    });
   });
 
   it("submits Valibot output and maps server errors back to Formisch", async () => {
@@ -527,10 +611,16 @@ describe("headless form submission using real Inertia", () => {
     expect(requests).toHaveLength(0);
   });
 
-  it("infers payload and error keys only from form-write targets", () => {
-    const check = () => {
+  it("infers payload, options and result from the write target", () => {
+    const check = async () => {
       const submission = useSubmission(target());
-      submission.send({ name: "ok" });
+      const redirect = await submission.send({ name: "ok" });
+
+      if (redirect.kind === "success") {
+        // @ts-expect-error Redirects do not return JSON data.
+        void redirect.data;
+      }
+
       // @ts-expect-error Payload cannot widen the inferred endpoint body.
       submission.send({ name: 123 });
       // @ts-expect-error Missing required wire body.
@@ -547,13 +637,26 @@ describe("headless form submission using real Inertia", () => {
       // @ts-expect-error Reads are not form writes.
       useSubmission(read);
 
-      const mutation = {
-        ...target(),
-        endpoint: { ...endpoint, capability: "mutation" as const },
-      };
+      const json = useSubmission(mutation("/json"));
+      const result = await json.send({ name: "ok" });
 
-      // @ts-expect-error JSON mutations are not redirecting forms.
-      useSubmission(mutation);
+      if (result.kind === "success") {
+        const id: number = result.data.id;
+        void id;
+        // @ts-expect-error Only the generated response fields are present.
+        void result.data.typo;
+      }
+
+      // @ts-expect-error JSON requests are not visits.
+      json.send({ name: "ok" }, { preserveScroll: true });
+      // @ts-expect-error Object writes require a body.
+      json.send();
+      // @ts-expect-error Bodyless commands take no placeholder payload.
+      useSubmission(mutation<undefined>("/command")).send({});
+      // @ts-expect-error Bulk arrays are not form bodies.
+      useSubmission(mutation<{ name: string }[]>("/bulk"));
+      // @ts-expect-error Scalar writes are not form bodies.
+      useSubmission(mutation<string>("/scalar"));
       // @ts-expect-error Instant visits are deliberately excluded.
       submission.send({ name: "ok" }, { component: "Other" });
       // @ts-expect-error Processing is readonly.

@@ -1,6 +1,6 @@
 /* oxlint-disable vitest/max-expects -- Form lifecycle cases assert the original field store and transport together. */
 /* oxlint-disable unicorn/consistent-function-scoping -- Compile-only closures stay next to their contract assertions and must not execute. */
-import { config, router } from "@inertiajs/core";
+import { config, http, router } from "@inertiajs/core";
 import type { ActiveVisit, Page, VisitOptions } from "@inertiajs/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
@@ -27,8 +27,24 @@ const endpoint: Endpoint<
 
 const target: Target<typeof endpoint> = {
   url: "/save",
+  locale: "en",
   method: "patch",
   endpoint,
+};
+
+const mutation: Target<
+  Endpoint<
+    undefined,
+    undefined,
+    { name: string },
+    { id: number },
+    "mutation",
+    "patch",
+    false
+  >
+> = {
+  ...target,
+  endpoint: { ...endpoint, capability: "mutation", __types: undefined },
 };
 
 const create = () =>
@@ -96,6 +112,48 @@ describe("target-bound model form", () => {
     await expect(form.submit()).resolves.toStrictEqual({ kind: "cancelled" });
     expect(visits).toHaveLength(1);
     await success(visits[0]);
+  });
+
+  it("binds JSON writes, retains invalid drafts and adopts successful defaults without a visit", async () => {
+    const visits = controlled();
+
+    const request = vi
+      .spyOn(http.getClient(), "request")
+      .mockResolvedValueOnce({
+        status: 422,
+        data: JSON.stringify({ errors: { name: ["Taken"], _form: "Check" } }),
+        headers: {},
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: JSON.stringify({ id: 42 }),
+        headers: {},
+      });
+
+    const form = useForm(mutation, { name: "initial" });
+    form.name = " draft ";
+    form.transform(({ name }) => ({ name: name.trim() }));
+    const event = new Event("submit", { cancelable: true });
+    form.bind.onSubmit(event);
+    expect(event.defaultPrevented).toBeTruthy();
+    expect(form.processing).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({ method: "patch", data: { name: "draft" } })
+    );
+    expect(form.name).toBe(" draft ");
+    expect(form.errors).toStrictEqual({ name: "Taken", _form: "Check" });
+    expect(form.failure).toBeUndefined();
+    expect(form.isDirty).toBeTruthy();
+    const result = await form.submit();
+    expect(result).toStrictEqual({ kind: "success", data: { id: 42 } });
+    expect(form.hasErrors).toBeFalsy();
+    expect(form.wasSuccessful).toBeTruthy();
+    expect(form.recentlySuccessful).toBeTruthy();
+    form.name = "changed";
+    form.reset();
+    expect(form.name).toBe(" draft ");
+    expect(visits).toHaveLength(0);
   });
 
   it("protects destinations/payloads and strips unsupported modes even from untyped options", async () => {
@@ -208,7 +266,7 @@ describe("target-bound model form", () => {
     const visits = controlled();
     const form = create();
     form.name = "draft";
-    const onError = vi.fn<NonNullable<VisitOptions["onError"]>>();
+    const onError = vi.fn<(errors: typeof form.errors) => void>();
     const first = form.submit({ onError });
     await visits[0].onError?.({
       name: "Taken",
@@ -275,13 +333,18 @@ describe("target-bound model form", () => {
       kind: "failure",
       failure: { status: null, category: "preparation" },
     });
-    expect(visits[0]).toBeDefined();
+    expect(visits).toHaveLength(0);
     expect(form.processing).toBeFalsy();
     expect(form.failure?.category).toBe("preparation");
   });
 
   it("preserves the endpoint-bound compile-time model contract", () => {
     const check = () => {
+      const json = useForm(mutation, { name: "ok" });
+      // @ts-expect-error JSON writes cannot accept visit options.
+      json.submit({ preserveScroll: true });
+      // @ts-expect-error JSON fields come from the endpoint, not initial values.
+      useForm(mutation, { name: 42 });
       const form = create();
       form.name = "ok";
       form.note = "optional";

@@ -1,16 +1,20 @@
 import type { UrlMethodPair } from "@inertiajs/core";
+import * as pinia from "@pinia/colada";
+import * as vueQuery from "@tanstack/vue-query";
 
 import type { ResponseOf, Validation } from "#liaison";
 import {
   useAction,
   useForm,
-  useQuery,
-  useMutation,
+  request,
+  isValidationError,
   useSubmission,
 } from "#liaison";
 import { useRouter } from "#liaison-runtime";
 import type { Endpoint } from "#liaison-runtime";
 import { useProjects } from "#liaison/App/Controller/Projects/ProjectsController";
+import * as colada from "#liaison/colada";
+import * as tanstack from "#liaison/tanstack";
 
 declare const defaultRoute: Endpoint<
   { page?: number },
@@ -37,6 +41,16 @@ declare const empty: Endpoint<
   undefined,
   undefined,
   { saved: boolean },
+  "mutation",
+  "post",
+  false
+>;
+
+declare const optionalJson: Endpoint<
+  undefined,
+  undefined,
+  { name: string } | undefined,
+  null,
   "mutation",
   "post",
   false
@@ -146,7 +160,7 @@ export const uploadContract = () => {
   form.transform((data) => data).post("/other");
 };
 
-export const bindingContract = () => {
+export const bindingContract = async (error: Error) => {
   const errors: Validation<{ members?: { email: string }[] }> = {
     "members.0.email": "Invalid email",
     // @ts-expect-error Only known nested names are allowed.
@@ -160,11 +174,30 @@ export const bindingContract = () => {
   submission.send({ name: "Oak" });
   // @ts-expect-error The target defines the payload, never the other way round.
   submission.send({ name: 42 });
-  // @ts-expect-error JSON writes are not redirect forms.
-  useSubmission(Projects.updatePreferences());
+  const save = Projects.updatePreferences();
+  const preferences = useForm(save, { compact: false });
+  // @ts-expect-error Visit options belong to redirects only.
+  preferences.submit({ preserveScroll: true });
+  const result = await useSubmission(save).send({ compact: true });
+
+  if (result.kind === "success") {
+    result.data.compact satisfies boolean;
+  }
+
   const form = useForm(rename, { name: "" });
-  useMutation(useAction(empty)()).mutate();
-  useMutation(useAction(jsonFields)({ query: { audit: true } })).mutate({
+  const command = useAction(empty)();
+  request(command);
+  vueQuery.useMutation(tanstack.mutation(command)).mutateAsync();
+  pinia.useMutation(colada.mutation(command)).mutateAsync();
+  // @ts-expect-error A bodyless command takes no fields.
+  request(command, {});
+  const optionalTarget = useAction(optionalJson)();
+  useSubmission(optionalTarget).send();
+  useForm(optionalTarget, { name: "" }).name = "Oak";
+  request(optionalTarget);
+  // @ts-expect-error An optional body still needs all fields when present.
+  request(optionalTarget, {});
+  request(useAction(jsonFields)({ query: { audit: true } }), {
     data: "note",
     processing: false,
   });
@@ -186,27 +219,46 @@ export const bindingContract = () => {
   // @ts-expect-error A typo must not register a second draft field.
   useForm(rename, { name: "", nmae: "" });
   // @ts-expect-error An endpoint determines its operation.
-  useQuery(rename);
+  request(rename);
   // @ts-expect-error JSON reads are not forms.
   useForm(Projects.search(), {});
   // @ts-expect-error GET cannot be mutated.
-  useMutation(Projects.search());
+  tanstack.mutation(Projects.search());
   const search = useAction(requiredQuery);
   // @ts-expect-error Required query cannot be omitted.
-  useQuery(search());
+  request(search());
   // @ts-expect-error Wrong query type.
-  useQuery(search({ query: { q: 42 } }));
-  const query = useQuery(search({ query: { q: "a" } }));
+  request(search({ query: { q: 42 } }));
+  const target = Projects.search({ query: { q: "a" } });
+  const data = await request(target);
   // @ts-expect-error Results come only from the endpoint.
-  void query.data.value?.unknown;
-  // @ts-expect-error Error paths come only from the mapped input.
-  void query.errors.value.unknown;
-  const mutation = useMutation(Projects.updatePreferences());
-  mutation.mutate({ compact: true });
+  void data.unknown;
+
+  if (isValidationError(error, target)) {
+    void error.errors.q;
+    // @ts-expect-error Error paths come only from the mapped input.
+    void error.errors.unknown;
+  }
+
+  request(save, { compact: true });
   // @ts-expect-error Wrong body cannot widen the endpoint.
-  mutation.mutate({ compact: "yes" });
+  request(save, { compact: "yes" });
   // @ts-expect-error Required body cannot be omitted.
-  mutation.mutate();
+  request(save);
+  const a = vueQuery.queryOptions(tanstack.query(target));
+  const b = pinia.defineQueryOptions(colada.query(target));
+  void vueQuery.useQueryClient().getQueryData(a.queryKey)?.items;
+  void pinia.useQueryCache().getQueryData(b.key)?.items;
+  const first = vueQuery.useMutation(tanstack.mutation(save));
+  const second = pinia.useMutation(colada.mutation(save));
+  const saved = await first.mutateAsync({ compact: true });
+  const updated = await second.mutateAsync({ compact: true });
+  saved.compact satisfies boolean;
+  updated.compact satisfies boolean;
+  // @ts-expect-error Native mutation variables come from the mapped DTO.
+  first.mutate({ compact: 1 });
+  // @ts-expect-error Both integrations require the same DTO.
+  second.mutate({ compact: 1 });
   // @ts-expect-error No destination override on a bound form.
   form.submit({ method: "delete" });
 };

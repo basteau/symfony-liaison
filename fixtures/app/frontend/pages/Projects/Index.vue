@@ -2,7 +2,7 @@
 import { Head, Link, useProp } from "@inertiajs/vue3";
 import { ref } from "vue";
 
-import { useAction, useTranslator, usePoll, useMutation } from "#liaison";
+import { useAction, useTranslator, usePoll, useForm } from "#liaison";
 import index from "#liaison/App/Controller/Projects/ProjectsController/index";
 import show from "#liaison/App/Controller/Projects/ProjectsController/show";
 import updatePreferences from "#liaison/App/Controller/Projects/ProjectsController/updatePreferences";
@@ -20,20 +20,15 @@ const projectPage = useAction(show);
 const { trans } = useTranslator();
 const compact = ref(initialCompact);
 
-const draftCompact = ref(initialCompact);
-const savedNotice = ref(false);
-
-const { mutate, failure, errors, isLoading } = useMutation(
-  useAction(updatePreferences)()
-);
+const form = useForm(useAction(updatePreferences)(), {
+  compact: initialCompact,
+});
 
 const save = async () => {
-  savedNotice.value = false;
-  const { ok, data } = await mutate({ compact: draftCompact.value });
+  const result = await form.submit();
 
-  if (ok) {
-    compact.value = data.compact;
-    savedNotice.value = true;
+  if (result.kind === "success") {
+    compact.value = result.data.compact;
   }
 };
 </script>
@@ -60,27 +55,33 @@ const save = async () => {
   <ProjectSearch />
   <section>
     <h2>{{ trans("ui.preferences") }}</h2>
-    <form :aria-busy="isLoading" @submit.prevent="save">
+    <form :aria-busy="form.processing" @submit.prevent="save">
       <div class="row">
         <label class="check">
           <input
-            v-model="draftCompact"
+            v-model="form.compact"
             type="checkbox"
-            :disabled="isLoading"
-            :aria-invalid="!!errors.compact"
+            :disabled="form.processing"
+            :aria-invalid="!!form.errors.compact"
             aria-describedby="compact-error"
           />
           {{ trans("ui.compact") }}
         </label>
-        <button type="submit" :disabled="isLoading || draftCompact === compact">
-          {{ isLoading ? trans("ui.saving") : trans("ui.save") }}
+        <button
+          type="submit"
+          :disabled="form.processing || form.compact === compact"
+        >
+          {{ form.processing ? trans("ui.saving") : trans("ui.save") }}
         </button>
       </div>
       <p id="compact-error" role="alert">
-        {{ errors.compact || errors._form }}
+        {{ form.errors.compact || form.errors._form }}
       </p>
-      <p v-if="failure" role="alert">{{ trans("ui.save_failed") }}</p>
-      <p v-else-if="savedNotice && draftCompact === compact" role="status">
+      <p v-if="form.failure" role="alert">{{ trans("ui.save_failed") }}</p>
+      <p
+        v-else-if="form.wasSuccessful && form.compact === compact"
+        role="status"
+      >
         {{ trans("ui.updated") }}
       </p>
     </form>

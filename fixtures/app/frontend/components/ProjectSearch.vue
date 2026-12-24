@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { Link } from "@inertiajs/vue3";
-import { computed, ref } from "vue";
+import { keepPreviousData, useQuery } from "@tanstack/vue-query";
+import { computed, ref, watch } from "vue";
 
-import { useQuery, useAction, useTranslator } from "#liaison";
+import { isValidationError, useAction, useTranslator } from "#liaison";
 import search from "#liaison/App/Controller/Projects/ProjectsController/search";
 import show from "#liaison/App/Controller/Projects/ProjectsController/show";
+import { query } from "#liaison/tanstack";
 
 const projectPage = useAction(show);
 const searchProjects = useAction(search);
@@ -12,25 +14,55 @@ const { trans } = useTranslator();
 const term = ref("");
 const trimmed = computed(() => term.value.trim());
 
-const { data, errors, failure, isLoading, refetch } = useQuery(
-  () => searchProjects({ query: { q: trimmed.value } }),
-  {
-    enabled: () => trimmed.value !== "",
-    debounce: 250,
-  }
+const ready = ref("");
+
+watch(trimmed, (value, _, cleanup) => {
+  const timer = setTimeout(() => {
+    ready.value = value;
+  }, 250);
+
+  cleanup(() => clearTimeout(timer));
+});
+
+const target = computed(() => searchProjects({ query: { q: trimmed.value } }));
+
+const { data, error, isFetching, refetch } = useQuery(() => ({
+  ...query(target.value, {
+    enabled: !!trimmed.value && ready.value === trimmed.value,
+  }),
+  placeholderData: trimmed.value ? keepPreviousData : undefined,
+  retry: false,
+}));
+
+const errors = computed(() =>
+  isValidationError(error.value, target.value) ? error.value.errors : undefined
 );
+
+const failure = computed(() => error.value && !errors.value);
+
+const isLoading = computed(
+  () => isFetching.value || (!!trimmed.value && ready.value !== trimmed.value)
+);
+
+const submit = () => {
+  if (ready.value !== trimmed.value) {
+    ready.value = trimmed.value;
+  } else if (trimmed.value) {
+    void refetch();
+  }
+};
 </script>
 
 <template>
   <section>
-    <form role="search" :aria-busy="isLoading" @submit.prevent="refetch()">
+    <form role="search" :aria-busy="isLoading" @submit.prevent="submit">
       <label for="q">{{ trans("ui.search") }}</label>
       <div class="row">
         <input
           id="q"
           v-model="term"
           type="search"
-          :aria-invalid="!!errors.q"
+          :aria-invalid="!!errors?.q"
           aria-describedby="query-error"
         />
         <button type="submit">
@@ -38,7 +70,7 @@ const { data, errors, failure, isLoading, refetch } = useQuery(
         </button>
       </div>
       <p id="query-error" role="alert">
-        {{ errors.q || errors._form }}
+        {{ errors?.q || errors?._form }}
       </p>
     </form>
     <p v-if="failure" role="alert">{{ trans("ui.search_failed") }}</p>

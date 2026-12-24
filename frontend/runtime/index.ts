@@ -18,4 +18,4 @@ export { useSubmission } from "./submission.js";
 
 export type { Validation } from "./json.js";
 
-export { useQuery, useMutation } from "./requests.js";
+export { request, RequestError, isValidationError } from "./json.js";

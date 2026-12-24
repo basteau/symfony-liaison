@@ -1,22 +1,26 @@
-/* oxlint-disable vitest/max-expects -- Lifecycle races require asserting each observable state transition. */
 import { setImmediate } from "node:timers/promises";
 
 import { http, HttpNetworkError, HttpResponseError } from "@inertiajs/core";
-import type { HttpRequestConfig, HttpResponse } from "@inertiajs/core";
+import type { HttpClient } from "@inertiajs/core";
+import * as pinia from "@pinia/colada";
+import * as tan from "@tanstack/vue-query";
+import { createPinia } from "pinia";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createRenderer, createSSRApp, nextTick, ref } from "vue";
+import { createApp, createSSRApp, effectScope, ref } from "vue";
+import type { App, Ref } from "vue";
 import { renderToString } from "vue/server-renderer";
 
-import { installLiaison } from "../../frontend/runtime/context.js";
-import type { Endpoint } from "../../frontend/runtime/endpoint.js";
-import { useMutation, useQuery } from "../../frontend/runtime/requests.js";
+import * as colada from "../../frontend/runtime/colada.js";
+import type { Endpoint, Target } from "../../frontend/runtime/endpoint.js";
+import { isValidationError, request } from "../../frontend/runtime/json.js";
 import { bindAction } from "../../frontend/runtime/routing.js";
+import * as tanstack from "../../frontend/runtime/tanstack.js";
 
 const endpoint: Endpoint<
   undefined,
   { q: string },
   undefined,
-  { items: string[] } | null,
+  { items: string[] },
   "query",
   "get",
   false
@@ -36,291 +40,231 @@ const endpoint: Endpoint<
   },
 };
 
-const mutation: Endpoint<
-  undefined,
-  undefined,
-  { compact: boolean },
-  { compact: boolean },
-  "mutation",
-  "patch",
-  false
-> = {
-  ...endpoint,
-  name: "save",
-  method: "patch",
-  capability: "mutation",
-  routes: {
-    save: {
-      tokens: [["text", "/save"]],
-      defaults: {},
-      hostTokens: [],
-      schemes: [],
-    },
-  },
-};
-
-const context = {
-  trans: undefined,
+const search = bindAction(endpoint, () => ({
   defaultLocale: "en",
-  routing: { host: "example.test", scheme: "https" },
-};
+  routing: { baseUrl: "/app", parameters: { _locale: "fr" } },
+}));
 
-const search = bindAction(endpoint, () => context);
-const update = bindAction(mutation, () => context);
+const read = (q: string) => search({ query: { q } });
 
-const renderer = createRenderer<object, object>({
-  patchProp() {},
-  insert() {},
-  remove() {},
-  createElement: () => ({}),
-  createText: () => ({}),
-  createComment: () => ({}),
-  setText() {},
-  setElementText() {},
-  parentNode: () => null,
-  nextSibling: () => null,
+const write = <Body, Result>(): Target<
+  Endpoint<undefined, undefined, Body, Result, "mutation", "patch">
+> => ({
+  url: "/save",
+  locale: "fr",
+  method: "patch",
+  endpoint: {
+    variables: [],
+    localized: false,
+    routes: {},
+    name: "save",
+    method: "patch",
+    capability: "mutation",
+  },
 });
 
-const mount = <T>(setup: () => T) => {
-  let value!: T;
+const save = write<{ compact: boolean }, { compact: boolean }>();
 
-  const app = renderer.createApp({
-    setup() {
-      value = setup();
-
-      return () => null;
-    },
-  });
-
-  installLiaison(app, context);
-  app.mount({});
-
-  return { value, unmount: () => app.unmount() };
-};
-
-const response = (
-  data:
-    | { items: string[] }
-    | { errors: Record<string, string | string[]> }
-    | { compact: boolean }
-    | null,
-  status = 200
-): HttpResponse => ({
+const response = (data: string, status = 200) => ({
+  data,
   status,
-  data: JSON.stringify(data),
   headers: {},
 });
 
-// Let a settled request run through its promise chain.
-const flush = () => setImmediate();
-
-const controlled = () => {
-  const requests: {
-    config: HttpRequestConfig;
-    resolve: (value: HttpResponse) => void;
-    reject: (error: Error) => void;
-  }[] = [];
-
-  vi.spyOn(http, "getClient").mockReturnValue({
-    request: (config) => {
-      const { promise, resolve, reject } =
-        Promise.withResolvers<HttpResponse>();
-
-      requests.push({ config, resolve, reject });
-
-      return promise;
-    },
+const browser = () => {
+  vi.stubGlobal("window", {
+    addEventListener: vi.fn<() => void>(),
+    removeEventListener: vi.fn<() => void>(),
   });
 
-  return requests;
+  const send = vi
+    .fn<HttpClient["request"]>()
+    .mockImplementation(({ url, data }) =>
+      Promise.resolve(response(JSON.stringify(data ?? { items: [url] })))
+    );
+
+  vi.spyOn(http, "getClient").mockReturnValue({ request: send });
+
+  return send;
 };
 
-describe("JSON bindings", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.useRealTimers();
+const reset = () => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+};
+
+describe("JSON requests", () => {
+  afterEach(reset);
+
+  it("narrows mapped errors only for the matching endpoint", async () => {
+    const send = browser();
+    send.mockRejectedValueOnce(
+      new HttpResponseError(
+        "Invalid",
+        response('{"errors":{"q":["first","second"]}}', 422)
+      )
+    );
+    const target = read("x");
+    const error = await request(target).catch((error_: Error) => error_);
+    expect(isValidationError(error, target)).toBeTruthy();
+    expect(isValidationError(error, save)).toBeFalsy();
+    expect(error).toMatchObject({ errors: { q: "first" }, status: 422 });
   });
 
-  describe("reactive reads", () => {
-    it("does not evaluate inputs or request data during SSR", async () => {
-      const requests = controlled();
-      const query = vi.fn<() => { q: string }>(() => ({ q: "server" }));
+  it("rejects errors instead of caching them as data", async () => {
+    browser()
+      .mockResolvedValueOnce(response("missing", 404))
+      .mockResolvedValueOnce(response("html"))
+      .mockRejectedValueOnce(new HttpNetworkError("offline"));
+    await expect(request(read("a"))).rejects.toMatchObject({
+      category: "http",
+      status: 404,
+    });
+    await expect(request(read("a"))).rejects.toMatchObject({
+      category: "protocol",
+      status: 200,
+    });
+    await expect(request(read("a"))).rejects.toMatchObject({
+      category: "network",
+      status: null,
+    });
+  });
 
-      const app = createSSRApp({
-        setup() {
-          useQuery(() => search({ query: query() }));
+  it("keeps independent writes, empty lists and absent bodies distinct", async () => {
+    const send = browser().mockResolvedValueOnce(response("", 204));
+    const pending = request(write<undefined, null>());
+    const list = request(write<string[], string[]>(), []);
+    await expect(pending).resolves.toBeNull();
+    await expect(list).resolves.toStrictEqual([]);
+    expect(send.mock.calls.map(([config]) => config.data)).toStrictEqual([
+      undefined,
+      [],
+    ]);
+  });
 
-          return () => null;
-        },
+  it("rejects a late answer after cancellation", async () => {
+    const send = browser();
+    const controller = new AbortController();
+    const pending = request(read("a"), { signal: controller.signal });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ category: "cancelled" });
+    expect(send.mock.calls[0][0].signal).toBe(controller.signal);
+  });
+
+  it("scopes the key to route, locale and resolved URL without the fragment", () => {
+    const target = search({ query: { q: "a" }, fragment: "top" });
+    expect(colada.query(target).key).toStrictEqual([
+      "liaison",
+      "search",
+      "fr",
+      "/app/search?q=a",
+    ]);
+    expect(tanstack.query(target).queryKey).toStrictEqual(
+      colada.query(read("a")).key
+    );
+  });
+});
+
+const integrations = [
+  {
+    name: "tanstack",
+    install: (app: App) => app.use(tan.VueQueryPlugin),
+    useSearch: (term: Ref<string>) =>
+      tan.useQuery(() => ({
+        ...tanstack.query(read(term.value)),
+        staleTime: 30_000,
+      })),
+    useSave: () => {
+      const client = tan.useQueryClient();
+
+      return tan.useMutation({
+        ...tanstack.mutation(save),
+        onSuccess: () =>
+          client.invalidateQueries({ queryKey: tanstack.prefix(endpoint) }),
       });
+    },
+  },
+  {
+    name: "colada",
+    install: (app: App) => app.use(createPinia()).use(pinia.PiniaColada),
+    useSearch: (term: Ref<string>) =>
+      pinia.useQuery(() => ({
+        ...colada.query(read(term.value)),
+        staleTime: 30_000,
+      })),
+    useSave: () => {
+      const cache = pinia.useQueryCache();
 
-      installLiaison(app, context);
-      await renderToString(app);
-      expect(query).not.toHaveBeenCalled();
-      expect(requests).toHaveLength(0);
-    });
-
-    it("checks enabled first, counts the debounce as loading and reuses an in-flight read", async () => {
-      vi.useFakeTimers();
-      const requests = controlled();
-      const enabled = ref(false);
-      const query = vi.fn<() => { q: string }>(() => ({ q: "a" }));
-
-      const { value } = mount(() =>
-        useQuery(() => search({ query: query() }), { enabled, debounce: 250 })
-      );
-
-      expect(query).not.toHaveBeenCalled();
-      expect(value.isLoading.value).toBeFalsy();
-      enabled.value = true;
-      await vi.advanceTimersByTimeAsync(249);
-      expect(value.isLoading.value).toBeTruthy();
-      expect(requests).toHaveLength(0);
-      const first = value.refetch();
-      expect(value.refetch()).toBe(first);
-      expect(requests).toHaveLength(1);
-      expect(requests[0].config.url).toBe("/search?q=a");
-      expect(requests[0].config.data).toBeUndefined();
-      requests[0].resolve(response({ items: [] }));
-      await expect(first).resolves.toStrictEqual({
-        ok: true,
-        data: { items: [] },
+      return pinia.useMutation({
+        ...colada.mutation(save),
+        onSuccess: () =>
+          cache.invalidateQueries({ key: colada.prefix(endpoint) }),
       });
-      expect(value.data.value).toStrictEqual({ items: [] });
-      expect(value.isLoading.value).toBeFalsy();
-    });
+    },
+  },
+];
 
-    it("sends one request when several inputs change together", async () => {
-      const requests = controlled();
-      const term = ref("a");
-      const enabled = ref(false);
+describe.each(integrations)("$name", ({ install, useSearch, useSave }) => {
+  afterEach(reset);
 
-      mount(() =>
-        useQuery(() => search({ query: { q: term.value } }), { enabled })
-      );
-      enabled.value = true;
-      term.value = "ab";
-      term.value = "abc";
-      await nextTick();
-      expect(requests.map(({ config }) => config.url)).toStrictEqual([
-        "/search?q=abc",
-      ]);
-    });
+  it("shares reads within one app and invalidates only after a successful write", async () => {
+    const send = browser();
+    const term = ref("a");
+    const scope = effectScope();
 
-    it("keeps the previous result until the next one arrives, then clears it when disabled", async () => {
-      const requests = controlled();
-      const term = ref("old");
+    const mount = () =>
+      install(createApp({})).runWithContext(() =>
+        scope.run(() => {
+          useSearch(term);
+          useSearch(term);
 
-      const { value } = mount(() =>
-        useQuery(() => search({ query: { q: term.value } }), {
-          enabled: () => term.value !== "",
+          return useSave();
         })
       );
 
-      requests[0].resolve(response({ items: ["old"] }));
-      await flush();
-      term.value = "new";
-      await nextTick();
-      expect(value.isLoading.value).toBeTruthy();
-      expect(value.data.value).toStrictEqual({ items: ["old"] });
-      requests[1].resolve(response({ errors: { q: ["Too short"] } }, 422));
-      await flush();
-      expect(value.data.value).toBeUndefined();
-      expect(value.errors.value).toStrictEqual({ q: "Too short" });
-      term.value = "";
-      await nextTick();
-      expect(value.errors.value).toStrictEqual({});
-      expect(value.isLoading.value).toBeFalsy();
-      await expect(value.refetch()).resolves.toStrictEqual({ ok: false });
-      expect(requests).toHaveLength(2);
-    });
-
-    it("ignores every late answer, even when a query returns to the same URL", async () => {
-      const requests = controlled();
-      const term = ref("first");
-
-      const { value, unmount } = mount(() =>
-        useQuery(() => search({ query: { q: term.value } }))
-      );
-
-      const first = value.refetch();
-      term.value = "second";
-      await nextTick();
-      expect(requests[0].config.signal?.aborted).toBeTruthy();
-      term.value = "first";
-      await nextTick();
-      requests[0].reject(new HttpNetworkError("Late failure"));
-      requests[1].resolve(response({ items: ["stale"] }));
-      await expect(first).resolves.toStrictEqual({ ok: false });
-      await flush();
-      expect(value.failure.value).toBeUndefined();
-      expect(value.data.value).toBeUndefined();
-      expect(value.isLoading.value).toBeTruthy();
-      requests[2].resolve(response({ items: ["current"] }));
-      await flush();
-      expect(value.data.value).toStrictEqual({ items: ["current"] });
-      const last = value.refetch();
-      unmount();
-      requests[3].resolve(response({ items: ["late"] }));
-      await expect(last).resolves.toStrictEqual({ ok: false });
-      expect(value.data.value).toStrictEqual({ items: ["current"] });
-      expect(value.isLoading.value).toBeFalsy();
-    });
-
-    it("separates field errors, HTTP failures and empty results", async () => {
-      const requests = controlled();
-
-      const { value } = mount(() => useQuery(search({ query: { q: "x" } })));
-
-      let pending = value.refetch();
-      requests[0].reject(
-        new HttpResponseError(
-          "Invalid",
-          response(
-            { errors: { q: ["first", "second"], _form: "Check query" } },
-            422
-          )
-        )
-      );
-      await pending;
-      expect(value.errors.value).toStrictEqual({
-        q: "first",
-        _form: "Check query",
-      });
-      pending = value.refetch();
-      requests[1].resolve({ status: 200, data: "not JSON", headers: {} });
-      await pending;
-      expect(value.failure.value).toStrictEqual({ status: 200 });
-      expect(value.errors.value).toStrictEqual({});
-      pending = value.refetch();
-      requests[2].reject(new HttpNetworkError("Offline"));
-      await pending;
-      expect(value.failure.value).toStrictEqual({ status: null });
-      pending = value.refetch();
-      requests[3].resolve({ status: 204, data: "", headers: {} });
-      await expect(pending).resolves.toStrictEqual({ ok: true, data: null });
-      expect(value.failure.value).toBeUndefined();
-    });
+    const command = mount();
+    await setImmediate();
+    term.value = "b";
+    await setImmediate();
+    term.value = "a";
+    await setImmediate();
+    expect(send.mock.calls.map(([config]) => config)).toMatchObject([
+      { url: "/app/search?q=a", signal: expect.any(AbortSignal) },
+      { url: "/app/search?q=b", signal: expect.any(AbortSignal) },
+    ]);
+    send.mockResolvedValueOnce(response("{}", 403));
+    await expect(command?.mutateAsync({ compact: true })).rejects.toMatchObject(
+      { status: 403 }
+    );
+    expect(send).toHaveBeenCalledTimes(3);
+    await command?.mutateAsync({ compact: true });
+    await setImmediate();
+    expect(send).toHaveBeenCalledTimes(5);
+    mount();
+    await setImmediate();
+    expect(send).toHaveBeenCalledTimes(6);
+    scope.stop();
   });
 
-  describe("intentional writes", () => {
-    it("refuses overlap and retains writes after unmount", async () => {
-      const requests = controlled();
-      const { value, unmount } = mount(() => useMutation(update()));
-      expect(requests).toHaveLength(0);
-      const pending = value.mutate({ compact: true });
-      await expect(value.mutate({ compact: false })).resolves.toStrictEqual({
-        ok: false,
-      });
-      expect(requests).toHaveLength(1);
-      unmount();
-      expect(requests[0].config.signal).toBeUndefined();
-      requests[0].resolve(response({ compact: true }));
-      await expect(pending).resolves.toStrictEqual({
-        ok: true,
-        data: { compact: true },
-      });
-      expect(value.isLoading.value).toBeFalsy();
+  it("keeps SSR disabled and blocks manual server requests", async () => {
+    const client = vi.spyOn(http, "getClient");
+    expect(tanstack.query(read("server")).enabled).toBeFalsy();
+    expect(colada.query(read("server")).enabled).toBeFalsy();
+
+    const app = install(
+      createSSRApp({
+        setup() {
+          useSearch(ref("server"));
+
+          return () => null;
+        },
+      })
+    );
+
+    await renderToString(app);
+    await expect(request(read("a"))).rejects.toMatchObject({
+      category: "protocol",
     });
+    expect(client).not.toHaveBeenCalled();
   });
 });

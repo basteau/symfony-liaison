@@ -11,15 +11,17 @@ import {
   toRef,
 } from "vue";
 
-import type { Endpoint, WriteEndpoint } from "./endpoint.js";
+import type { Endpoint } from "./endpoint.js";
 import type { Validation } from "./json.js";
-import { useSubmission } from "./submission.js";
+import { createSubmission } from "./submission.js";
 import type {
   FormBody as Body,
+  FormEndpoint,
   FormTarget,
   SubmissionFailure,
   SubmissionOptions,
   SubmissionResult,
+  SubmitArgs,
 } from "./submission.js";
 
 type Fields<E extends Endpoint, Initial> = Pick<
@@ -52,13 +54,11 @@ type State<T extends object, Input> = Pick<
   transform: (callback: (data: T) => Input) => void;
 };
 
-type Bound<E extends Endpoint, T extends object> = T &
+type Bound<E extends FormEndpoint, T extends object> = T &
   State<T, Body<E>> & {
     errors: Validation<Body<E>>;
     readonly failure: SubmissionFailure | undefined;
-    submit: (
-      options?: SubmissionOptions<Body<E>>
-    ) => Promise<SubmissionResult<Body<E>>>;
+    submit: (...args: SubmitArgs<E>) => Promise<SubmissionResult<E>>;
     readonly bind: {
       readonly action: string;
       readonly method: "post";
@@ -69,10 +69,13 @@ type Bound<E extends Endpoint, T extends object> = T &
 type Reserved = keyof InertiaFormProps<object> | "failure" | "bind";
 
 export const useForm = <
-  E extends WriteEndpoint<"form">,
+  E extends FormEndpoint,
   Initial extends Body<NoInfer<E>>,
 >(
-  target: FormTarget<E>,
+  target: FormTarget<
+    E,
+    E["capability"] extends "form" ? object | undefined : object
+  >,
   initial: Initial &
     Record<
       | Extract<keyof Initial, Reserved>
@@ -80,7 +83,6 @@ export const useForm = <
       never
     >
 ): Bound<E, Fields<E, Initial>> => {
-  const submission = useSubmission(target);
   // SAFETY: Generated mapped body fields are form values; the signature rejects reserved and unknown keys.
   const form = inertiaForm<object>(initial);
 
@@ -102,58 +104,41 @@ export const useForm = <
     setDefaults(...args);
   };
 
+  const submission = createSubmission<E>(target, {
+    prepare() {
+      clearTimeout(recent);
+      form.progress = null;
+      form.wasSuccessful = false;
+      form.recentlySuccessful = false;
+
+      // SAFETY: Inertia data() contains exactly the seeded fields exposed as Model.
+      return transform(form.data() as Model);
+    },
+    success() {
+      form.clearErrors();
+      form.wasSuccessful = true;
+      form.recentlySuccessful = true;
+      recent = setTimeout(() => {
+        form.recentlySuccessful = false;
+      }, config.get("form.recentlySuccessfulDuration"));
+    },
+    invalid(errors) {
+      form.clearErrors();
+      form.setError(errors);
+    },
+  });
+
   const submit = async (
     options: SubmissionOptions<Body<E>> = {}
-  ): Promise<SubmissionResult<Body<E>>> => {
-    if (submission.processing) {
-      return { kind: "cancelled" };
-    }
-
-    let payload: Body<E>;
-
-    try {
-      // SAFETY: Inertia data() contains exactly the seeded fields exposed as Model.
-      payload = transform(form.data() as Model);
-    } catch {
-      // SAFETY: This placeholder never dispatches: onBefore throws and submission classifies it.
-      return submission.send(undefined as Body<E>, {
-        onBefore() {
-          throw new Error("The form transform failed.");
-        },
-      });
-    }
-
+  ): Promise<SubmissionResult<E>> => {
     const version = defaultsVersion;
 
-    const result = await submission.send(payload, {
+    const result = await submission.send(undefined, {
       ...options,
-      onBefore(visit) {
-        clearTimeout(recent);
-        form.progress = null;
-        form.wasSuccessful = false;
-        form.recentlySuccessful = false;
-
-        return options.onBefore?.(visit);
-      },
       onProgress(progress) {
         form.progress = progress ?? null;
 
         return options.onProgress?.(progress);
-      },
-      async onSuccess(page) {
-        form.clearErrors();
-        form.wasSuccessful = true;
-        form.recentlySuccessful = true;
-        recent = setTimeout(() => {
-          form.recentlySuccessful = false;
-        }, config.get("form.recentlySuccessfulDuration"));
-        await options.onSuccess?.(page);
-      },
-      onError(errors) {
-        form.clearErrors();
-        form.setError(errors);
-
-        return options.onError?.(errors);
       },
     });
 

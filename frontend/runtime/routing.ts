@@ -33,6 +33,9 @@ export interface RoutingContext {
   defaultLocale: string;
 }
 
+const activeLocale = ({ routing, defaultLocale }: RoutingContext) =>
+  String(routing.parameters?._locale ?? defaultLocale);
+
 /** Capture a request context in setup; each endpoint owns only its route family. */
 export const bindRouter = ({ routing, defaultLocale }: RoutingContext) => {
   const resolve = (absolute: boolean, endpoint: Endpoint, args: unknown[]) => {
@@ -104,6 +107,7 @@ export const bindRouter = ({ routing, defaultLocale }: RoutingContext) => {
     ...args: RouteArgs<NoInfer<E>>
   ): Target<E> => ({
     endpoint,
+    locale: activeLocale({ routing, defaultLocale }),
     method: endpoint.method,
     url: resolve(false, endpoint, args),
   });
@@ -118,11 +122,16 @@ export const bindAction = <E extends Endpoint>(
   endpoint: E,
   getContext: () => RoutingContext
 ) => {
-  const target = (...args: RouteArgs<E>): Target<E> => ({
-    endpoint,
-    method: endpoint.method,
-    url: bindRouter(getContext()).path(endpoint, ...args),
-  });
+  const target = (...args: RouteArgs<E>): Target<E> => {
+    const context = getContext();
+
+    return {
+      endpoint,
+      locale: activeLocale(context),
+      method: endpoint.method,
+      url: bindRouter(context).path(endpoint, ...args),
+    };
+  };
 
   target.url = (...args: RouteArgs<E>) =>
     bindRouter(getContext()).url(endpoint, ...args);
