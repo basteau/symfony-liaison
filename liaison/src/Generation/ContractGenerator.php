@@ -6,13 +6,13 @@ namespace Kuleuven\Liaison\Generation;
 
 use Kuleuven\Liaison\ProjectLayout;
 use LogicException;
-use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Serializer\Mapping\Factory\ClassMetadataFactory;
 use Symfony\Component\Serializer\Mapping\Factory\ClassMetadataFactoryInterface;
 use Symfony\Component\Serializer\Mapping\Loader\AttributeLoader;
 use Symfony\Component\Serializer\NameConverter\MetadataAwareNameConverter;
 use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
+use Symfony\Contracts\Service\ServiceProviderInterface;
 
 /** @internal Validate the complete output before any file is written. */
 final class ContractGenerator
@@ -25,6 +25,7 @@ final class ContractGenerator
         private readonly string $projectDir = '',
         private readonly ClassMetadataFactoryInterface $metadata = new ClassMetadataFactory(new AttributeLoader()),
         private readonly ?NameConverterInterface $names = null,
+        private readonly ?ServiceProviderInterface $providers = null,
     ) {}
 
     /** @return array<string, string> */
@@ -41,8 +42,15 @@ final class ContractGenerator
                 $types->dto($class);
             }
         }
-        $emitter = new EndpointEmitter($root);
         $files = $this->runtime($defaultLocale);
+        $pages = new PageContracts();
+        if ($this->providers !== null) {
+            $providers = array_values($this->providers->getProvidedServices());
+            $contracts = $pages->generate($root, $this->layout->analysis, $types, $providers);
+            (new PageSources($this->layout))->check($root, $contracts);
+            self::add($files, $contracts);
+        }
+        $emitter = new EndpointEmitter($root, $pages->components);
         self::add($files, $emitter->emit((new Discovery())->discover($routes), $types));
         $this->diagnostics = $emitter->diagnostics;
         if ($types->problems) {
@@ -81,29 +89,23 @@ final class ContractGenerator
                 : "export const createTrans = (_locale: string) => undefined\n",
             'context.ts' => strtr((string) file_get_contents(__DIR__ . '/../../templates/context.ts.tpl'), [
                 '"__LIAISON_DEFAULT_LOCALE__"' => json_encode($defaultLocale, JSON_THROW_ON_ERROR),
-                '/*__LIAISON_PAGE_GROUPS__*/' => $this->pageGlobs(),
+                '/*__LIAISON_PAGE_GROUPS__*/' => (new PageSources($this->layout))->globs(),
             ]),
             'liaison.ts' => <<<'TS'
                 export { defineLiaison } from './context'
-                export { useRouter, useForm, useQuery, useMutation, usePoll } from '#liaison-runtime'
+                export { useAction, useForm, useSubmission, useQuery, useMutation, usePoll } from '#liaison-runtime'
+                export type { RequestOf, ResponseOf, Validation } from '#liaison-runtime'
 
                 TS,
         ];
         if ($this->layout->translations) {
-            $files['liaison.ts'] .= "import { useContext } from './context'\nexport function useTranslator() { return { trans: useContext().trans } }\n";
+            $files['liaison.ts'] .= "export { useTranslator } from './translator'\n";
+        }
+        foreach (glob(__DIR__ . '/../../../frontend/runtime/*.ts') ?: [] as $file) {
+            if (basename($file) !== 'vite.ts') {
+                $files['runtime/' . basename($file)] = (string) file_get_contents($file);
+            }
         }
         return $files;
-    }
-
-    private function pageGlobs(): string
-    {
-        $groups = [];
-        foreach ($this->layout->pages as $directory) {
-            $root = Path::makeRelative('/', '/' . $this->layout->generated);
-            // The folder names matched by * become the page prefix.
-            $pattern = str_replace(['\*', '/'], ['([^/]+)', '\/'], preg_quote("./$directory/"));
-            $groups[] = "[/^$pattern/, import.meta.glob<DefineComponent>('./$directory/**/*.vue', {base: '$root', import: 'default'})]";
-        }
-        return implode(",\n", $groups);
     }
 }

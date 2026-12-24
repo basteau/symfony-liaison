@@ -12,11 +12,13 @@ use ReflectionParameter;
 /** @internal Emit wire types, recording references on the consuming module. */
 final class EndpointTypes
 {
+    /** @param list<string> $components */
     public static function render(
         RouteFamily $family,
         Transport $transport,
         TypeScript $types,
         TypeModule $module,
+        array $components,
     ): string {
         $controller = $family->controller;
         $verb = $transport->verb;
@@ -46,6 +48,11 @@ final class EndpointTypes
         $result = 'undefined';
         if (in_array($transport->capability, ['query', 'mutation'], true)) {
             $result = $types->member($controller, $module);
+        } elseif ($transport->capability === 'page' && $components) {
+            $result = implode(' | ', array_map(static fn(string $page): string => $module->reference(
+                "pages/$page.ts",
+                'Props',
+            ), $components));
         }
         $params = self::parameters($family, $types, $module);
 

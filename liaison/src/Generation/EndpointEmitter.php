@@ -14,8 +14,10 @@ final class EndpointEmitter
     /** @var list<string> */
     public array $diagnostics = [];
 
+    /** @param array<string, list<string>> $components */
     public function __construct(
         private readonly string $projectDir,
+        private readonly array $components = [],
     ) {}
 
     /**
@@ -57,11 +59,12 @@ final class EndpointEmitter
                 $actions[] = "  $export: $binding";
             }
             $name = preg_replace('/Controller$/', '', basename($base)) ?: 'Controller';
-            yield "$base.ts" => "import { bindAction, readContext, type RoutingContext } from '#liaison-runtime'\n"
-                . implode("\n", $imports)
-                . "\nexport const bind$name = (context: () => RoutingContext) => ({\n"
-                . implode(",\n", $actions)
-                . "\n})\nexport function use$name() {\n  const context = readContext<RoutingContext>()\n  return bind$name(() => context)\n}\n";
+            yield "$base.ts" =>
+                "import { bindAction, readContext, type RoutingContext } from '#liaison-runtime'\n"
+                    . implode("\n", $imports)
+                    . "\nexport const bind$name = (context: () => RoutingContext) => ({\n"
+                    . implode(",\n", $actions)
+                    . "\n})\nexport function use$name() {\n  const context = readContext<RoutingContext>()\n  return bind$name(() => context)\n}\n";
         }
     }
 
@@ -79,7 +82,8 @@ final class EndpointEmitter
             if ($transport->diagnostic !== null) {
                 $this->diagnostics[] = $doc . ': ' . $transport->diagnostic;
             }
-            $wire = EndpointTypes::render($family, $transport, $types, $module);
+            $action = $family->controller->getDeclaringClass()->name . '::' . $family->controller->name;
+            $wire = EndpointTypes::render($family, $transport, $types, $module, $this->components[$action] ?? []);
             $parts[] = EndpointDefinition::render($family, $transport, $symbol, $doc, $wire);
             $entries[] = json_encode($name, JSON_THROW_ON_ERROR) . ": $symbol";
         }
