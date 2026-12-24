@@ -25,8 +25,7 @@ final class GeneratedFilesTest extends TestCase
     public function testReplacesItsOwnFilesWithoutTouchingUnchangedOnesOrTranslations(): void
     {
         $filesystem = new Filesystem();
-        $filesystem->dumpFile("$this->directory/App/stale.ts", 'stale');
-        $filesystem->dumpFile("$this->directory/App/first.ts", 'first');
+        GeneratedFiles::write($this->directory, ['App/stale.ts' => 'stale', 'App/first.ts' => 'first']);
         $filesystem->dumpFile("$this->directory/translations/index.ts", 'catalog');
         touch("$this->directory/App/first.ts", 1_234_567_890);
 
@@ -37,6 +36,20 @@ final class GeneratedFilesTest extends TestCase
         self::assertSame(1_234_567_890, filemtime("$this->directory/App/first.ts"));
         self::assertStringEqualsFile("$this->directory/App/second.ts", 'second');
         self::assertStringEqualsFile("$this->directory/translations/index.ts", 'catalog');
+    }
+
+    public function testConflictPreservesTheWholePreviousSnapshot(): void
+    {
+        GeneratedFiles::write($this->directory, ['old.ts' => 'previous']);
+        (new Filesystem())->dumpFile("$this->directory/host.ts", 'host');
+        try {
+            GeneratedFiles::write($this->directory, ['a.ts' => 'new', 'host.ts' => 'conflict']);
+            self::fail('Expected a conflict.');
+        } catch (\LogicException) {
+            self::assertStringEqualsFile("$this->directory/old.ts", 'previous');
+            self::assertStringEqualsFile("$this->directory/host.ts", 'host');
+            self::assertFileDoesNotExist("$this->directory/a.ts");
+        }
     }
 
     public function testCaseOnlyRenameKeepsTheReplacement(): void

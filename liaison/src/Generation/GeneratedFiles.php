@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Generation;
 
+use LogicException;
 use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Component\Finder\Finder;
+use Throwable;
 
-/** @internal Liaison owns every TypeScript file in this folder, except the UX Translator dump. */
+/** @internal Publish only changed files, never clean the host directory. */
 final class GeneratedFiles
 {
     /** @param array<string, string> $files */
@@ -16,24 +17,59 @@ final class GeneratedFiles
         $filesystem = new Filesystem();
         $filesystem->mkdir($directory);
 
-        // Remove stale names first. On a case-insensitive disk they can point to a renamed file.
-        $present = (new Finder())
-            ->files()
-            ->in($directory)
-            ->exclude('translations')
-            ->name('*.ts');
-        foreach ($present as $file) {
-            if (!array_key_exists(str_replace('\\', '/', $file->getRelativePathname()), $files)) {
-                $filesystem->remove($file->getPathname());
-            }
+        $manifest = '.liaison.json';
+        $index = "$directory/$manifest";
+        if (is_link($directory) || is_link($index)) {
+            throw new LogicException("Refusing to publish through a symlink in $directory.");
         }
+        /** @var array<string, string> $owned */
+        $owned = is_file($index)
+            ? json_decode($filesystem->readFile($index), true, flags: JSON_THROW_ON_ERROR)
+            : [];
+        ksort($files);
+        $files[$manifest] = json_encode(array_map(static fn(string $source): string => hash(
+            'sha256',
+            $source,
+        ), $files), JSON_THROW_ON_ERROR);
+        $changes = [];
+        // Include stale entries first for case-only renames on insensitive filesystems.
+        foreach (array_diff_key($owned, $files) + $files as $name => $_) {
+            $path = self::path($directory, $name);
+            $before = is_file($path) ? $filesystem->readFile($path) : null;
+            $after = $files[$name] ?? null;
+            if ($before === $after) {
+                continue;
+            }
+            if ($before !== null && $name !== $manifest && ($owned[$name] ?? null) !== hash('sha256', $before)) {
+                throw new LogicException("Move the existing or edited file $path before regenerating.");
+            }
+            $changes[$path] = [$before, $after];
+        }
+        $undo = [];
+        try {
+            foreach ($changes as $path => [$before, $after]) {
+                $after === null ? $filesystem->remove($path) : $filesystem->dumpFile($path, $after);
+                $undo[$path] = $before;
+            }
+        } catch (Throwable $error) {
+            foreach (array_reverse($undo, true) as $path => $before) {
+                $before === null ? $filesystem->remove($path) : $filesystem->dumpFile($path, $before);
+            }
+            throw $error;
+        }
+    }
 
-        foreach ($files as $name => $source) {
-            $path = $directory . '/' . $name;
-            // Vite reloads touched files, so leave unchanged ones alone.
-            if (!is_file($path) || file_get_contents($path) !== $source) {
-                $filesystem->dumpFile($path, $source);
+    private static function path(string $directory, string $name): string
+    {
+        $path = $directory . '/' . $name;
+        if (str_contains($name, '..') || str_contains($name, '\\') || is_dir($path) || is_link($path)) {
+            throw new LogicException("Unsafe generated path: $path.");
+        }
+        for ($parent = dirname($path); strlen($parent) > strlen($directory); $parent = dirname($parent)) {
+            if (is_link($parent) || is_file($parent)) {
+                throw new LogicException("Unsafe generated directory: $parent.");
             }
         }
+        return $path;
     }
 }
