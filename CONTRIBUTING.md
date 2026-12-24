@@ -4,7 +4,7 @@
 
 ## Commit messages
 
-Prefix a conventional commit with one emoji and a space: `✨ feat(forms): bind validation errors to the submitted form`. Use an imperative summary, omit the scope if it adds nothing, and put `!` before the colon for a breaking change. Explain the migration in a `BREAKING CHANGE:` footer.
+Prefix a conventional commit with one emoji and a space: `✨ feat(forms): bind validation errors to the submitted form`. Use an imperative summary, omit the scope if it adds nothing, and put `!` before the colon for a breaking change.
 
 Use `✨ feat`, `🐛 fix`, `♻️ refactor`, `⚡ perf`, `🧪 test`, `📝 docs`, `🎨 style`, `📦 build`, `👷 ci` or `🔧 chore`. Tools that parse conventional commits should strip the emoji prefix first.
 

@@ -4,7 +4,7 @@ These steps assume a Symfony `^7.4` or `^8.2` app with attribute routes, PHP `^8
 
 ## Install the bundle
 
-Give Composer read access to the private repository locally and in CI. Keep credentials outside the project, for example in Composer's global auth file or a masked `COMPOSER_AUTH` secret. If you're upgrading from 0.2, follow the [namespace migration](../CHANGELOG.md#030-2026-12-24).
+Give Composer read access to the private repository locally and in CI. Keep credentials outside the project, for example in Composer's global auth file or a masked `COMPOSER_AUTH` secret.
 
 ```sh
 composer config repositories.liaison vcs https://github.com/basteau/symfony-liaison
@@ -83,6 +83,6 @@ Open [the Symfony URL](http://127.0.0.1:8000/liaison-demo). Expect **Hello, Ada!
 
 Keep Symfony running. In another terminal run `pnpm --dir frontend run dev` and refresh the Symfony URL. Vite starts after generation and watches for contract changes. Run `pnpm --dir frontend run typecheck` to regenerate and check without bundling. Rebuild when switching back to static assets.
 
-Commit the app source, configuration and lockfiles. Ignore `/public/liaison/` and the frontend's `generated/`, `dist/` and `node_modules/`. On upgrade, rerun `liaison:install`, review differences and rebuild. Never edit generated files.
+Commit the app source, configuration and lockfiles. Ignore `/public/liaison/` and the frontend's `generated/`, `dist/` and `node_modules/`. Never edit generated files.
 
 Next: [add a form](guide.md), [deploy](integration.md#production) or [troubleshoot](integration.md#troubleshooting).
