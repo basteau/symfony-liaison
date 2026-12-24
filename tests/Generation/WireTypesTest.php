@@ -36,7 +36,6 @@ final class WireTypesTest extends TestCase
                 'grid' => 'number[][]',
                 'point' => '{ x: number; "y-axis"?: number }',
                 'pair' => '[number, string]',
-                'extra' => 'unknown',
                 'state' => 'State | null',
             ],
             $this->fields('wide', 'Wide'),
@@ -111,6 +110,7 @@ final class WireTypesTest extends TestCase
             );
             self::assertStringContainsString("$class::\$callback uses 'Closure'", $error->getMessage());
             self::assertStringContainsString("$class::\$untyped needs a PHP type", $error->getMessage());
+            self::assertStringContainsString("$class::\$extra uses 'mixed'", $error->getMessage());
         }
     }
 
@@ -172,7 +172,6 @@ final class Wide
     public array $point;
     /** @var array{int, string} */
     public array $pair;
-    public mixed $extra;
     public ?State $state;
 }
 
@@ -265,6 +264,7 @@ final class Accessors
 final class Broken
 {
     public $untyped;
+    public mixed $extra;
 
     public function __construct(
         public array $items,

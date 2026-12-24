@@ -23,9 +23,7 @@ final class GeneratedFiles
             throw new LogicException("Refusing to publish through a symlink in $directory.");
         }
         /** @var array<string, string> $owned */
-        $owned = is_file($index)
-            ? json_decode($filesystem->readFile($index), true, flags: JSON_THROW_ON_ERROR)
-            : [];
+        $owned = is_file($index) ? json_decode($filesystem->readFile($index), true, flags: JSON_THROW_ON_ERROR) : [];
         ksort($files);
         $files[$manifest] = json_encode(array_map(static fn(string $source): string => hash(
             'sha256',
@@ -45,6 +43,12 @@ final class GeneratedFiles
             }
             $changes[$path] = [$before, $after];
         }
+        self::publish($filesystem, $changes);
+    }
+
+    /** @param array<string, array{?string, ?string}> $changes */
+    private static function publish(Filesystem $filesystem, array $changes): void
+    {
         $undo = [];
         try {
             foreach ($changes as $path => [$before, $after]) {

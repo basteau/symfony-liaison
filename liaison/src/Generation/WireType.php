@@ -30,7 +30,6 @@ final readonly class WireType
         'true' => 'true',
         'false' => 'false',
         'null' => 'null',
-        'mixed' => 'unknown',
         // Liaison answers a void action with an empty response.
         'void' => 'null',
     ];
@@ -71,21 +70,28 @@ final readonly class WireType
             return $this->collection($type);
         }
         if ($type instanceof ObjectType) {
-            $class = $type->getClassName();
-            foreach (self::STRINGS as $string) {
-                if (is_a($class, $string, true)) {
-                    return 'string';
-                }
-            }
-
-            return class_exists($class) && !(new ReflectionClass($class))->isInternal()
-                ? $this->types->dto($class, $this->module, $this->input)
-                : ($this->report)("uses '$class', which has no TypeScript equivalent. Use a DTO.");
+            return $this->object($type->getClassName());
         }
 
         $builtin = $type instanceof BuiltinType ? self::BUILTIN[$type->getTypeIdentifier()->value] ?? null : null;
 
         return $builtin ?? ($this->report)("uses '$type', which has no TypeScript equivalent. Use a DTO.");
+    }
+
+    public function object(string $class): string
+    {
+        foreach (self::STRINGS as $string) {
+            if (is_a($class, $string, true)) {
+                return 'string';
+            }
+        }
+        if (class_exists($class)) {
+            $reflection = new ReflectionClass($class);
+            if (!$reflection->isInternal() && !$reflection->isAbstract()) {
+                return $this->types->dto($class, $this->module, $this->input);
+            }
+        }
+        return ($this->report)("uses '$class', which has no TypeScript equivalent. Use a concrete DTO.");
     }
 
     private function shape(ArrayShapeType $type): string

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison;
 
+use Kuleuven\Liaison\Generation\ContractGenerator;
 use Kuleuven\Liaison\Generation\GenerateCommand;
 use Kuleuven\Liaison\Runtime\AssetVersion;
 use Kuleuven\Liaison\Runtime\DocumentRenderer;
@@ -20,6 +21,7 @@ use Symfony\Component\Security\Csrf\SameOriginCsrfTokenManager;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_locator;
 
 final class LiaisonBundle extends AbstractBundle
 {
@@ -59,8 +61,29 @@ final class LiaisonBundle extends AbstractBundle
             ->defaultNull()
             ->cannotBeEmpty()
             ->end()
-            ->booleanNode('translations')
-            ->defaultFalse()
+            ->arrayNode('analysis_dirs')
+            ->defaultValue(['src'])
+            ->scalarPrototype()
+            ->cannotBeEmpty()
+            ->end()
+            ->end()
+            ->arrayNode('translations')
+            ->children()
+            ->arrayNode('domains')
+            ->isRequired()
+            ->requiresAtLeastOneElement()
+            ->scalarPrototype()
+            ->cannotBeEmpty()
+            ->end()
+            ->end()
+            ->arrayNode('keys_patterns')
+            ->isRequired()
+            ->requiresAtLeastOneElement()
+            ->scalarPrototype()
+            ->cannotBeEmpty()
+            ->end()
+            ->end()
+            ->end()
             ->end()
             ->booleanNode('ssr')
             ->defaultFalse()
@@ -146,7 +169,19 @@ final class LiaisonBundle extends AbstractBundle
             $config['frontend_dir'],
             $config['dto_dirs'],
             $config['page_dirs'],
-            $config['translations'],
+            $config['translations'] ?? null,
+            $config['analysis_dirs'],
+        ]);
+        $services
+            ->set(InstallCommand::class)
+            ->args(['%kernel.project_dir%', service(ProjectLayout::class)])
+            ->tag('console.command');
+        $services->set(ContractGenerator::class)->args([
+            service(ProjectLayout::class),
+            '%kernel.project_dir%',
+            service('serializer.mapping.class_metadata_factory'),
+            service('serializer.name_converter.metadata_aware')->nullOnInvalid(),
+            tagged_locator('liaison.shared_props'),
         ]);
         $services
             ->set(GenerateCommand::class)
@@ -155,8 +190,9 @@ final class LiaisonBundle extends AbstractBundle
                 '%kernel.project_dir%',
                 '%kernel.default_locale%',
                 service(ProjectLayout::class),
-                service('serializer.mapping.class_metadata_factory'),
-                service('serializer.name_converter.metadata_aware')->nullOnInvalid(),
+                service(ContractGenerator::class),
+                '%kernel.enabled_locales%',
+                isset($config['translations']) ? service('translator')->nullOnInvalid() : null,
             ])
             ->tag('console.command');
     }
