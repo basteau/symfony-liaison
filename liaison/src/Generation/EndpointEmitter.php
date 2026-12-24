@@ -30,7 +30,8 @@ final class EndpointEmitter
         }
         foreach ($groups as $class => $methods) {
             $base = str_replace('\\', '/', $class);
-            $exports = [];
+            $imports = [];
+            $actions = [];
             foreach ($methods as $method => $routes) {
                 $location = $this->location($routes[array_key_first($routes)]->controller);
                 // Re-export names can be JS keywords, as in Symfony's new() and delete() actions.
@@ -42,9 +43,25 @@ final class EndpointEmitter
                 $path = "$base/$method.ts";
                 yield $path => $this->methodSource($path, $routes, $types, $location);
                 $export = $method === '__invoke' ? 'default' : $method;
-                $exports[] = "export { default as $export } from './" . basename($base) . "/$method'";
+                $symbol = 'e' . count($imports);
+                $imports[] = "import $symbol from './" . basename($base) . "/$method'";
+                $binding = "bindAction($symbol, context)";
+                if (count($routes) > 1) {
+                    $variants = [];
+                    foreach (array_keys($routes) as $name) {
+                        $key = json_encode($name, JSON_THROW_ON_ERROR);
+                        $variants[] = "[$key]: bindAction({$symbol}[$key], context)";
+                    }
+                    $binding = '{ ' . implode(', ', $variants) . ' }';
+                }
+                $actions[] = "  $export: $binding";
             }
-            yield "$base.ts" => implode("\n", $exports) . "\n";
+            $name = preg_replace('/Controller$/', '', basename($base)) ?: 'Controller';
+            yield "$base.ts" => "import { bindAction, readContext, type RoutingContext } from '#liaison-runtime'\n"
+                . implode("\n", $imports)
+                . "\nexport const bind$name = (context: () => RoutingContext) => ({\n"
+                . implode(",\n", $actions)
+                . "\n})\nexport function use$name() {\n  const context = readContext<RoutingContext>()\n  return bind$name(() => context)\n}\n";
         }
     }
 

@@ -10,6 +10,7 @@ import { renderToString } from "vue/server-renderer";
 import { installLiaison } from "../../frontend/runtime/context.js";
 import type { Endpoint } from "../../frontend/runtime/endpoint.js";
 import { useMutation, useQuery } from "../../frontend/runtime/requests.js";
+import { bindAction } from "../../frontend/runtime/routing.js";
 
 const endpoint: Endpoint<
   undefined,
@@ -63,6 +64,9 @@ const context = {
   defaultLocale: "en",
   routing: { host: "example.test", scheme: "https" },
 };
+
+const search = bindAction(endpoint, () => context);
+const update = bindAction(mutation, () => context);
 
 const renderer = createRenderer<object, object>({
   patchProp() {},
@@ -144,7 +148,7 @@ describe("JSON bindings", () => {
 
       const app = createSSRApp({
         setup() {
-          useQuery(endpoint, { query });
+          useQuery(() => search({ query: query() }));
 
           return () => null;
         },
@@ -163,7 +167,7 @@ describe("JSON bindings", () => {
       const query = vi.fn<() => { q: string }>(() => ({ q: "a" }));
 
       const { value } = mount(() =>
-        useQuery(endpoint, { query, enabled, debounce: 250 })
+        useQuery(() => search({ query: query() }), { enabled, debounce: 250 })
       );
 
       expect(query).not.toHaveBeenCalled();
@@ -192,7 +196,7 @@ describe("JSON bindings", () => {
       const enabled = ref(false);
 
       mount(() =>
-        useQuery(endpoint, { query: () => ({ q: term.value }), enabled })
+        useQuery(() => search({ query: { q: term.value } }), { enabled })
       );
       enabled.value = true;
       term.value = "ab";
@@ -208,8 +212,7 @@ describe("JSON bindings", () => {
       const term = ref("old");
 
       const { value } = mount(() =>
-        useQuery(endpoint, {
-          query: () => ({ q: term.value }),
+        useQuery(() => search({ query: { q: term.value } }), {
           enabled: () => term.value !== "",
         })
       );
@@ -237,7 +240,7 @@ describe("JSON bindings", () => {
       const term = ref("first");
 
       const { value, unmount } = mount(() =>
-        useQuery(endpoint, { query: () => ({ q: term.value }) })
+        useQuery(() => search({ query: { q: term.value } }))
       );
 
       const first = value.refetch();
@@ -267,7 +270,7 @@ describe("JSON bindings", () => {
     it("separates field errors, HTTP failures and empty results", async () => {
       const requests = controlled();
 
-      const { value } = mount(() => useQuery(endpoint, { query: { q: "x" } }));
+      const { value } = mount(() => useQuery(search({ query: { q: "x" } })));
 
       let pending = value.refetch();
       requests[0].reject(
@@ -303,7 +306,7 @@ describe("JSON bindings", () => {
   describe("intentional writes", () => {
     it("refuses overlap and retains writes after unmount", async () => {
       const requests = controlled();
-      const { value, unmount } = mount(() => useMutation(mutation));
+      const { value, unmount } = mount(() => useMutation(update()));
       expect(requests).toHaveLength(0);
       const pending = value.mutate({ compact: true });
       await expect(value.mutate({ compact: false })).resolves.toStrictEqual({

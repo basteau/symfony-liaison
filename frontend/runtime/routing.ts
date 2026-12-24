@@ -2,7 +2,7 @@ import { createRouter } from "@symfony/ux-router";
 import type { QueryValue, RequestContext } from "@symfony/ux-router";
 
 import { readContext } from "./context.js";
-import type { Endpoint } from "./endpoint.js";
+import type { Endpoint, Target } from "./endpoint.js";
 
 export type Wire<E extends Endpoint> = NonNullable<E["__types"]>;
 
@@ -27,12 +27,6 @@ export type RouteArgs<E extends Endpoint, O = UrlOptions<E>> = [
       ? [params?: Wire<E>["params"], options?: O]
       : [params: Wire<E>["params"], options: O]
     : [params: Wire<E>["params"], ...options: OptionsArgs<O>];
-
-/** Inertia's <Link>, <Form> and router.visit() accept this in place of a URL. */
-interface Action<Method> {
-  method: Method;
-  url: string;
-}
 
 export interface RoutingContext {
   routing: Partial<RequestContext>;
@@ -108,7 +102,8 @@ export const bindRouter = ({ routing, defaultLocale }: RoutingContext) => {
   >(
     endpoint: E,
     ...args: RouteArgs<NoInfer<E>>
-  ): Action<E["method"]> => ({
+  ): Target<E> => ({
+    endpoint,
     method: endpoint.method,
     url: resolve(false, endpoint, args),
   });
@@ -117,3 +112,26 @@ export const bindRouter = ({ routing, defaultLocale }: RoutingContext) => {
 };
 
 export const useRouter = () => bindRouter(readContext<RoutingContext>());
+
+/** Capture injection once, before event handlers and async work leave setup. */
+export const bindAction = <E extends Endpoint>(
+  endpoint: E,
+  getContext: () => RoutingContext
+) => {
+  const target = (...args: RouteArgs<E>): Target<E> => ({
+    endpoint,
+    method: endpoint.method,
+    url: bindRouter(getContext()).path(endpoint, ...args),
+  });
+
+  target.url = (...args: RouteArgs<E>) =>
+    bindRouter(getContext()).url(endpoint, ...args);
+
+  return target;
+};
+
+export const useAction = <E extends Endpoint>(endpoint: E) => {
+  const context = readContext<RoutingContext>();
+
+  return bindAction(endpoint, () => context);
+};

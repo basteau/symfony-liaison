@@ -6,9 +6,11 @@ export { readContext } from "./context.js";
 
 export { usePoll } from "./poll.js";
 
-export type { Endpoint } from "./endpoint.js";
+export type { Endpoint, Target, RequestOf, ResponseOf } from "./endpoint.js";
 
-export { useRouter } from "./routing.js";
+export { useRouter, bindAction, useAction } from "./routing.js";
+
+export type { RoutingContext } from "./routing.js";
 
 export { useForm } from "./form.js";
 
