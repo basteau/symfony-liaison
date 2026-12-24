@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Kuleuven\Liaison\Generation;
 
+use Symfony\UX\Router\RouteNormalizer;
+
 /** @internal Render a single endpoint without retaining sibling methods. */
 final class EndpointDefinition
 {
@@ -22,7 +24,7 @@ final class EndpointDefinition
         $definitions = [];
         $localized = false;
         foreach ($family->variants as $key => $variant) {
-            $definitions[$key] = (new RouteDefinitions())->normalize($variant);
+            $definitions[$key] = (new RouteNormalizer())->normalize($variant);
             $localized =
                 $localized
                 || $variant->hasDefault('_locale')

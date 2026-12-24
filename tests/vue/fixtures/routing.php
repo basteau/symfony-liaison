@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 require __DIR__ . '/../../../vendor/autoload.php';
 
-use Kuleuven\Liaison\Generation\RouteDefinitions;
 use Kuleuven\Liaison\Generation\RouteFamily;
 use Symfony\Component\Routing\Generator\UrlGenerator;
 use Symfony\Component\Routing\RequestContext;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
+use Symfony\UX\Router\RouteNormalizer;
 
 $collection = new RouteCollection();
 $collection->add('item', new Route('/items/{id}', ['id' => 'home']));
@@ -40,7 +40,7 @@ foreach ([
     $variables = [];
     foreach ($collection->all() as $key => $route) {
         if (($route->getDefault('_canonical_route') ?? $key) === $name) {
-            $family[$key] = (new RouteDefinitions())->normalize($route);
+            $family[$key] = (new RouteNormalizer())->normalize($route);
             $variables = array_keys(RouteFamily::variables($route));
         }
     }
