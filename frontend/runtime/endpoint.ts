@@ -24,10 +24,19 @@ export interface Endpoint<
   };
 }
 
+export type Wire<E extends Endpoint> = NonNullable<E["__types"]>;
+
+export type QueryEndpoint = Endpoint & {
+  readonly capability: "query";
+  readonly method: "get";
+};
+
 export type WriteEndpoint<Kind extends "form" | "mutation"> = Endpoint & {
   readonly capability: Kind;
   readonly method: "post" | "put" | "patch" | "delete";
 };
+
+export type MutationEndpoint = WriteEndpoint<"mutation">;
 
 /** Inertia consumes url/method. The endpoint keeps transport and wire types correlated. */
 export interface Target<E extends Endpoint = Endpoint> {
@@ -37,10 +46,9 @@ export interface Target<E extends Endpoint = Endpoint> {
   readonly endpoint: E;
 }
 
-export type RequestOf<T extends Target> = NonNullable<
-  T["endpoint"]["__types"]
->["body"];
+/** Symfony maps GET input from the query string and writes from the body. */
+export type RequestOf<T extends Target> = T extends { method: "get" }
+  ? Wire<T["endpoint"]>["query"]
+  : Wire<T["endpoint"]>["body"];
 
-export type ResponseOf<T extends Target> = NonNullable<
-  T["endpoint"]["__types"]
->["result"];
+export type ResponseOf<T extends Target> = Wire<T["endpoint"]>["result"];

@@ -180,7 +180,7 @@ const integrations = [
       return tan.useMutation({
         ...tanstack.mutation(save),
         onSuccess: () =>
-          client.invalidateQueries({ queryKey: tanstack.prefix(endpoint) }),
+          client.invalidateQueries({ queryKey: tanstack.queryPrefix(search) }),
       });
     },
   },
@@ -198,7 +198,7 @@ const integrations = [
       return pinia.useMutation({
         ...colada.mutation(save),
         onSuccess: () =>
-          cache.invalidateQueries({ key: colada.prefix(endpoint) }),
+          cache.invalidateQueries({ key: colada.queryPrefix(search) }),
       });
     },
   },

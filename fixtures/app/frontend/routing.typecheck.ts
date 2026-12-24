@@ -2,7 +2,7 @@ import type { UrlMethodPair } from "@inertiajs/core";
 import * as pinia from "@pinia/colada";
 import * as vueQuery from "@tanstack/vue-query";
 
-import type { ResponseOf, Validation } from "#liaison";
+import type { RequestOf, ResponseOf, Validation } from "#liaison";
 import {
   useAction,
   useForm,
@@ -230,6 +230,11 @@ export const bindingContract = async (error: Error) => {
   // @ts-expect-error Wrong query type.
   request(search({ query: { q: 42 } }));
   const target = Projects.search({ query: { q: "a" } });
+  const filter: RequestOf<typeof target> = { q: "oak" };
+  Projects.search({ query: filter });
+  tanstack.queryPrefix(Projects.search);
+  // @ts-expect-error Only JSON reads have a query family.
+  colada.queryPrefix(Projects.updatePreferences);
   const data = await request(target);
   // @ts-expect-error Results come only from the endpoint.
   void data.unknown;

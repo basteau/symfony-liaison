@@ -2,9 +2,7 @@ import { createRouter } from "@symfony/ux-router";
 import type { QueryValue, RequestContext } from "@symfony/ux-router";
 
 import { readContext } from "./context.js";
-import type { Endpoint, Target } from "./endpoint.js";
-
-export type Wire<E extends Endpoint> = NonNullable<E["__types"]>;
+import type { Endpoint, Target, Wire } from "./endpoint.js";
 
 export type UrlOptions<E extends Endpoint> = {
   fragment?: string;
@@ -133,6 +131,7 @@ export const bindAction = <E extends Endpoint>(
     };
   };
 
+  target.endpoint = endpoint;
   target.url = (...args: RouteArgs<E>) =>
     bindRouter(getContext()).url(endpoint, ...args);
 

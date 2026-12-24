@@ -246,6 +246,24 @@ describe("target-bound model form", () => {
     expect(form.name).toBe("saved");
   });
 
+  it("keeps edits made during a save dirty and resets to the submitted draft", async () => {
+    const visits = controlled();
+    const form = create();
+    form.name = "submitted";
+    const pending = form.submit();
+    form.name = "still editing";
+    form.files?.push(new File(["draft"], "next.txt"));
+    await success(visits[0]);
+    await pending;
+    await nextTick();
+    expect(form.name).toBe("still editing");
+    expect(form.isDirty).toBeTruthy();
+    expect(visits[0].data).toMatchObject({ name: "submitted", files: [] });
+    form.reset();
+    expect(form.name).toBe("submitted");
+    expect(form.files).toStrictEqual([]);
+  });
+
   it("honors defaults explicitly chosen in onSuccess", async () => {
     const visits = controlled();
     const form = create();

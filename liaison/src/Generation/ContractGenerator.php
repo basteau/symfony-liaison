@@ -91,8 +91,8 @@ final class ContractGenerator
                 '"__LIAISON_DEFAULT_LOCALE__"' => json_encode($defaultLocale, JSON_THROW_ON_ERROR),
                 '/*__LIAISON_PAGE_GROUPS__*/' => (new PageSources($this->layout))->globs(),
             ]),
-            'tanstack.ts' => "export { query, mutation, prefix } from './runtime/tanstack'\n",
-            'colada.ts' => "export { query, mutation, prefix } from './runtime/colada'\n",
+            'tanstack.ts' => "export * from './runtime/tanstack'\n",
+            'colada.ts' => "export * from './runtime/colada'\n",
             'liaison.ts' => <<<'TS'
                 export { defineLiaison } from './context'
                 export { useAction, useForm, useSubmission, request, RequestError, isValidationError, usePoll } from '#liaison-runtime'

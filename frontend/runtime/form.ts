@@ -3,6 +3,7 @@ import type { FormDataKeys, FormDataValues } from "@inertiajs/core";
 import { config } from "@inertiajs/core";
 import { useForm as inertiaForm } from "@inertiajs/vue3";
 import type { InertiaFormProps } from "@inertiajs/vue3";
+import { cloneDeep, isEqual } from "es-toolkit";
 import {
   computed,
   getCurrentScope,
@@ -72,10 +73,7 @@ export const useForm = <
   E extends FormEndpoint,
   Initial extends Body<NoInfer<E>>,
 >(
-  target: FormTarget<
-    E,
-    E["capability"] extends "form" ? object | undefined : object
-  >,
+  target: FormTarget<E>,
   initial: Initial &
     Record<
       | Extract<keyof Initial, Reserved>
@@ -88,8 +86,7 @@ export const useForm = <
 
   type Model = Fields<E, Initial>;
 
-  // SAFETY: The seeded model satisfies every required body field. Optional fields may be omitted.
-  let transform = (data: Model): Body<E> => data as Body<E>;
+  let transform: ((data: Model) => Body<E>) | undefined;
   // SAFETY: Public overloads check defaults arguments; this only forwards them to the original store.
   const setDefaults = form.defaults.bind(form) as (...args: unknown[]) => void;
   let recent: ReturnType<typeof setTimeout> | undefined;
@@ -105,15 +102,6 @@ export const useForm = <
   };
 
   const submission = createSubmission<E>(target, {
-    prepare() {
-      clearTimeout(recent);
-      form.progress = null;
-      form.wasSuccessful = false;
-      form.recentlySuccessful = false;
-
-      // SAFETY: Inertia data() contains exactly the seeded fields exposed as Model.
-      return transform(form.data() as Model);
-    },
     success() {
       form.clearErrors();
       form.wasSuccessful = true;
@@ -132,8 +120,30 @@ export const useForm = <
     options: SubmissionOptions<Body<E>> = {}
   ): Promise<SubmissionResult<E>> => {
     const version = defaultsVersion;
+    let submitted: Model | undefined;
 
-    const result = await submission.send(undefined, {
+    const prepare = () => {
+      clearTimeout(recent);
+      form.progress = null;
+      form.wasSuccessful = false;
+      form.recentlySuccessful = false;
+
+      // SAFETY: Inertia data() returns exactly the seeded fields.
+      const draft = form.data() as Model;
+
+      // oxlint-disable-next-line unicorn/prefer-structured-clone -- Nested Vue proxies cannot be structured-cloned.
+      submitted = cloneDeep(draft);
+
+      if (transform) {
+        // oxlint-disable-next-line unicorn/prefer-structured-clone -- Isolate mutating transforms from both the reactive draft and reset values.
+        return transform(cloneDeep(draft));
+      }
+
+      // SAFETY: The seeded model includes every required input.
+      return submitted as Body<E>;
+    };
+
+    const result = await submission.send(prepare, {
       ...options,
       onProgress(progress) {
         form.progress = progress ?? null;
@@ -146,8 +156,9 @@ export const useForm = <
       form.progress = null;
     }
 
-    if (result.kind === "success" && version === defaultsVersion) {
-      form.defaults();
+    if (result.kind === "success" && submitted && version === defaultsVersion) {
+      form.defaults(submitted);
+      form.isDirty = !isEqual(form.data(), submitted);
     }
 
     return result;

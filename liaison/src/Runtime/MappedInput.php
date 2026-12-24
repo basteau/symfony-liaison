@@ -49,7 +49,7 @@ final readonly class MappedInput
         $dto = null;
         $fields = [];
         foreach ($controller->getParameters() as $parameter) {
-            $map = InputMapping::attribute($parameter, $get);
+            $map = MappingAttribute::forParameter($parameter, $get);
             if ($map === null) {
                 continue;
             }

@@ -7,12 +7,14 @@ import {
 } from "@inertiajs/core";
 import type { FormDataErrors, HttpResponse, Method } from "@inertiajs/core";
 
-import type { Endpoint, Target, WriteEndpoint } from "./endpoint.js";
-import type { Wire } from "./routing.js";
-
-export type Read = Endpoint & { capability: "query"; method: "get" };
-
-export type Write = WriteEndpoint<"mutation">;
+import type {
+  Endpoint,
+  MutationEndpoint,
+  QueryEndpoint,
+  RequestOf,
+  Target,
+  Wire,
+} from "./endpoint.js";
 
 // Inertia skips indexed keys on optional arrays. Errors describe submitted rows,
 // so traverse their non-null shape without changing the editable payload type.
@@ -54,10 +56,10 @@ export class RequestError<Input = unknown> extends Error {
   }
 }
 
-export const isValidationError = <E extends Read | Write>(
+export const isValidationError = <E extends QueryEndpoint | MutationEndpoint>(
   error: unknown,
   target: Target<E>
-): error is RequestError<E extends Read ? Wire<E>["query"] : Wire<E>["body"]> =>
+): error is RequestError<RequestOf<Target<E>>> =>
   error instanceof RequestError &&
   error.category === "validation" &&
   error.route === target.endpoint.name;
@@ -88,7 +90,7 @@ const validation = (value: unknown): Record<string, string> | undefined => {
   return result;
 };
 
-const normalize = <T, Input>(response: HttpResponse, route: string): T => {
+const normalize = <T>(response: HttpResponse, route: string): T => {
   if (response.status === 204) {
     // SAFETY: Symfony answers void and null results with 204. Both have the generated type null.
     return null as T;
@@ -109,13 +111,7 @@ const normalize = <T, Input>(response: HttpResponse, route: string): T => {
     const errors = validation(value);
 
     if (errors) {
-      // SAFETY: Symfony emits mapped DTO paths; each parsed message is a string.
-      throw new RequestError<Input>(
-        "validation",
-        422,
-        errors as Validation<Input>,
-        route
-      );
+      throw new RequestError("validation", 422, errors, route);
     }
   }
 
@@ -128,11 +124,11 @@ const normalize = <T, Input>(response: HttpResponse, route: string): T => {
 };
 
 /** Normalize only transport failures; unexpected application errors still reject. */
-export const executeJson = async <T, Input>(
-  target: Target & { readonly method: Method },
+export const executeJson = async <E extends Endpoint & { method: Method }>(
+  target: Target<E>,
   body: unknown,
   signal?: AbortSignal
-): Promise<T> => {
+): Promise<Wire<E>["result"]> => {
   if (typeof window === "undefined") {
     throw new RequestError("protocol");
   }
@@ -172,20 +168,23 @@ export const executeJson = async <T, Input>(
     throw new RequestError("cancelled");
   }
 
-  return normalize<T, Input>(response, target.endpoint.name);
+  return normalize<Wire<E>["result"]>(response, target.endpoint.name);
 };
 
-export function request<E extends Read>(
+export function request<E extends QueryEndpoint>(
   target: Target<E>,
   options?: { signal?: AbortSignal }
 ): Promise<Wire<E>["result"]>;
-export function request<E extends Write>(
+export function request<E extends MutationEndpoint>(
   target: Target<E>,
   ...args: undefined extends Wire<NoInfer<E>>["body"]
     ? [body?: Wire<E>["body"]]
     : [body: Wire<NoInfer<E>>["body"]]
 ): Promise<Wire<E>["result"]>;
-export function request(target: Target<Read | Write>, input?: unknown) {
+export function request(
+  target: Target<QueryEndpoint | MutationEndpoint>,
+  input?: unknown
+) {
   if (target.method === "get") {
     // SAFETY: The GET overload accepts only request options.
     return executeJson(

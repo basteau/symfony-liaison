@@ -16,9 +16,9 @@ use Symfony\Component\HttpKernel\Controller\ArgumentResolver\QueryParameterValue
 use Symfony\Component\HttpKernel\Controller\ArgumentResolver\RequestPayloadValueResolver;
 
 /** @internal Recognize only mappings whose wire type follows from the declaration. */
-final class InputMapping
+final class MappingAttribute
 {
-    public static function attribute(
+    public static function forParameter(
         ReflectionParameter $parameter,
         bool $get,
     ): MapQueryParameter|MapQueryString|MapRequestPayload|MapUploadedFile|string|null {

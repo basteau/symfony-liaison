@@ -236,6 +236,9 @@ importers:
       '@symfony/ux-translator':
         specifier: ^3.9.1
         version: 3.9.1(intl-messageformat@10.7.18)
+      es-toolkit:
+        specifier: ^1.54.0
+        version: 1.54.0
       intl-messageformat:
         specifier: ^10.5.11
         version: 10.7.18
@@ -300,6 +303,9 @@ importers:
       '@symfony/ux-translator':
         specifier: ^3.9.1
         version: 3.9.1(intl-messageformat@10.7.18)
+      es-toolkit:
+        specifier: ^1.54.0
+        version: 1.54.0
       intl-messageformat:
         specifier: ^10.5.11
         version: 10.7.18

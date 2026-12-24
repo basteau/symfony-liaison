@@ -7,32 +7,27 @@ import type {
 } from "@inertiajs/core";
 import { getCurrentScope, onScopeDispose, shallowRef, watch } from "vue";
 
-import type { Endpoint, Target, WriteEndpoint } from "./endpoint.js";
+import type { Endpoint, Target, Wire, WriteEndpoint } from "./endpoint.js";
 import { executeJson, RequestError } from "./json.js";
 import type { Validation } from "./json.js";
-import type { Wire } from "./routing.js";
 
 export type FormEndpoint = WriteEndpoint<"form" | "mutation">;
 
+/** A bodyless redirect can bind an empty form; a JSON command has no model. */
 export type FormBody<E extends Endpoint> = Wire<E>["body"] extends undefined
-  ? Record<string, never>
+  ? E["capability"] extends "form"
+    ? Record<string, never>
+    : never
   : NonNullable<Wire<E>["body"]>;
 
 type Destination<E extends FormEndpoint> = Target<E> | (() => Target<E>);
 
-export type FormTarget<
-  E extends FormEndpoint,
-  Allowed = object | undefined,
-> = Destination<E> &
-  (Wire<E>["body"] extends undefined
-    ? undefined extends Allowed
-      ? unknown
-      : never
-    : FormBody<E> extends Allowed
-      ? Extract<Wire<E>["body"], readonly unknown[]> extends never
-        ? unknown
-        : never
-      : never);
+/** Root lists belong to request(); forms edit named fields. */
+export type FormTarget<E extends FormEndpoint> = Destination<E> &
+  (Wire<E>["body"] extends object | undefined ? unknown : never) &
+  (Extract<Wire<E>["body"], readonly unknown[]> extends never
+    ? unknown
+    : never);
 
 export interface SubmissionFailure {
   status: number | null;
@@ -94,7 +89,6 @@ export const useSubmission = <E extends FormEndpoint>(
 export const createSubmission = <E extends FormEndpoint>(
   target: Destination<E>,
   model?: {
-    prepare: () => FormBody<E>;
     success: () => void;
     invalid: (errors: Validation<FormBody<E>>) => void;
   }
@@ -137,7 +131,7 @@ export const createSubmission = <E extends FormEndpoint>(
   }
 
   const send = (
-    body?: FormBody<E>,
+    body?: FormBody<E> | (() => FormBody<E>),
     options: SubmissionOptions<FormBody<E>> = {}
   ): Promise<SubmissionResult<E>> => {
     if (disposed || active) {
@@ -226,7 +220,7 @@ export const createSubmission = <E extends FormEndpoint>(
         throw new Error("A form target getter must keep the same action.");
       }
 
-      const payload = model ? model.prepare() : body;
+      const payload = typeof body === "function" ? body() : body;
 
       if (!current()) {
         finish({ kind: "cancelled" });
@@ -240,7 +234,7 @@ export const createSubmission = <E extends FormEndpoint>(
 
         const submitJson = async () => {
           try {
-            const data = await executeJson<Wire<E>["result"], FormBody<E>>(
+            const data = await executeJson(
               destination,
               payload,
               controller.signal
