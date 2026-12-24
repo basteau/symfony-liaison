@@ -21,6 +21,9 @@ final class Projects
 
     public function __construct(string $database)
     {
+        // Browser journeys opt into disposable storage without touching the demo database.
+        $override = getenv('LIAISON_PROJECTS_DATABASE');
+        $database = $override === false || $override === '' ? $database : $override;
         $this->db = new PDO('sqlite:' . $database);
         $this->db->exec(<<<'SQL'
             CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NOT NULL);

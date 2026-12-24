@@ -2,18 +2,19 @@
 import { Link } from "@inertiajs/vue3";
 import { computed, ref } from "vue";
 
-import { useQuery, useRouter, useTranslator } from "#liaison";
-import * as Projects from "#liaison/Controller/Projects/ProjectsController";
+import { useQuery, useAction, useTranslator } from "#liaison";
+import search from "#liaison/App/Controller/Projects/ProjectsController/search";
+import show from "#liaison/App/Controller/Projects/ProjectsController/show";
 
-const { path } = useRouter();
+const projectPage = useAction(show);
+const searchProjects = useAction(search);
 const { trans } = useTranslator();
 const term = ref("");
 const trimmed = computed(() => term.value.trim());
 
 const { data, errors, failure, isLoading, refetch } = useQuery(
-  Projects.search,
+  () => searchProjects({ query: { q: trimmed.value } }),
   {
-    query: () => ({ q: trimmed.value }),
     enabled: () => trimmed.value !== "",
     debounce: 250,
   }
@@ -49,9 +50,7 @@ const { data, errors, failure, isLoading, refetch } = useQuery(
     </p>
     <ul v-else-if="data" class="results" :aria-busy="isLoading">
       <li v-for="item in data.items" :key="item.id">
-        <Link :href="path(Projects.show, { id: item.id })">{{
-          item.name
-        }}</Link>
+        <Link :href="projectPage({ id: item.id })">{{ item.name }}</Link>
       </li>
     </ul>
   </section>

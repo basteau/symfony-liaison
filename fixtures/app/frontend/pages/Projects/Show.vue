@@ -1,22 +1,19 @@
 <script setup lang="ts">
 import { Deferred, Head, Link, router } from "@inertiajs/vue3";
-import { useTemplateRef } from "vue";
+import { useTemplateRef, watch } from "vue";
 
-import { useRouter, useTranslator, useForm } from "#liaison";
-import * as Projects from "#liaison/Controller/Projects/ProjectsController";
-import type { ActivityList } from "#liaison/Dto/Frontend/ActivityList";
-import type { ProjectView } from "#liaison/Dto/Frontend/ProjectView";
+import { useAction, useTranslator, useForm } from "#liaison";
+import index from "#liaison/App/Controller/Projects/ProjectsController/index";
+import rename from "#liaison/App/Controller/Projects/ProjectsController/rename";
+import type { Props } from "#liaison/pages/Projects/Show";
 
-const { project, cover, activity } = defineProps<{
-  project: ProjectView;
-  cover: string | null;
-  activity?: ActivityList;
-}>();
+const { project, cover, activity } = defineProps<Props>();
 
-const { path } = useRouter();
+const projects = useAction(index);
+const renameProject = useAction(rename);
 const { trans } = useTranslator();
 
-const form = useForm(Projects.rename, {
+const form = useForm(() => renameProject({ id: project.id }), {
   name: project.name,
   cover: null,
 });
@@ -28,37 +25,31 @@ const pickCover = () => {
   form.cover = coverInput.value?.files?.[0] ?? null;
 };
 
-const save = () =>
-  form.submit(
-    { id: project.id },
-    {
-      onSuccess() {
-        form.cover = null;
-        form.defaults();
+watch(
+  () => form.wasSuccessful,
+  (saved) => {
+    if (saved) {
+      form.cover = null;
+      form.defaults();
 
-        if (coverInput.value) {
-          coverInput.value.value = "";
-        }
-      },
-      // This form reports failed visits inline, so skip the layout's global notice.
-      onHttpException: () => false,
-      onNetworkError: () => false,
+      if (coverInput.value) {
+        coverInput.value.value = "";
+      }
     }
-  );
+  }
+);
 </script>
 
 <template>
   <Head :title="project.name" />
-  <Link :href="path(Projects.index)" class="back"
-    >← {{ trans("ui.projects") }}</Link
-  >
+  <Link :href="projects()" class="back">← {{ trans("ui.projects") }}</Link>
   <header>
     <h1 aria-live="polite">{{ project.name }}</h1>
     <span class="number">#{{ project.id }}</span>
   </header>
   <img v-if="cover" :src="cover" alt="" class="cover" />
   <section>
-    <form class="fields" :aria-busy="form.processing" @submit.prevent="save">
+    <form v-bind="form.bind" class="fields" :aria-busy="form.processing">
       <p v-if="form.failure" role="alert">{{ trans("ui.save_failed") }}</p>
       <p v-else-if="form.errors._form" role="alert">{{ form.errors._form }}</p>
       <label for="name">{{ trans("ui.project.name") }}</label>

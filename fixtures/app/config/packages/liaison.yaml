@@ -5,11 +5,8 @@ parameters:
 liaison:
   dto_dirs: [src/Dto/Frontend]
   error_page: Error
-  translations: true
+  translations:
+    domains: [messages]
+    keys_patterns: ["ui.*"]
   ssr: "%env(bool:LIAISON_SSR)%"
   ssr_url: "%env(LIAISON_SSR_URL)%"
-
-ux_translator:
-  dump_directory: "%kernel.project_dir%/frontend/generated/translations"
-  domains: [messages]
-  keys_patterns: ["ui.*"]
