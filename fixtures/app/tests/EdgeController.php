@@ -53,4 +53,11 @@ final class EdgeController
 
         return new TeamInput(array_map($upper, $input->members), array_map($upper, $input->roles), $input->due);
     }
+
+    #[Route('/validation', methods: ['POST'])]
+    #[Route('/validation.json', methods: ['POST'], format: 'json')]
+    public function validation(#[MapRequestPayload] ValidationInput $input): Response
+    {
+        return new RedirectResponse('/projects');
+    }
 }
