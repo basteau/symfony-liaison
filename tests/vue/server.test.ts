@@ -130,6 +130,8 @@ describe("Vue server rendering", () => {
       "Stuck.vue did not finish rendering"
     );
     await expect(next).resolves.toContain("previous render");
+    // The server stays up even when setup takes much longer than the HTTP request.
+    await vi.advanceTimersByTimeAsync(60_000);
     await expect(renderPage(options, page("Later"))).rejects.toThrow(
       "previous render"
     );

@@ -99,7 +99,7 @@ Switch the app and built assets together. Keep the previous release available fo
 
 ### Server rendering
 
-SSR is optional. Symfony still handles authentication and resolves props. On the first GET it sends the page to a private node process. Vue hydrates the returned HTML. Inertia visits go straight to Symfony without a render call.
+SSR needs one always-running node server. Symfony sends it the resolved page on initial GET requests. Vue hydrates the HTML. Inertia visits go straight to Symfony.
 
 Install `symfony/http-client` with composer. Build the client first, then run the following in the same build workspace. The SSR build embeds the fingerprint of `public/liaison/entrypoints.json`. If you move the manifest, point `ssrDefine()` in the vite config and `liaison.entrypoints_file` at the same file.
 
@@ -107,9 +107,22 @@ Install `symfony/http-client` with composer. Build the client first, then run th
 pnpm --dir frontend run build:ssr
 ```
 
-**Local renderer.** Set `liaison: { ssr: true }` and run `node frontend/dist/ssr/ssr.js` as a supervised process. No URL is needed when PHP and node share loopback, including inside an existing supervised container. Installing node alone doesn't start the renderer. The listener defaults to `127.0.0.1:13714` (`LIAISON_SSR_HOST`, `LIAISON_SSR_PORT`).
+Deploy `frontend/dist/ssr/` and `frontend/package.json` together. Keep `node frontend/dist/ssr/ssr.js` running and restart it on each release. Liaison doesn't manage the process.
 
-**Docker.** Prefer a separate renderer so it can restart independently. Build this image from the same release as the PHP app, with the project root as build context. Include both files below in the context even if `dist` is normally ignored.
+```yaml
+# config/packages/liaison.yaml
+liaison:
+  ssr: true
+```
+
+The default is `http://127.0.0.1:13714`. If the server runs elsewhere, replace `ssr: true` with `ssr: { url: 'http://ssr:13714' }`. Bind node to the corresponding private interface with `LIAISON_SSR_HOST` and `LIAISON_SSR_PORT`. Never expose the renderer publicly: it receives user data and returns trusted HTML.
+
+Pass `ssr: false` to `render()` to skip a page, or set `ssr.enabled: false` and opt in with `ssr: true` on selected pages.
+
+<details>
+<summary>Example: a private renderer on a docker network</summary>
+
+Build from the same release as the PHP app, with the project root as build context.
 
 ```dockerfile
 FROM node:24-alpine
@@ -120,7 +133,7 @@ USER node
 CMD ["node", "dist/ssr/ssr.js"]
 ```
 
-Add the private network to your existing app alongside its normal networks. Never publish the renderer port or route public traffic to it: it receives user data and returns trusted HTML.
+Add the private network to your existing app alongside its normal networks. Set `ssr.url` to `http://ssr:13714` in Symfony.
 
 ```yaml
 # compose.yaml
@@ -138,18 +151,13 @@ networks:
     internal: true
 ```
 
-```yaml
-# config/packages/liaison.yaml
-liaison:
-  ssr:
-    url: 'http://ssr:13714'
-```
+</details>
 
-Setting `url` enables SSR. Pass `ssr: false` to `render()` to skip a page, or set `ssr.enabled: false` and opt in with `ssr: true` on selected pages. Only the PHP app needs the public [trusted proxy configuration](https://symfony.com/doc/current/deployment/proxies.html). If the proxy strips `/team`, it must supply the prefix to Symfony, for example via a trusted `X-Forwarded-Prefix`. Preserve the public host, scheme, port, cookies, inertia headers and 303/409 responses. Trust only known proxies and headers they overwrite.
+**Reverse proxies.** Only the PHP app needs the public [trusted proxy configuration](https://symfony.com/doc/current/deployment/proxies.html). If the proxy strips `/team`, it must supply the prefix to Symfony, for example via a trusted `X-Forwarded-Prefix`. Preserve the public host, scheme, port, cookies, inertia headers and 303/409 responses. Trust only known proxies and headers they overwrite.
 
 **Verify a release.** Run `APP_ENV=prod php bin/console liaison:doctor` from the PHP app. It checks the manifest and, when enabled, renders a built-in Vue page and checks the fingerprint. Use `--ssr` for opt-in pages. Failures exit nonzero. Generated sources aren't required at runtime. Also check an actual application page through the proxy for `data-server-rendered` in the response HTML. The renderer's private `/health` only checks liveness.
 
-**Failure behavior.** A mismatched build, full queue or failed render logs a warning with the component and elapsed time. Vue renders in the browser instead. Each worker admits 16 requests including the active render, then rejects excess work. It serializes renders to isolate users and skips expired work. Keep clocks synchronized across hosts: `ssr.timeout` gives PHP and node one shared deadline (default one second). A timed-out async render blocks new renders until it settles. After five more seconds the worker exits for its supervisor to restart. Keep the PHP app available during renderer restarts.
+**Failure behavior.** A mismatched build, full queue or failed render logs a warning with the component and elapsed time. Vue renders in the browser instead. The server admits 16 requests including the active render, serializes renders to isolate users and skips expired work. Keep clocks synchronized across hosts: `ssr.timeout` gives PHP and node one shared deadline (default one second). If an async render never settles, restart the server and check the page's async setup.
 
 ## Troubleshooting
 

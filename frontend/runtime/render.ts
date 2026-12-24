@@ -31,10 +31,7 @@ const within = async <T>(
     throw new Error(`[Liaison] ${name} expired in the render queue.`);
   }
 
-  let watchdog: NodeJS.Timeout | undefined;
-
   const work = start().finally(() => {
-    clearTimeout(watchdog);
     stalled = false;
   });
 
@@ -44,8 +41,6 @@ const within = async <T>(
   const expired = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
       stalled = true;
-      // Give late setup a chance to finish before the supervisor replaces this worker.
-      watchdog = setTimeout(() => process.exit(1), 5000);
       reject(
         new Error(
           `[Liaison] ${name}.vue did not finish rendering before the deadline. Check its async setup.`
