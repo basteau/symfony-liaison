@@ -8,6 +8,7 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\ControllerEvent;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -25,7 +26,21 @@ final readonly class ValidationSubscriber implements EventSubscriberInterface
 
     public static function getSubscribedEvents(): array
     {
-        return [KernelEvents::EXCEPTION => ['onException', 16]];
+        return [
+            KernelEvents::CONTROLLER => ['onController', -16],
+            KernelEvents::EXCEPTION => ['onException', 16],
+        ];
+    }
+
+    public function onController(ControllerEvent $event): void
+    {
+        $request = $event->getRequest();
+        if ($event->isMainRequest() && $request->attributes->has('_liaison.input')) {
+            $request->attributes->set('_liaison.mapped_input', MappedInput::forController(
+                $event->getControllerReflector(),
+                $request->getMethod(),
+            ));
+        }
     }
 
     public function onException(ExceptionEvent $event): void
@@ -47,7 +62,13 @@ final readonly class ValidationSubscriber implements EventSubscriberInterface
         }
 
         $key = $request->attributes->get('_liaison.input');
-        $messages = ValidationErrors::messages($failure, $this->names, is_string($key) ? $key : null);
+        $input = $request->attributes->get('_liaison.mapped_input');
+        $messages = ValidationErrors::messages(
+            $failure,
+            $this->names,
+            is_string($key) ? $key : null,
+            $input instanceof MappedInput ? $input : null,
+        );
         if ($request->getRequestFormat() === 'json') {
             $errors = array_map(static fn(string $message): array => [$message], $messages);
             $event->setResponse(new JsonResponse(['errors' => $errors], 422));
