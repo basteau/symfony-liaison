@@ -122,7 +122,10 @@ final class LiaisonBundle extends AbstractBundle
             $csrf = service('liaison.csrf');
         }
 
-        $services->set(AssetVersion::class)->args([$config['entrypoints_file']]);
+        $services->set(AssetVersion::class)->args([
+            $config['entrypoints_file'],
+            $container->getParameter('kernel.environment') === 'prod',
+        ]);
         $services->set(DocumentRenderer::class)->args([
             service('twig'),
             $csrf,

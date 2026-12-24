@@ -9,6 +9,7 @@ final readonly class AssetVersion
 {
     public function __construct(
         private string $entrypoints = '',
+        private bool $production = false,
     ) {}
 
     public function current(): string
@@ -31,6 +32,11 @@ final readonly class AssetVersion
             associative: true,
             flags: JSON_THROW_ON_ERROR,
         );
+        if ($this->production && isset($manifest['devServer'])) {
+            throw new \RuntimeException(
+                "{$this->entrypoints} points to a Vite development server. Deploy the production frontend build.",
+            );
+        }
         $files = $manifest['entryPoints']['liaison'] ?? [];
         if (!($files['js'] ?? [])) {
             throw new \RuntimeException("Missing Vite entry 'liaison' in {$this->entrypoints}.");

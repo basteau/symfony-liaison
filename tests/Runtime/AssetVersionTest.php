@@ -37,6 +37,10 @@ final class AssetVersionTest extends TestCase
                 ],
                 $assets->files('/portal'),
             );
+
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessageMatches('/Vite development server/');
+            (new AssetVersion($manifest, production: true))->files('/portal');
         } finally {
             unlink($manifest);
         }
