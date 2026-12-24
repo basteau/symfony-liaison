@@ -1,7 +1,13 @@
-php-version = "8.5"
+php-version = "8.4"
 
 [source]
-paths = ["liaison/src", "tests", "fixtures/app/src", "fixtures/app/tests"]
+paths = [
+  "liaison/src",
+  "liaison/phpstan",
+  "tests",
+  "fixtures/app/src",
+  "fixtures/app/tests",
+]
 # Include only the extra Symfony packages used by the app and functional tests.
 includes = [
   "vendor",
@@ -11,8 +17,12 @@ includes = [
   "fixtures/app/vendor/symfony/security-http",
 ]
 
+[analyzer]
+# PHPStan's extension API lives inside a PHAR. Format and lint the collectors
+# here; PageContractsTest runs them against the real PHPStan binary.
+excludes = ["liaison/phpstan/**"]
+
 [formatter]
-# The copied PHP also runs on Symfony 7.4 with PHP 8.2.
 parentheses-around-new-in-member-access = true
 
 [linter.rules]
