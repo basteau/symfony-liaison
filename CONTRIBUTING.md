@@ -1,10 +1,10 @@
 # Contributing
 
-The repository holds the starter (`liaison/` and `frontend/`), its tests and a demo app in `fixtures/app/`.
+`liaison/` contains the Symfony bundle, PHPStan collectors and templates. `frontend/` holds the installer scaffold and runtime sources. Edit those sources, not generated output in the consumer fixture (`fixtures/app/`).
 
 ## Run the demo
 
-You need PHP 8.5 with Intl, PDO SQLite and ZIP, Composer 2, Node.js 24.15+ or 26+, and pnpm 12. `devenv shell` provides all of them.
+Use PHP 8.5 with Intl, PDO SQLite and ZIP, Composer 2, Node.js 24.15.x or newer on the 24 branch (or 26+), and pnpm 12. See `devenv.nix` for the development environment.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -13,22 +13,13 @@ pnpm run build
 pnpm run serve
 ```
 
-Open [http://127.0.0.1:8000/login](http://127.0.0.1:8000/login). Sign in as `alice` to edit or `viewer` to read. Both use the password `demo`. For hot reload, run `pnpm run dev` in a second terminal.
+Open [the demo login](http://127.0.0.1:8000/login). Use `alice` to edit or `viewer` to read; the demo password is `demo`. Run `pnpm run dev` separately for hot reload.
 
-## Check a change
+## Check changes
 
-| Command | What it covers |
-| --- | --- |
-| `pnpm run fix` | Formats PHP, TypeScript and Vue |
-| `pnpm run check` | Lint, types, unit tests and the demo's HTTP tests |
-| `pnpm run test:browser` | The demo in Chromium, with server rendering |
-| `pnpm run test:copy` | The getting-started steps in a new Symfony app |
-| `pnpm run release:check` | All of the above except `fix` |
+- PHP: `vendor/bin/phpunit` for the package; `pnpm run check:php` also checks formatting, static analysis and fixture HTTP tests.
+- Vue: `pnpm run check:vue` builds the fixture and checks lint, types and Vitest tests. `pnpm run check` runs both groups.
+- Browser: install Chromium with `pnpm --dir fixtures/app exec playwright install chromium`, then run `pnpm run test:browser`. Use disposable fixture data, never a shared application database.
+- Release: run `pnpm run release:check` for the workspace, browser journeys and fresh Symfony 7.4 and 8.2 consumers. Then run the [generation benchmark](scripts/benchmark.md) on an idle Linux machine.
 
-The browser test needs ports 8137 and 13714, and Chromium: `pnpm --dir fixtures/app exec playwright install chromium`.
-
-`test:copy` runs the PHP and Vue code blocks in `docs/getting-started.md`, so edit those with care. It only copies files that Git tracks.
-
-## Release a version
-
-Add an entry to `CHANGELOG.md`, run `pnpm run release:check`, and tag the commit, for example `v0.2.0`.
+For generator changes, test actual emitted imports and Vue components, including examples that should fail type checking. For installer changes, check a fresh consumer and an existing frontend, including a second install. Keep the [setup steps](docs/getting-started.md) and [changelog](CHANGELOG.md) current.

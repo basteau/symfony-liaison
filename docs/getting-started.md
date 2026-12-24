@@ -1,99 +1,38 @@
 # Getting started
 
-Build a page at `/liaison-demo` that says **Hello, Ada!** Symfony supplies the name and Vue renders it.
+These steps assume a Symfony `^7.4` or `^8.2` app with attribute routes, PHP `^8.4.1`, Composer 2, Node.js `^24.15.0` or `>=26`, and pnpm. Run commands from the Symfony project root.
 
-You need Composer 2, PHP 8.2+, Node.js 24.15+ or 26+, [pnpm](https://pnpm.io/installation) and Git.
+## Install the bundle
 
-## Set up Liaison
-
-### 1. Open a Symfony app
-
-Use an existing Symfony 7.4+ app, or create one:
+Until a release is available, use the git repository directly. Run `composer config repositories.liaison vcs https://github.com/basteau/symfony-liaison` and use `basteau/symfony-liaison:dev-main` in the first command below. Commit the resolved lockfile.
 
 ```sh
-composer create-project 'symfony/skeleton:7.4.*' my-app
-cd my-app
+composer require basteau/symfony-liaison
+composer require --dev 'phpstan/phpstan:^2.4.1'
 ```
 
-Run all remaining commands from the project root, where `composer.json` lives.
-
-### 2. Copy the starter
-
-This clones Liaison next to your app and copies its two folders. It stops if one of the paths is taken. In that case, [choose another folder](integration.md#use-another-folder).
-
-```sh
-if [ -e liaison ] || [ -e frontend ] || [ -e public/liaison ]; then
-  echo 'Nothing copied. One of the folders already exists.'
-else
-  git clone --depth 1 git@github.com:basteau/symfony-liaison.git ../liaison-starter &&
-    cp -R ../liaison-starter/liaison ../liaison-starter/frontend . &&
-    cp ../liaison-starter/LICENSE ../liaison-starter/CHANGELOG.md liaison/
-fi
-```
-
-The clone needs access to the repository. You can delete `../liaison-starter` afterwards.
-
-### 3. Install the PHP packages
-
-```sh
-composer require symfony/twig-bundle symfony/security-csrf symfony/serializer-pack \
-  symfony/validator symfony/type-info
-```
-
-### 4. Register the bundle
-
-In **`composer.json`**, add this line to `autoload.psr-4`:
-
-```json
-"Kuleuven\\Liaison\\": "liaison/src/"
-```
-
-In **`config/bundles.php`**, add this line to the array:
+If Flex didn't register Liaison, add this entry to the array in `config/bundles.php`:
 
 ```php
 Kuleuven\Liaison\LiaisonBundle::class => ['all' => true],
 ```
 
-Then check that Symfony lists `liaison:generate`:
+Check that TwigBundle and Symfony's serializer, property info and validation are enabled. Enable sessions for redirect forms. No UX bundle registration or separate UX export command is needed.
+
+## Create the frontend
+
+The defaults use `frontend/` for source and `public/liaison/` for assets. [Choose other roots](integration.md#project-layout) before installing if those paths are taken.
 
 ```sh
-composer dump-autoload
-php bin/console list liaison
-```
-
-### 5. Install the frontend
-
-Add `/public/liaison/` to **`.gitignore`**, then install Vue and the build tools:
-
-```sh
+php bin/console liaison:install
 pnpm --dir frontend install
 ```
 
-If a parent folder has a `pnpm-workspace.yaml`, [add `frontend` to it](integration.md#join-a-pnpm-workspace) before you install.
+The installer creates missing files, including entrypoints, build configuration and an example `About.vue`. It preserves existing files and prints proposed differences. Review and merge them, especially `package.json` and the Vite config. It doesn't add routes or change Symfony configuration. In a pnpm workspace, include the frontend in the workspace before installing dependencies.
 
-## Create a page
+## Connect a route to Vue
 
-### 1. Write the Vue page
-
-Replace **`frontend/pages/About.vue`**:
-
-```vue
-<script setup lang="ts">
-import { Head } from '@inertiajs/vue3'
-
-defineProps<{ name: string }>()
-</script>
-
-<template>
-  <Head title="About" />
-  <h1>Hello, {{ name }}!</h1>
-  <p>Symfony and Vue are connected.</p>
-</template>
-```
-
-### 2. Add the route
-
-Create **`src/Controller/LiaisonDemoController.php`**. The `_liaison` default marks the route as part of your Vue app.
+Create `src/Controller/LiaisonDemoController.php`:
 
 ```php
 <?php
@@ -114,32 +53,33 @@ final class LiaisonDemoController
 }
 ```
 
-### 3. Build and open it
+Replace `frontend/pages/About.vue` with:
 
-The build first runs `liaison:generate`, which writes TypeScript for your routes to `frontend/generated/`.
+```vue
+<script setup lang="ts">
+import { Head } from '@inertiajs/vue3'
+import type { Props } from '#liaison/pages/About'
+
+defineProps<Props>()
+</script>
+
+<template>
+  <Head title="About" />
+  <h1>Hello, {{ name }}!</h1>
+</template>
+```
 
 ```sh
 pnpm --dir frontend run build
 php -S 127.0.0.1:8000 -t public
 ```
 
-Open [http://127.0.0.1:8000/liaison-demo](http://127.0.0.1:8000/liaison-demo). You should see **Hello, Ada!** If not, [check the setup](integration.md#fix-a-broken-setup).
+Open [the Symfony URL](http://127.0.0.1:8000/liaison-demo). Expect **Hello, Ada!** The build runs `php bin/console liaison:generate`, then `vue-tsc --noEmit`, then Vite. The generated `pages/About.ts` describes the props, not the Vue component itself.
 
-Commit `liaison/`, `frontend/`, the controller, your configuration and the lock files.
+## Daily workflow
 
-## Work with hot reload
+Keep Symfony running. In another terminal run `pnpm --dir frontend run dev` and refresh the Symfony URL. Vite starts after generation and watches for contract changes. Run `pnpm --dir frontend run typecheck` to regenerate and check without bundling. Rebuild when switching back to static assets.
 
-Keep Symfony running and start Vite in a second terminal:
+Commit the app source, configuration and lockfiles. Ignore `/public/liaison/` and the frontend's `generated/`, `dist/` and `node_modules/`. On upgrade, rerun `liaison:install`, review differences and rebuild. Never edit generated files.
 
-```sh
-pnpm --dir frontend run dev
-```
-
-Refresh the **Symfony** URL once, then edit `About.vue`. Vite also regenerates the types when you change PHP, and shows generation errors in the browser. After you stop Vite, run the build again.
-
-## Next steps
-
-- [Guide](guide.md): links, page data, forms, JSON requests, errors and tests
-- [Integration](integration.md): folders, Docker, translations, server rendering and deployment
-- [Reference](reference.md): every option, method and supported type
-- [Demo app](../CONTRIBUTING.md#run-the-demo): sign-in, search, uploads and deferred data
+Next: [add a form](guide.md), [deploy](integration.md#production) or [troubleshoot](integration.md#troubleshooting).

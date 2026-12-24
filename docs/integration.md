@@ -1,208 +1,119 @@
-# Integration
+# Integration and deployment
 
-Read only the sections you need. Each one covers a setup that differs from [Getting started](getting-started.md). Run commands from the Symfony project root. Setups marked **untested** should work, but nobody has tried them yet.
+## Project layout
 
-[Another folder](#use-another-folder) · [Modules](#load-pages-from-modules) · [pnpm workspace](#join-a-pnpm-workspace) · [Existing builds](#keep-an-existing-build) · [Docker](#docker-and-separate-build-stages) · [Routes](#routes-without-attributes) · [CSRF](#csrf-tokens-in-the-session) · [Translations](#translations) · [Server rendering](#server-rendering) · [Deployment](#deployment) · [Troubleshooting](#fix-a-broken-setup)
-
-## Use another folder
-
-If `frontend/` is taken, copy it to another name, such as `web`. Run this instead of the commands in [step 2](getting-started.md#2-copy-the-starter):
-
-```sh
-git clone --depth 1 git@github.com:basteau/symfony-liaison.git ../liaison-starter
-cp -R ../liaison-starter/liaison .
-cp -R ../liaison-starter/frontend web
-cp ../liaison-starter/LICENSE ../liaison-starter/CHANGELOG.md liaison/
-```
-
-After you register the bundle, set the folder and use `web` in all later commands:
-
-```yaml
-# config/packages/liaison.yaml
-liaison:
-  frontend_dir: web
-```
-
-For a nested folder such as `ui/web`, also change the paths back to the project root:
-
-- In `package.json`, set `generate` to `php ../../bin/console liaison:generate`.
-- In `vite.config.mts`, set `outputPath: "../../public/liaison"` and `liaison({ projectDir: "../.." })`.
-
-| To change | Edit |
-| --- | --- |
-| The `App\` namespace | `#liaison/*` under `imports` in `frontend/package.json`, for example `"./generated/Company/Portal/*.ts"` |
-| The location of `liaison/` | The Composer mapping. Keep `src/` and `templates/` together. |
-| The public asset folder | `outputPath` and `publicPath` in `vite.config.mts`, `.gitignore`, and `liaison.entrypoints_file` |
-
-## Load pages from modules
+Set project-relative roots in `config/packages/liaison.yaml` **before** running `php bin/console liaison:install`. For example, with an existing `modules/` directory:
 
 ```yaml
 liaison:
-  page_dirs: [frontend/pages, 'modules/*/UI/Pages']
+  frontend_dir: ui/web
+  page_dirs: [ui/web/pages, 'modules/*/UI/Pages']
+  analysis_dirs: [src, modules]
   dto_dirs: ['modules/*/UI/View']
 ```
 
-A `*` matches one folder, and that folder becomes the page prefix. `render('Catalog/Show')` loads `modules/Catalog/UI/Pages/Show.vue`. New modules need no further configuration.
+Use `pnpm --dir ui/web` instead of `pnpm --dir frontend`. The installer adjusts paths for the nested directory. A `*` matches one directory: `modules/Catalog/UI/Pages/Show.vue` becomes `Catalog/Show`. Keep page names unique. `analysis_dirs` names PHP directories containing render calls and shared providers, not Vue globs.
 
-TypeScript and Vite need to know about the folder too:
-
-1. In `frontend/tsconfig.json`, add `../modules/**/*.vue` to `include`. Add `paths` to `compilerOptions`, so modules find the packages and generated files in `frontend/`:
-
-   ```json
-   "paths": {
-     "vue": ["./node_modules/vue"],
-     "@inertiajs/vue3": ["./node_modules/@inertiajs/vue3"],
-     "#liaison": ["./generated/liaison.ts"],
-     "#liaison/*": ["./generated/App/*.ts"]
-   }
-   ```
-
-2. Create `modules/tsconfig.json` with `{ "extends": "../frontend/tsconfig.json" }`.
-3. In `vite.config.mts`, add `tsconfigPaths: true` to `resolve`, and watch the PHP files with `liaison({ watch: ['src', 'modules', 'config', 'translations'] })`.
-
-## Join a pnpm workspace
-
-If a parent folder has a `pnpm-workspace.yaml`, add `frontend` to its packages. Write the path from the folder that holds that file:
-
-```yaml
-packages:
-  - my-app/frontend
-```
-
-All `pnpm --dir frontend …` commands in these docs stay the same. pnpm keeps one lock file, next to `pnpm-workspace.yaml`, so commit that one.
-
-To keep `frontend/` out of the workspace instead, give it an empty `pnpm-workspace.yaml` of its own.
-
-## Keep an existing build
-
-AssetMapper and Encore keep working, because Liaison has its own template and asset folder. If your root `tsconfig.json` includes all TypeScript files, exclude `frontend/`.
-
-To change the HTML around Vue pages, set `liaison: { template: 'vue.html.twig' }` and extend the default:
-
-```twig
-{% extends '@Liaison/app.html.twig' %}
-{% block title %}My app{% endblock %}
-{% block stylesheets %}{{ parent() }}<link rel="icon" href="/icon.svg">{% endblock %}
-```
-
-Without Flex, enable Twig, the serializer and validation yourself (**untested**).
-
-## Docker and separate build stages
-
-These setups are **untested**. If PHP runs in a container that shares the project files, change `generate` in `frontend/package.json`:
+For pages outside the frontend package, ensure TypeScript can resolve the same dependencies and aliases as Vite. For example, merge these `compilerOptions.paths` into `ui/web/tsconfig.json` if those files fall outside the scope of its `package.json` imports:
 
 ```json
-"generate": "docker compose exec -T php php bin/console liaison:generate"
+{
+  "#liaison": ["./generated/liaison.ts"],
+  "#liaison/*": ["./generated/*.ts"],
+  "vue": ["./node_modules/vue"],
+  "@inertiajs/vue3": ["./node_modules/@inertiajs/vue3"]
+}
 ```
 
-If PHP and Node.js run in separate build stages, run `php bin/console liaison:generate` in the PHP stage, copy `frontend/generated/` to the Node.js stage, and run `pnpm --dir frontend exec vite build` there.
+Vue's compiler looks for the nearest `tsconfig.json` when resolving `defineProps<Props>()`. For the layout above, add `{"extends":"../ui/web/tsconfig.json"}` to `modules/tsconfig.json` or merge the aliases into its existing config.
 
-## Routes without attributes
+After changing roots, review the installer diff for `tsconfig.json` includes and the Vite plugin's `watch` list. Add custom PHP, serializer metadata and Twig roots there. Keep the frontend and any existing asset build in separate output directories. If moving `public/liaison/`, update Vite's base, Reprise's `publicPath` and `outputPath`, `liaison.entrypoints_file` and your ignore rules together.
 
-Set the same flag in YAML. The controller then needs Symfony's `#[AsController]`.
+## Layout and document
 
-```yaml
-liaison_demo:
-  path: /liaison-demo
-  controller: App\Controller\LiaisonDemoController
-  methods: [GET]
-  defaults: { _liaison: true }
+Configure the app in `frontend/liaison.ts`. The layout should render a `<slot />`:
+
+```ts
+import { defineLiaison } from '#liaison'
+import AppLayout from './layouts/AppLayout.vue'
+
+export default defineLiaison({
+  layout: AppLayout,
+  title: title => `${title} · Projects`,
+})
 ```
 
-If `controller` is a service ID, add `options: { liaison_controller: 'App\Controller\CatalogController::show' }` so Liaison can read its types. For a closure, or for a route that Vue does not use, set `options: { expose: false }`.
-
-## CSRF tokens in the session
-
-By default, Liaison uses Symfony's same-origin check, separate from your Twig forms. To use session tokens instead, set `liaison: { csrf_id: liaison_form }`, enable Symfony's CSRF protection, and leave that ID out of `stateless_token_ids`.
+To customize the HTML document, set `liaison.template` to a Twig template extending `@Liaison/app.html.twig`. Preserve the CSRF meta tag, page data and asset tags. Use normal anchors for Twig navigation; disable Turbo interception on links entering the Vue app.
 
 ## Translations
 
-This needs PHP 8.4+ for Symfony UX Translator 3.
-
-```sh
-composer require symfony/translation 'symfony/ux-translator:^3.9'
-pnpm --dir frontend add '@symfony/ux-translator@^3.9' 'intl-messageformat@^10.5.11'
-```
-
-Set `translations: true` under `liaison`. In `config/packages/ux_translator.yaml`, replace the generated settings. Only export messages that everyone may read.
+Enable Symfony translation and allowlist **public** messages. For example:
 
 ```yaml
-ux_translator:
-  dump_directory: '%kernel.project_dir%/frontend/generated/translations'
-  domains: [messages]
-  keys_patterns: ['ui.*']
+# config/packages/liaison.yaml
+framework:
+  default_locale: en
+  enabled_locales: [en, fr]
+  translator:
+    fallbacks: [en]
+
+liaison:
+  translations:
+    domains: [messages]
+    keys_patterns: ['ui.*']
 ```
 
-In `frontend/package.json`, export the messages before the types:
+`liaison:generate` uses `framework.enabled_locales` or the default locale when none are configured. Include the default locale. Add `ui.greeting: 'Welcome, %name%!'` to `translations/messages.en.yaml`, supply the French equivalent, then regenerate. No separate UX bundle setup is required.
 
-```json
-"generate": "php ../bin/console ux:translator:warm-cache && php ../bin/console liaison:generate"
-```
-
-Add a message to `translations/messages.en.yaml`:
-
-```yaml
-ui.greeting: "Welcome, %name%!"
-```
-
-Then use it in a Vue page:
-
-```vue
-<script setup lang="ts">
+```ts
 import { useTranslator } from '#liaison'
 
-const { name } = defineProps<{ name: string }>()
 const { trans } = useTranslator()
-</script>
-
-<template>
-  <h1>{{ trans('ui.greeting', { '%name%': name }) }}</h1>
-</template>
+trans('ui.greeting', { '%name%': 'Ada' })
 ```
 
-Switch languages with a normal link. If the locale changes during a visit, Liaison reloads the page.
+The default domain is `messages`. To use another exported domain, bind it once, e.g. `useTranslator('validators')`. Use the public name, never the `+intl-icu` suffix. Classic placeholders keep their `%` signs. ICU parameters follow the message, e.g. `{ count: 2 }` for a plural. Keep names and types consistent across locales and don't mix classic and ICU definitions for the same key. Narrow ambiguous keys before calling `trans`. The translator loads for the current request; changing locale reloads the document.
 
-## Server rendering
+## Security
 
-This puts the rendered HTML in the first response. Set `ssr: true` under `liaison`, then:
+- Authorize every read and write in Symfony. Exported routes and catalogs are public. Hiding a link or excluding a route from generation does not protect it. Use explicit DTOs rather than exposing entities or sensitive getters.
+- Keep the app same-origin. On unsafe Liaison requests the server checks CSRF. The client sends the `liaison-csrf` meta value as `X-CSRF-Token` and the current path and query as `X-Liaison-Page`. Never forward them to another origin. Configure trusted hosts and proxies for the browser's actual scheme, host, port and base path.
+- By default Liaison uses Symfony's same-origin protection. For session tokens, enable Symfony CSRF protection, set `liaison.csrf_id: liaison_form` and keep that ID out of `stateless_token_ids`. Redirect validation needs a session regardless of CSRF strategy.
+- Preserve private, no-store page responses and `Vary: X-Inertia` through proxies. Never share request-specific routing, translations or user state between SSR requests.
+
+## Production
+
+Build in a clean workspace with PHP **and development dependencies** available. Use the same route and translation configuration as production:
 
 ```sh
-composer require symfony/http-client
+composer install --no-interaction
+pnpm --dir frontend install --frozen-lockfile
+APP_ENV=prod APP_DEBUG=0 pnpm --dir frontend run build
+```
+
+The build needs PHPStan and the Composer package, including its Vite plugin. Key build caches on both lockfiles. Generation mirrors the package's `frontend/runtime/*.ts` except `vite.ts` into `frontend/generated/runtime/`; Vite imports its plugin directly from Composer's vendor directory. Don't install npm dependencies in `vendor/`.
+
+Deploy the matching app and `public/liaison/` including `entrypoints.json`, with PHP production dependencies (`composer install --no-dev` in the runtime stage). Don't regenerate on the server. Keep incompatible builds isolated: the scaffold doesn't empty an existing asset directory.
+
+### Server rendering
+
+Install `symfony/http-client` and set `liaison.ssr: true`. After the client build, use the same generated files:
+
+```sh
 pnpm --dir frontend run build:ssr
 pnpm --dir frontend run ssr
 ```
 
-The page source should now contain `data-server-rendered`. If the renderer is down or takes longer than `ssr_timeout` (1 second), the browser renders the page and Symfony logs a warning. To skip one page, call `render('About', $props, ssr: false)`.
+Deploy `frontend/dist/ssr/` and the frontend package manifest with the renderer. Supervise the Node process and restart it on each release. Keep the listener private. `LIAISON_SSR_HOST` and `LIAISON_SSR_PORT` default to `127.0.0.1` and `13714`; match `liaison.ssr_url` to the renderer. If rendering fails or times out, Vue renders in the browser. Pass `ssr: false` to `render()` to skip a page.
 
-The renderer listens on `127.0.0.1:13714`. Change that with `LIAISON_SSR_HOST` and `LIAISON_SSR_PORT`, and set `ssr_url` to match. Keep it off the public network. Restart it after each build.
+## Troubleshooting
 
-## Deployment
-
-Run these after `composer install`, with `APP_ENV=prod`. The build generates the types that `typecheck` reads, so keep this order.
-
-```sh
-pnpm --dir frontend install --frozen-lockfile
-pnpm --dir frontend run build
-pnpm --dir frontend run typecheck
-```
-
-Deploy `public/liaison/`, including `entrypoints.json`.
-
-For server rendering, also run `pnpm --dir frontend run build:ssr`. Deploy `frontend/dist/`, `frontend/package.json` and `frontend/node_modules/`, and keep `node dist/ssr.js` running in `frontend/`.
-
-In a [pnpm workspace](#join-a-pnpm-workspace), `frontend/node_modules/` only links to packages elsewhere. Collect them in one folder and deploy that instead:
-
-```sh
-pnpm --dir frontend --filter . deploy --prod /tmp/renderer
-cp -R frontend/dist /tmp/renderer/
-```
-
-## Fix a broken setup
-
-| Problem | Check |
+| Symptom | First check |
 | --- | --- |
-| `liaison:generate` is unknown | The Composer mapping and `config/bundles.php`. Then run `composer dump-autoload` and `php bin/console cache:clear`. |
-| Generation fails | The message names the file and property. Add `-v` for a stack trace. |
-| An import is missing | `php bin/console debug:router <name>` should show `_liaison: true` and no `expose: false`. |
-| The wrong page opens | `php bin/console router:match /your-path` |
-| The page is blank | Failed requests in the browser's network tab, then `public/liaison/entrypoints.json`. If you stopped Vite, build again. |
+| Unknown command | Check `config/bundles.php`, then `php bin/console list liaison`. |
+| Missing controller import | Run `php bin/console debug:router <name>`. Check `_liaison`, exposure, full namespace and duplicate imports. |
+| Missing `Props` or stale types | Run `php bin/console liaison:generate -v`. Check `vendor/bin/phpstan`, `analysis_dirs`, static render names and the reported source line. |
+| Wrong or blank page | Check `php bin/console router:match /your-path`, page filename case, browser asset requests and `public/liaison/entrypoints.json`. Rebuild after stopping Vite. |
+| 403 on save | Check permissions, CSRF meta tag, origin, headers and proxy settings before changing access rules. |
+| Validation gives an exception instead of field errors | Check the mapped DTO, `X-Inertia`, session cookie and `X-Liaison-Page`. The return URL must match a local, participating, non-JSON GET route. |
+| No translator or missing key | Check both allowlists, locale catalogs and placeholders, then regenerate and reload. |
