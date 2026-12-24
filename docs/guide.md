@@ -194,7 +194,14 @@ const save = () => preferences.mutateAsync({ compact: true })
 
 The getter builds one target for the key and callback. Debounce the input before building it. Pass `enabled` to `query()` so the SSR guard stays in effect. The library owns freshness, refetching, retries and optimistic updates. For a mutation whose row ID changes, pass the ID and body together to a native mutation callback and call `request()` inside it.
 
-Invalidate related queries explicitly on success. Import `searchEndpoint` as the default export of `#liaison/App/Controller/Projects/ProjectsController/search` and `prefix` from your Liaison adapter. For TanStack, capture `client = useQueryClient()` in setup and call `client.invalidateQueries({ queryKey: prefix(searchEndpoint) })`. For Colada, use `cache = useQueryCache()` and `cache.invalidateQueries({ key: prefix(searchEndpoint) })`. Clear or replace the cache when the user, impersonation or tenant changes. Never put credentials in URLs or keys.
+After a successful write, invalidate the reads it affects. Import `queryPrefix` from the same Liaison adapter as `query`. Pass the action itself, without calling it, to match every search term and locale.
+
+| Library | Capture in setup | Run on success |
+| --- | --- | --- |
+| TanStack | `const client = useQueryClient()` | `client.invalidateQueries({ queryKey: queryPrefix(Projects.search) })` |
+| Colada | `const cache = useQueryCache()` | `cache.invalidateQueries({ key: queryPrefix(Projects.search) })` |
+
+Clear or replace the cache when the user, impersonation or tenant changes. Never put credentials in URLs or keys.
 
 ## Test a page
 

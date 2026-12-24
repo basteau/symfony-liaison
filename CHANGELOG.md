@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-24)
 
 - Infer scalar query parameters, nested filters and JSON list payloads from Symfony controller attributes.
 - Use `request()` for typed JSON, `useForm` or `useSubmission` for editing, and optional TanStack Query or Pinia Colada adapters for shared caching.
+- Invalidate every variant of a read with `queryPrefix(Projects.search)`. `RequestOf` describes GET filters and write bodies.
+- Keep edits made during a save dirty and reset to the last successfully submitted draft.
 - Configure local SSR with `ssr: true` or set `ssr.url` for a private service. `liaison:doctor` checks the client manifest and probes the renderer.
 - SSR bounds pending work, skips expired pages and falls back to browser rendering when the client and renderer builds differ.
 

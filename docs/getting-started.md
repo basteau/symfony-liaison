@@ -8,7 +8,7 @@ Give Composer read access to the private repository locally and in CI. Keep cred
 
 ```sh
 composer config repositories.liaison vcs https://github.com/basteau/symfony-liaison
-composer require 'basteau/symfony-liaison:^0.3.0'
+composer require 'basteau/symfony-liaison:^0.4.0'
 composer require --dev 'phpstan/phpstan:^2.4.1'
 ```
 

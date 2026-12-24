@@ -40,6 +40,8 @@ import { useProjects } from '#liaison/App/Controller/Projects/ProjectsController
 import type { RequestOf, ResponseOf } from '#liaison'
 
 const Projects = useProjects()
+const search = Projects.search()
+type Filters = RequestOf<typeof search>
 const rename = Projects.rename({ id: '42' })
 type Body = RequestOf<typeof rename>
 const preferences = Projects.updatePreferences()
@@ -81,7 +83,7 @@ Import from `#liaison`. Call composables during setup.
 
 `request()` rejects with `RequestError` for `validation` (mapped 422), `http`, `network`, `protocol` or `cancelled`. `status` is `null` without an HTTP response. A scalar conversion failure or a real 404 stays an HTTP error. Unexpected client errors propagate.
 
-`#liaison/tanstack` and `#liaison/colada` export `query(target, { enabled }?)`, `mutation(target)` and `prefix(endpoint)`. The key contains the route prefix, active locale and resolved URL including base path and query, excluding fragments. For typed cache reads, pass the options through the library's `queryOptions(options).queryKey` or `defineQueryOptions(options).key`. See [cached reads](guide.md#share-cached-reads-across-components).
+`#liaison/tanstack` and `#liaison/colada` export `query(target, { enabled }?)`, `mutation(target)` and `queryPrefix(action)`. The key contains the route prefix, active locale and resolved URL including base path and query, excluding fragments. For typed cache reads, pass the options through the library's `queryOptions(options).queryKey` or `defineQueryOptions(options).key`. See [cached reads](guide.md#share-cached-reads-across-components).
 
 `useForm` and `useSubmission` accept a redirect or JSON write target, or a getter for the same action. Only redirects accept visit options. Use `send()` for a bodyless JSON command and `request()` for root lists. `submit()` and `send()` return promises; switch on `result.kind`:
 
@@ -91,6 +93,8 @@ Import from `#liaison`. Call composables during setup.
 | `invalid` | `errors` keyed by wire path or `_form` |
 | `failure` | `failure.category` is `http`, `network`, `protocol` or `preparation`; `failure.status` can be `null` |
 | `cancelled` | Includes duplicate sends while busy, cancellation, target changes and disposal |
+
+After a successful save, `reset()` restores the submitted draft before any `transform()`. Edits made while saving stay dirty. Call `defaults()` to choose different reset values.
 
 Visit options can include callbacks, not a replacement URL, method, body or error bag. Forms also provide `data()`, `transform(callback)`, `defaults()`, `reset()`, `setError()`, `clearErrors()`, `resetAndClearErrors()`, `cancel()`, `progress`, `hasErrors`, `isDirty`, `wasSuccessful` and `recentlySuccessful`. Avoid field names that collide with form members, including `bind` and `failure`.
 
