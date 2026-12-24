@@ -1,127 +1,96 @@
 # Reference
 
-[Options](#options) · [Routes](#routes) · [PHP](#php) · [Vue](#vue) · [Types](#types) · [Vite plugin](#vite-plugin)
+## Configuration
 
-## Options
+All options are under `liaison` in `config/packages/liaison.yaml`.
 
-Set these under `liaison` in `config/packages/liaison.yaml`. All are optional.
-
-| Option | Default | Meaning |
+| Option | Default | Purpose |
 | --- | --- | --- |
-| `frontend_dir` | `frontend` | The folder with the Vue app |
-| `page_dirs` | `[<frontend_dir>/pages]` | Folders with Vue pages. `*` matches one folder and becomes the [page prefix](integration.md#load-pages-from-modules). |
-| `dto_dirs` | `[]` | Folders with DTOs that need TypeScript types. `*` matches one folder. |
-| `error_page` | none | Vue page for failed page loads, outside debug mode |
-| `translations` | `false` | Adds [`useTranslator`](integration.md#translations) |
-| `template` | `@Liaison/app.html.twig` | HTML document around the Vue app |
-| `entrypoints_file` | `public/liaison/entrypoints.json` | Vite's asset manifest, as an absolute path. Use `%kernel.project_dir%`. |
-| `csrf_id` | none | Token ID for [session tokens](integration.md#csrf-tokens-in-the-session) |
-| `ssr` | `false` | [Server rendering](integration.md#server-rendering) |
-| `ssr_url` | `http://127.0.0.1:13714` | Address of the renderer |
-| `ssr_timeout` | `1.0` | Seconds before the browser renders the page instead |
+| `frontend_dir` | `frontend` | App root relative to the Symfony project |
+| `page_dirs` | `[<frontend_dir>/pages]` | Vue page roots; wildcard folders supply page prefixes |
+| `analysis_dirs` | `[src]` | Existing project-relative PHP directories for page inference |
+| `dto_dirs` | `[]` | Additional DTO roots for TypeScript generation |
+| `translations` | disabled | [Public `domains` and `keys_patterns`](integration.md#translations) |
+| `template` | `@Liaison/app.html.twig` | HTML shell |
+| `entrypoints_file` | `%kernel.project_dir%/public/liaison/entrypoints.json` | Absolute Reprise manifest path |
+| `csrf_id` | unset | Override the default same-origin strategy with Symfony's token manager and this token ID |
+| `error_page` | unset | Vue error component receiving `status` outside debug mode |
+| `ssr` | `false` | Server rendering for initial GET requests |
+| `ssr_url` | `http://127.0.0.1:13714` | Private renderer address |
+| `ssr_timeout` | `1.0` | Timeout in seconds |
 
-## Routes
+`liaison:install` creates missing frontend files. `liaison:generate` owns `<frontend_dir>/generated/`. `#liaison` resolves to `generated/liaison.ts`; `#liaison/*` resolves to `generated/*.ts` with the **full** PHP namespace. The Vite plugin's `projectDir` points to Symfony, `watch` lists project-relative roots, `generatedDir` is relative to Vite and `command` defaults to Node running the `generate` script.
 
-| Setting | Meaning |
-| --- | --- |
-| `defaults: { _liaison: true }` | Adds the route to the Vue app |
-| `options: { expose: false }` | Skips the generated import |
-| `options: { liaison_controller: 'Class::method' }` | Names the controller when the route uses a service ID |
+## Routes and targets
 
-The HTTP method and return type decide which helper accepts an import. Declare one method and at most one mapped DTO per route.
+Enroll routes with `defaults: { _liaison: true }`. `options: { expose: false }` skips export. For a service ID, supply `options: { liaison_controller: 'App\Controller\ProjectsController::show' }`. Declare one HTTP verb. Writes are POST, PUT, PATCH or DELETE.
 
-| Method | Format | Return type | Helper |
+| Method | Route format | Declared return | Use |
 | --- | --- | --- | --- |
-| GET | | `Response` | `<Link>` with `path()` |
-| POST, PUT, PATCH, DELETE | | `RedirectResponse` | `useForm` |
+| GET | page | `Response` | Inertia `<Link :href="target">` |
+| Write | page | `RedirectResponse` | `useForm` or `useSubmission` |
 | GET | `json` | DTO, list or scalar | `useQuery` |
-| POST, PUT, PATCH, DELETE | `json` | DTO, list, scalar or `void` | `useMutation` |
+| Write | `json` | DTO, list, scalar or `void` | `useMutation` |
 
-Any other combination only works with `path()` and `url()`. `liaison:generate` then prints the reason.
+Use one `#[MapQueryString]` DTO on GET or one `#[MapRequestPayload]` DTO on writes. Separate `#[MapUploadedFile]` arguments belong on redirect writes. Ambiguous inputs, multiple verbs or opaque JSON responses such as `JsonResponse` may leave only URL generation. Check the generator diagnostic.
 
-## PHP
+```ts
+import { useProjects } from '#liaison/App/Controller/Projects/ProjectsController'
+import type { RequestOf, ResponseOf } from '#liaison'
 
-Inject `Kuleuven\Liaison\Liaison`.
+const Projects = useProjects()
+const rename = Projects.rename({ id: '42' })
+type Body = RequestOf<typeof rename>
+const preferences = Projects.updatePreferences()
+type Saved = ResponseOf<typeof preferences>
+```
 
-| Method | Result |
+- Call `useProjects()` once in setup. Outside Vue, use `bindProjects(getContext)` with a request-local getter returning `{ routing, defaultLocale }`.
+- A controller factory imports all its actions. For a layout that needs only one, import `index` from `#liaison/App/Controller/Projects/ProjectsController/index` and call `const list = useAction(index)` in setup. Use `list()` as the link target.
+- For direct controller renders, `ResponseOf<typeof target>` gives the mounted page props, or a union if that method renders different components. A method that delegates rendering to another service has no inferred page response. Import the page's `Props` directly in the component.
+- Call the action with route parameters, then options (`query`, `fragment`, and `locale` on localized routes). Without route variables, options come first. Put checked queries here, not in Inertia's broad `Link.data`. Unmapped queries are open.
+- `Projects.show({ id }).url` reads the target URL. `Projects.show.url({ id })` generates an absolute URL. A target carries the route's method. For multiple routes on one method, select by name before calling, e.g. `Projects.show['project_show']({ id })`.
+
+## PHP page API
+
+Inject `Kuleuven\Liaison\Liaison`. Use prop helpers at the top level of the props array.
+
+| Method | Behavior |
 | --- | --- |
-| `render($component, $props = [], $ssr = null)` | A Vue page. `ssr: false` skips server rendering. |
-| `location($url)` | A full page load. A normal redirect already does this for Twig pages and other sites. |
-| `defer($provider, $group = 'default')` | A prop that loads after the first render. Each group is one request. |
-| `optional($provider)` | A prop that only loads when a reload names it |
-| `merge($provider, $matchOn = null)` | A list that grows on reload. Also accepts `defer()` or `optional()`. `matchOn` names the field that identifies an item. |
-| `scroll($provider, $page, $hasMore, $matchOn = null, $pageName = 'page')` | One page of a list for `<InfiniteScroll>` |
+| `render($component, $props = [], $ssr = null)` | HTML document or Inertia response; optional SSR override |
+| `location($url)` | Full document navigation |
+| `defer($provider, $group = 'default')` | Fetch after mounting; one request per group |
+| `optional($provider)` | Only evaluate on an explicit partial reload |
+| `merge($provider, $matchOn = null)` | Append a reloaded list or replace matching items; accepts deferred or optional providers |
+| `scroll($provider, $page, $hasMore, $matchOn = null, $pageName = 'page')` | List and pagination metadata for `<InfiniteScroll>`; pages start at 1 |
 
-The prop names `errors` and `liaison` are reserved.
+## Vue helpers
 
-`Kuleuven\Liaison\Test\PageAssertions` adds `assertPage($response, $component, $props = [])` and `page($response)` to a PHPUnit test case.
+Import from `#liaison`. Call composables during setup.
 
-## Vue
-
-Import these from `#liaison`.
-
-| Function | Result |
+| Helper | Interface |
 | --- | --- |
-| `defineLiaison({ layout, title, progress, setup })` | The app in `frontend/liaison.ts`. `progress` takes Inertia's options, or `false` to hide the bar. |
-| `useRouter()` | `path()`, `url()` (absolute) and `action()` (`{ method, url }`) |
-| `useForm(endpoint, initial)` | See below |
-| `useQuery(endpoint, { params, query, enabled, debounce })` | `data`, `errors`, `failure`, `isLoading`, `refetch()` |
-| `useMutation(endpoint, { params, query })` | `data`, `errors`, `failure`, `isLoading`, `mutate(body)` |
-| `usePoll(interval, reload, options)` | `polling`, `start()`, `stop()` |
-| `useTranslator()` | `trans()`, when `translations` is on |
+| `defineLiaison(options)` | App configuration: `layout`, `title`, `progress`, `setup` |
+| `useForm(target, initial)` | Reactive fields plus `bind`, `submit(options?)`, errors and state |
+| `useSubmission(target)` | `send(payload, options?)`, `cancel()`, readonly `processing` and `failure`; no fields |
+| `useQuery(target, { enabled, debounce })` | Reactive GET; optional options, debounce in milliseconds, `refetch()` |
+| `useMutation(target)` | JSON write with `mutate(body)` |
+| `usePoll(interval, reload, options)` | `polling`, `start()` and `stop()` |
+| `useTranslator(domain?)` | `trans(key, parameters?)` when translations are configured |
 
-Call the `use…` functions in `<script setup>`.
+`useForm` wraps `useSubmission`. Both accept a redirect-write target or a getter for the same action. `submit()` and `send()` return promises; switch on `result.kind`:
 
-- `path()`, `url()`, `action()` and `form.submit()` take the route parameters first, if the route has any, and then options.
-- The URL options are `query`, `fragment` and, for localized routes, `locale`.
-- `action()` also works as the `href` of a link that writes: `<Link :href="action(Projects.signOut)" as="button">`.
-- `params`, `query` and `enabled` can be values, refs or functions.
-- `refetch()` and `mutate()` return `{ ok, data }`. `data` is `null` when the PHP action returns `void`.
-- If one PHP method has several routes, choose one by name: `Projects.show['project_show']`.
-
-A form has its fields and:
-
-| Member | Meaning |
+| Kind | Meaning |
 | --- | --- |
-| `submit(params?, options?)` | Sends the form. Accepts Inertia's visit options, such as `onSuccess`. |
-| `errors`, `hasErrors` | The first message per field, with `_form` for the whole object |
-| `failure` | `{ status }` when the request failed for another reason |
-| `processing`, `progress` | The state of the request and of an upload |
-| `wasSuccessful`, `recentlySuccessful`, `isDirty` | State for messages and buttons |
-| `transform(callback)` | Changes the body before it is sent |
-| `reset(...fields)`, `defaults(...)` | Restores or replaces the starting values |
-| `setError(errors)`, `clearErrors(...fields)`, `resetAndClearErrors(...fields)` | Manages errors |
-| `data()`, `cancel()` | The current values, or stops the request |
+| `success` | Successful visit |
+| `invalid` | `errors` keyed by wire path or `_form` |
+| `failure` | `failure.category` is `http`, `network`, `protocol` or `preparation`; `failure.status` can be `null` |
+| `cancelled` | Includes duplicate sends while busy, cancellation, target changes and disposal |
 
-Initialize every field you want to edit. A field cannot share a name with these members.
+Visit options can include callbacks, not a replacement URL, method, body or error bag. Forms also provide `data()`, `transform(callback)`, `defaults()`, `reset()`, `setError()`, `clearErrors()`, `resetAndClearErrors()`, `cancel()`, `progress`, `hasErrors`, `isDirty`, `wasSuccessful` and `recentlySuccessful`. Avoid field names that collide with form members, including `bind` and `failure`.
 
-## Types
+## Limitations
 
-| PHP | TypeScript |
-| --- | --- |
-| `string`, `bool`, `null` | `string`, `boolean`, `null` |
-| `int`, `float` | `number` |
-| `mixed` | `unknown` |
-| `DateTimeInterface`, `DateInterval`, `DateTimeZone`, `Uuid`, `Ulid` | `string` |
-| Backed enum | Union of its values |
-| `int\|string`, `?Item` | `number \| string`, `Item \| null` |
-| `list<Item>`, `Item[]` | `Item[]` |
-| `array<string, Item>` | `Record<string, Item>` |
-| `array{x: int, y?: int}` | `{ x: number; y?: number }` |
-| `#[MapUploadedFile]` argument | `File \| null`, or `File[]` for several files |
-
-Fields follow Symfony's serializer, including getters, `#[SerializedName]` and `#[Ignore]`. An input field is optional if PHP has a default or accepts `null` in the constructor.
-
-Serialization groups and custom normalizers do not change the generated types. When a type has no TypeScript equivalent, `liaison:generate` fails and lists every such property.
-
-Liaison deletes every other `.ts` file in `<frontend_dir>/generated/`, except in `translations/`.
-
-## Vite plugin
-
-`liaison()` in `vite.config.mts` regenerates types while Vite runs.
-
-| Option | Default |
-| --- | --- |
-| `projectDir` | `..`, the Symfony root as seen from the Vue app |
-| `watch` | `['src', 'config', 'translations']`, relative to `projectDir` |
-| `command` | The `generate` script in `package.json` |
+- Use static page names and statically known named props. `errors` and `liaison` are reserved. Inference combines render sites for a page: differing values form unions; absent, conditional and deferred fields are optional. A required nullable field can be `null` but isn't absent. `Props` describes a mounted page, not a partial response.
+- Give collections precise PHPDoc types, such as `list<ProjectView>` or `array<string, int>`. Backed enums become value unions; dates travel as strings. DTOs follow serializer metadata such as `#[SerializedName]` and `#[Ignore]`. Don't assume custom normalizers or serialization groups are inferred. Test the actual wire shape.
+- TypeScript doesn't validate server JSON, compile Symfony constraints into schemas or guarantee DOM values. Even `v-model.number` can yield an empty string. Forms require JavaScript. Use [Formisch](guide.md#use-formisch-instead-of-liaison-field-state) for a separate editable shape.

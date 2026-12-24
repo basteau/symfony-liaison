@@ -1,29 +1,26 @@
 # Symfony Liaison
 
-Add Vue 3 pages to a Symfony app one route at a time. Your Twig pages and asset build stay as they are, and Symfony keeps handling routing, validation and access control.
+Build Vue 3 pages alongside Twig pages in a Symfony app. Symfony handles routes, authorization and validation. [Inertia](https://inertiajs.com) handles navigation, so a page doesn't need a separate API.
 
 ```php
 return $liaison->render('About', ['name' => 'Ada']);
 ```
 
-This renders `frontend/pages/About.vue` with a `name` prop. [Inertia](https://inertiajs.com) loads the next Vue page without a full reload, so pages need no separate API.
+In `frontend/pages/About.vue`, use the props inferred from PHP:
 
-Liaison also generates TypeScript from your routes and PHP data classes. Links, forms and JSON requests in Vue are checked against your controllers.
+```vue
+<script setup lang="ts">
+import type { Props } from '#liaison/pages/About'
+defineProps<Props>()
+</script>
 
-**[Get started](docs/getting-started.md)** · [Guide](docs/guide.md) · [Integration](docs/integration.md) · [Reference](docs/reference.md)
+<template><h1>Hello, {{ name }}!</h1></template>
+```
 
-## When to use it
+The `basteau/symfony-liaison` Composer package supplies the bundle, generator and frontend runtime. You own the Vue app. Generated controller functions build typed destinations for Inertia links, redirect forms and JSON requests.
 
-| You want | Use |
-| --- | --- |
-| Full Vue pages in a Symfony app, with types | Liaison |
-| Small Vue widgets inside Twig pages | [Symfony UX Vue](https://symfony.com/bundles/ux-vue) |
-| React, Svelte or an installable Inertia bundle | [nytodev/inertia-bundle](https://github.com/nytodev/inertia-bundle) |
+**[Install and render your first page](docs/getting-started.md)** · [Forms and requests](docs/guide.md) · [Configuration and deployment](docs/integration.md) · [API and limitations](docs/reference.md)
 
-## What you need
+Requires PHP `^8.4.1` and Symfony `^7.4` or `^8.2`. Builds use PHPStan, Node.js and the application's frontend dependencies. Production needs Node.js only for optional server rendering.
 
-PHP 8.2+, Symfony 7.4+ and Node.js 24.15+ or 26+. Production only needs Node.js for [server rendering](docs/integration.md#server-rendering).
-
-You copy two folders into your app, `liaison/` and `frontend/`, and own them from then on. The [changelog](CHANGELOG.md) lists what each version contains.
-
-Liaison is available under the [MIT license](LICENSE). To work on it, read [CONTRIBUTING.md](CONTRIBUTING.md).
+[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
