@@ -134,21 +134,67 @@ Use `save` as the form's submit handler. Render Formisch's field and root errors
 
 ## JSON without navigation
 
-Set `format: 'json'` on the route. For example, let `search` accept `#[MapQueryString] SearchProjects $query` and return `SearchResults`. Let `updatePreferences` accept `#[MapRequestPayload] Preferences $input` and return `Preferences`.
+Keep initial data in page props. For independent data, set `format: 'json'` on an enrolled route. For example, let `search` accept `#[MapQueryString] SearchProjects $query` and return `SearchResults`. Let `updatePreferences` accept `#[MapRequestPayload] UpdatePreferences $input` and return `Preferences`. Symfony maps and validates the input. Liaison infers both sides of the request.
 
 ```ts
+import { request, isValidationError } from '#liaison'
+import { useProjects } from '#liaison/App/Controller/Projects/ProjectsController'
 import { ref } from 'vue'
-import { useMutation, useQuery } from '#liaison'
 
-const term = ref('')
-const search = useQuery(() => Projects.search({ query: { q: term.value } }), {
-  enabled: () => term.value !== '', debounce: 250,
-})
-const preferences = useMutation(Projects.updatePreferences())
-const savePreferences = () => preferences.mutate({ compact: true })
+const Projects = useProjects()
+const message = ref<string>()
+async function find(q: string, signal?: AbortSignal) {
+  message.value = undefined
+  const target = Projects.search({ query: { q } })
+  try {
+    const results = await request(target, { signal })
+    return results.items
+  } catch (error) {
+    if (!isValidationError(error, target)) throw error
+    message.value = error.errors.q ?? error.errors._form
+    return []
+  }
+}
+const save = () => request(Projects.updatePreferences(), { compact: true })
 ```
 
-Queries start on mount and follow URL changes. Both helpers expose `data`, `errors`, `failure` and `isLoading` refs. Await `refetch()` or `mutate(body)` and check `ok` before using `data`. Mapped validation returns 422, not a redirect; a 204 response becomes `null`. Return 401 rather than a login page for unauthenticated JSON requests.
+`request()` runs in the browser and shares Inertia's HTTP client and same-origin CSRF handling. It has no cache. Call it without a second argument for a bodyless command. Independent writes can run concurrently. A 204 resolves to `null`. Return 401 rather than a login page for unauthenticated requests.
+
+For an editor, use `const form = useForm(Projects.updatePreferences(), { compact: false })`. Bind `<form v-bind="form.bind">` and `v-model="form.compact"` as for redirects. If you need the response, handle `@submit.prevent` instead of `form.bind` and await `form.submit()`. On `result.kind === 'success'`, `result.data.compact` is the saved value. Formisch can send its parsed output through `useSubmission` the same way. Forms block duplicate submissions; neither form helper invalidates a cache.
+
+## Share cached reads across components
+
+Install **one** plugin in your frontend directory. Register it in `defineLiaison({ setup(app) { /* install here */ } })` in `liaison.ts`. Create a fresh cache per app, including each SSR render.
+
+| Library | Install | Setup |
+| --- | --- | --- |
+| [TanStack Query](https://tanstack.com/query/latest/docs/framework/vue/overview) | `pnpm add @tanstack/vue-query` | Import `VueQueryPlugin` from `@tanstack/vue-query`, then `app.use(VueQueryPlugin)` |
+| [Pinia Colada](https://pinia-colada.esm.dev/quick-start.html) | `pnpm add pinia @pinia/colada` | Import `createPinia` from `pinia` and `PiniaColada` from `@pinia/colada`, then `app.use(createPinia()).use(PiniaColada)` |
+
+In your component, use the matching imports. Both libraries infer the same data and variables:
+
+```ts
+import { useQuery, useMutation } from '@tanstack/vue-query'
+import { query, mutation } from '#liaison/tanstack'
+// For Colada import the same names from '@pinia/colada' and '#liaison/colada'.
+import { ref } from 'vue'
+import { useProjects } from '#liaison/App/Controller/Projects/ProjectsController'
+
+const Projects = useProjects()
+const term = ref('')
+const search = useQuery(() => ({
+  ...query(Projects.search({ query: { q: term.value } }), {
+    enabled: term.value.length >= 2,
+  }),
+  staleTime: 30_000,
+}))
+const preferences = useMutation(mutation(Projects.updatePreferences()))
+const save = () => preferences.mutateAsync({ compact: true })
+```
+
+The getter builds one target for the key and callback. Debounce the input before building it. Pass `enabled` to `query()` so the SSR guard stays in effect. The library owns freshness, refetching, retries and optimistic updates. For a mutation whose row ID changes, pass the ID and body together to a native mutation callback and call `request()` inside it.
+
+Invalidate related queries explicitly on success. Import `searchEndpoint` as the default export of `#liaison/App/Controller/Projects/ProjectsController/search` and `prefix` from your Liaison adapter. For TanStack, capture `client = useQueryClient()` in setup and call `client.invalidateQueries({ queryKey: prefix(searchEndpoint) })`. For Colada, use `cache = useQueryCache()` and `cache.invalidateQueries({ key: prefix(searchEndpoint) })`. Clear or replace the cache when the user, impersonation or tenant changes. Never put credentials in URLs or keys.
 
 ## Test a page
 

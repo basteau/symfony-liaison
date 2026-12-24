@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Infer scalar query parameters, nested filters and JSON list payloads from Symfony controller attributes.
+- Use `request()` for typed JSON, `useForm` or `useSubmission` for editing, and optional TanStack Query or Pinia Colada adapters for shared caching.
 - Configure local SSR with `ssr: true` or set `ssr.url` for a private service. `liaison:doctor` checks the client manifest and probes the renderer.
 - SSR bounds pending work, skips expired pages and falls back to browser rendering when the client and renderer builds differ.
 

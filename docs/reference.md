@@ -30,10 +30,10 @@ Enroll routes with `defaults: { _liaison: true }`. `options: { expose: false }` 
 | --- | --- | --- | --- |
 | GET | page | `Response` | Inertia `<Link :href="target">` |
 | Write | page | `RedirectResponse` | `useForm` or `useSubmission` |
-| GET | `json` | DTO, list or scalar | `useQuery` |
-| Write | `json` | DTO, list, scalar or `void` | `useMutation` |
+| GET | `json` | DTO, list or scalar | `request(target, { signal }?)` or `query(target)` |
+| Write | `json` | DTO, list, scalar or `void` | `request(target, body)` or `mutation(target)`; form helpers for object inputs |
 
-Use one `#[MapQueryString]` DTO on GET or one `#[MapRequestPayload]` DTO on writes. Separate `#[MapUploadedFile]` arguments belong on redirect writes. Ambiguous inputs, multiple verbs or opaque JSON responses such as `JsonResponse` may leave only URL generation. Check the generator diagnostic.
+On GET, use one `#[MapQueryString]` DTO (`key: 'filter'` nests it under `query.filter`) or separate `#[MapQueryParameter]` scalars and backed enums. On writes, use one `#[MapRequestPayload]` DTO. A JSON list uses `#[MapRequestPayload(type: Item::class)] array $items`. Omission differs from `[]`: nullable or defaulted arguments allow omission unless `mapWhenEmpty` forces mapping. Separate `#[MapUploadedFile]` arguments belong on redirect writes. Mixed query mappings, custom filters or resolvers, incompatible formats, multiple verbs and opaque JSON responses such as `JsonResponse` can leave only URL generation. Check the generator diagnostic.
 
 ```ts
 import { useProjects } from '#liaison/App/Controller/Projects/ProjectsController'
@@ -74,16 +74,20 @@ Import from `#liaison`. Call composables during setup.
 | `defineLiaison(options)` | App configuration: `layout`, `title`, `progress`, `setup` |
 | `useForm(target, initial)` | Reactive fields plus `bind`, `submit(options?)`, errors and state |
 | `useSubmission(target)` | `send(payload, options?)`, `cancel()`, readonly `processing` and `failure`; no fields |
-| `useQuery(target, { enabled, debounce })` | Reactive GET; optional options, debounce in milliseconds, `refetch()` |
-| `useMutation(target)` | JSON write with `mutate(body)` |
+| `request(target, input?)` | GET options with `signal`, or the mapped write body. Returns a promise of the declared result. |
+| `isValidationError(error, target)` | Narrows `error.errors` to mapped paths for this route |
 | `usePoll(interval, reload, options)` | `polling`, `start()` and `stop()` |
 | `useTranslator(domain?)` | `trans(key, parameters?)` when translations are configured |
 
-`useForm` wraps `useSubmission`. Both accept a redirect-write target or a getter for the same action. `submit()` and `send()` return promises; switch on `result.kind`:
+`request()` rejects with `RequestError` for `validation` (mapped 422), `http`, `network`, `protocol` or `cancelled`. `status` is `null` without an HTTP response. A scalar conversion failure or a real 404 stays an HTTP error. Unexpected client errors propagate.
+
+`#liaison/tanstack` and `#liaison/colada` export `query(target, { enabled }?)`, `mutation(target)` and `prefix(endpoint)`. The key contains the route prefix, active locale and resolved URL including base path and query, excluding fragments. For typed cache reads, pass the options through the library's `queryOptions(options).queryKey` or `defineQueryOptions(options).key`. See [cached reads](guide.md#share-cached-reads-across-components).
+
+`useForm` and `useSubmission` accept a redirect or JSON write target, or a getter for the same action. Only redirects accept visit options. Use `send()` for a bodyless JSON command and `request()` for root lists. `submit()` and `send()` return promises; switch on `result.kind`:
 
 | Kind | Meaning |
 | --- | --- |
-| `success` | Successful visit |
+| `success` | Successful visit or JSON response. Only JSON success has `data`. |
 | `invalid` | `errors` keyed by wire path or `_form` |
 | `failure` | `failure.category` is `http`, `network`, `protocol` or `preparation`; `failure.status` can be `null` |
 | `cancelled` | Includes duplicate sends while busy, cancellation, target changes and disposal |
