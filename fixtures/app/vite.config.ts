@@ -16,7 +16,7 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
       : [
           symfony({ outputPath: "public/liaison", publicPath }),
           vue(),
-          liaison({ projectDir: "." }),
+          liaison({ projectDir: ".", generatedDir: "frontend/generated" }),
           verifyGraph,
         ],
   ...(!isSsrBuild && { input: { liaison: "./frontend/app.ts" } }),

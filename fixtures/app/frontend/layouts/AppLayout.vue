@@ -3,13 +3,16 @@ import type { GlobalEvent } from "@inertiajs/core";
 import { Link, router, usePage } from "@inertiajs/vue3";
 import { onMounted, onUnmounted, ref } from "vue";
 
-import { useForm, useRouter, useTranslator } from "#liaison";
-import * as Projects from "#liaison/Controller/Projects/ProjectsController";
+import { useForm, useAction, useTranslator } from "#liaison";
+import about from "#liaison/App/Controller/Projects/ProjectsController/about";
+import index from "#liaison/App/Controller/Projects/ProjectsController/index";
+import signOut from "#liaison/App/Controller/Projects/ProjectsController/signOut";
 
-const { path } = useRouter();
+const projects = useAction(index);
+const aboutPage = useAction(about);
 const { trans } = useTranslator();
 const page = usePage();
-const session = useForm(Projects.signOut, {});
+const session = useForm(useAction(signOut)(), {});
 const expanded = ref(true);
 const notice = ref("");
 const listeners: (() => void)[] = [];
@@ -46,7 +49,7 @@ onUnmounted(() => {
 <template>
   <div class="shell">
     <aside>
-      <Link :href="path(Projects.index)" class="brand">
+      <Link :href="projects()" class="brand">
         <span aria-hidden="true">L</span> Liaison
       </Link>
       <p v-if="page.props.viewer">
@@ -64,7 +67,7 @@ onUnmounted(() => {
       </button>
       <nav id="sections" v-show="expanded">
         <Link
-          :href="path(Projects.index)"
+          :href="projects()"
           :aria-current="
             page.component.startsWith('Projects/') ? 'page' : undefined
           "
@@ -72,12 +75,12 @@ onUnmounted(() => {
           {{ trans("ui.projects") }}
         </Link>
         <Link
-          :href="path(Projects.about)"
+          :href="aboutPage()"
           :aria-current="page.component === 'About' ? 'page' : undefined"
         >
           {{ trans("ui.about") }}
         </Link>
-        <form v-if="page.props.viewer" @submit.prevent="session.submit()">
+        <form v-if="page.props.viewer" v-bind="session.bind">
           <button type="submit" class="link" :disabled="session.processing">
             {{ trans("ui.sign_out") }}
           </button>

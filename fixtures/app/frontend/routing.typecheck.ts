@@ -1,8 +1,16 @@
 import type { UrlMethodPair } from "@inertiajs/core";
 
-import { useRouter, useForm, useQuery, useMutation } from "#liaison";
+import type { ResponseOf, Validation } from "#liaison";
+import {
+  useAction,
+  useForm,
+  useQuery,
+  useMutation,
+  useSubmission,
+} from "#liaison";
+import { useRouter } from "#liaison-runtime";
 import type { Endpoint } from "#liaison-runtime";
-import * as Projects from "#liaison/Controller/Projects/ProjectsController";
+import { useProjects } from "#liaison/App/Controller/Projects/ProjectsController";
 
 declare const defaultRoute: Endpoint<
   { page?: number },
@@ -56,12 +64,22 @@ declare const reserved: Endpoint<
 
 // Compiled but never imported by the application.
 export const routingContract = () => {
-  const { path, url, action } = useRouter();
-  path(Projects.index);
-  path(Projects.index, { query: { page: 2 }, fragment: "results" });
-  url(Projects.show, { id: "42" });
+  const { path, action } = useRouter();
+  const Projects = useProjects();
+  const target = Projects.show({ id: "42" });
+
+  const page: ResponseOf<typeof target> = {
+    project: { id: "42", name: "Oak" },
+    cover: null,
+  };
+
+  // @ts-expect-error Deferred activity can be missing on mount.
+  void page.activity.items;
+  Projects.index();
+  Projects.index({ query: { page: 2 }, fragment: "results" });
+  Projects.show.url({ id: "42" });
   // Inertia's <Link> accepts this as its href.
-  action(Projects.rename, { id: "42" }) satisfies UrlMethodPair;
+  Projects.rename({ id: "42" }) satisfies UrlMethodPair;
   path(defaultRoute);
   path(defaultRoute, {}, { locale: "fr" });
   path(
@@ -76,13 +94,13 @@ export const routingContract = () => {
   // @ts-expect-error A mapped query remains required for navigation.
   path(requiredQuery);
   // @ts-expect-error Required path input cannot be omitted.
-  path(Projects.show);
+  Projects.show();
   // @ts-expect-error A controller string parameter stays a string.
-  path(Projects.show, { id: 42 });
+  Projects.show({ id: 42 });
   // @ts-expect-error Locale is unavailable for unlocalized routes.
-  path(Projects.index, { locale: "fr" });
+  Projects.index({ locale: "fr" });
   // @ts-expect-error Query wire fields come from the mapped DTO.
-  path(Projects.search, { query: { unknown: true } });
+  Projects.search({ query: { unknown: true } });
 };
 
 declare const requiredQuery: Endpoint<
@@ -116,7 +134,7 @@ declare const upload: Endpoint<
 >;
 
 export const uploadContract = () => {
-  const form = useForm(upload, { name: "", photo: null });
+  const form = useForm(useAction(upload)(), { name: "", photo: null });
   form.photo = new File([], "photo.png");
   form.transform((data) => ({ ...data, name: data.name.trim() }));
   form.setError({ photo: "Too large", _form: "Try again" });
@@ -129,47 +147,66 @@ export const uploadContract = () => {
 };
 
 export const bindingContract = () => {
-  const form = useForm(Projects.rename, { name: "" });
-  useMutation(empty).mutate();
-  useMutation(jsonFields, { query: { audit: true } }).mutate({
+  const errors: Validation<{ members?: { email: string }[] }> = {
+    "members.0.email": "Invalid email",
+    // @ts-expect-error Only known nested names are allowed.
+    "members.0.emial": "Typo",
+  };
+
+  void errors;
+  const Projects = useProjects();
+  const rename = Projects.rename({ id: "42" });
+  const submission = useSubmission(rename);
+  submission.send({ name: "Oak" });
+  // @ts-expect-error The target defines the payload, never the other way round.
+  submission.send({ name: 42 });
+  // @ts-expect-error JSON writes are not redirect forms.
+  useSubmission(Projects.updatePreferences());
+  const form = useForm(rename, { name: "" });
+  useMutation(useAction(empty)()).mutate();
+  useMutation(useAction(jsonFields)({ query: { audit: true } })).mutate({
     data: "note",
     processing: false,
   });
   // @ts-expect-error Only the bound Inertia form reserves data().
-  useForm(reserved, { data: "conflict" });
+  useForm(useAction(reserved)(), { data: "conflict" });
   // @ts-expect-error Reset does not expose unbound Inertia verbs.
   form.reset().post("/other");
   form.name = "Saved";
-  form.submit({ id: "42" }, { preserveScroll: true });
-  const seeded = useForm(optionalForm, { name: "", note: undefined });
+  form.submit({ preserveScroll: true });
+  const optional = useAction(optionalForm)();
+  const seeded = useForm(optional, { name: "", note: undefined });
   seeded.note = "editable";
   seeded.submit();
-  const omitted = useForm(optionalForm, { name: "" });
+  const omitted = useForm(optional, { name: "" });
   // @ts-expect-error Unseeded optional keys are not editable Inertia fields.
   omitted.note = "not tracked";
   // @ts-expect-error Required body keys must be initialized.
-  useForm(Projects.rename, {});
+  useForm(rename, {});
+  // @ts-expect-error A typo must not register a second draft field.
+  useForm(rename, { name: "", nmae: "" });
   // @ts-expect-error An endpoint determines its operation.
-  useQuery(Projects.rename);
+  useQuery(rename);
   // @ts-expect-error JSON reads are not forms.
-  useForm(Projects.search, {});
+  useForm(Projects.search(), {});
   // @ts-expect-error GET cannot be mutated.
-  useMutation(Projects.search);
+  useMutation(Projects.search());
+  const search = useAction(requiredQuery);
   // @ts-expect-error Required query cannot be omitted.
-  useQuery(requiredQuery);
+  useQuery(search());
   // @ts-expect-error Wrong query type.
-  useQuery(requiredQuery, { query: { q: 42 } });
-  const query = useQuery(requiredQuery, { query: { q: "a" } });
+  useQuery(search({ query: { q: 42 } }));
+  const query = useQuery(search({ query: { q: "a" } }));
   // @ts-expect-error Results come only from the endpoint.
   void query.data.value?.unknown;
   // @ts-expect-error Error paths come only from the mapped input.
   void query.errors.value.unknown;
-  const mutation = useMutation(Projects.updatePreferences);
+  const mutation = useMutation(Projects.updatePreferences());
   mutation.mutate({ compact: true });
   // @ts-expect-error Wrong body cannot widen the endpoint.
   mutation.mutate({ compact: "yes" });
   // @ts-expect-error Required body cannot be omitted.
   mutation.mutate();
   // @ts-expect-error No destination override on a bound form.
-  form.submit({ id: "42" }, { method: "delete" });
+  form.submit({ method: "delete" });
 };

@@ -2,23 +2,21 @@
 import { Head, Link, useProp } from "@inertiajs/vue3";
 import { ref } from "vue";
 
-import { useRouter, useTranslator, usePoll, useMutation } from "#liaison";
-import * as Projects from "#liaison/Controller/Projects/ProjectsController";
-import type { ProjectView } from "#liaison/Dto/Frontend/ProjectView";
+import { useAction, useTranslator, usePoll, useMutation } from "#liaison";
+import index from "#liaison/App/Controller/Projects/ProjectsController/index";
+import show from "#liaison/App/Controller/Projects/ProjectsController/show";
+import updatePreferences from "#liaison/App/Controller/Projects/ProjectsController/updatePreferences";
+import type { Props } from "#liaison/pages/Projects/Index";
 
 import ProjectSearch from "../../components/ProjectSearch.vue";
-
-interface Props {
-  projects: ProjectView[];
-  compact: boolean;
-}
 
 const { projects, compact: initialCompact } = defineProps<Props>();
 const { loading } = useProp("projects");
 
 usePoll<Props>(30_000, { only: ["projects"] });
 
-const { path, url } = useRouter();
+const list = useAction(index);
+const projectPage = useAction(show);
 const { trans } = useTranslator();
 const compact = ref(initialCompact);
 
@@ -26,7 +24,7 @@ const draftCompact = ref(initialCompact);
 const savedNotice = ref(false);
 
 const { mutate, failure, errors, isLoading } = useMutation(
-  Projects.updatePreferences
+  useAction(updatePreferences)()
 );
 
 const save = async () => {
@@ -42,7 +40,7 @@ const save = async () => {
 
 <template>
   <Head :title="trans('ui.projects')">
-    <link rel="canonical" :href="url(Projects.index)" />
+    <link rel="canonical" :href="list.url()" />
   </Head>
   <header>
     <h1>{{ trans("ui.projects") }}</h1>
@@ -52,7 +50,7 @@ const save = async () => {
   </header>
   <ul :aria-busy="loading" class="projects" :class="{ compact }">
     <li v-for="project in projects" :key="project.id">
-      <Link :href="path(Projects.show, { id: project.id })">
+      <Link :href="projectPage({ id: project.id })">
         <span class="number">#{{ project.id }}</span>
         {{ project.name }}
         <span aria-hidden="true" class="arrow">↗</span>

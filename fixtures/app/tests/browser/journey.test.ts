@@ -1,26 +1,10 @@
 /* oxlint-disable vitest/max-expects -- Verify the full journey in one browser session and compare both simultaneous renders. */
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-
 import { chromium } from "playwright";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-const origin = "http://127.0.0.1:8137";
-const renderer = "http://127.0.0.1:13714";
+import { startBackend } from "./backend";
 
-const ready = (url: string) =>
-  vi.waitFor(
-    async () => {
-      const response = await fetch(url);
-
-      if (!response.ok) {
-        throw new Error(`Startup failed for ${url} (HTTP ${response.status})`);
-      }
-    },
-    { timeout: 15_000 }
-  );
-
-const render = async (locale: string, name: string) => {
+const render = async (renderer: string, locale: string, name: string) => {
   const response = await fetch(`${renderer}/render`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -51,28 +35,14 @@ const render = async (locale: string, name: string) => {
 };
 
 describe("Mixed Symfony application", () => {
-  let node: ReturnType<typeof spawn>;
+  it("isolates concurrent renders by user and locale", async ({
+    onTestFinished,
+  }) => {
+    const { renderer } = await startBackend(onTestFinished);
 
-  beforeAll(async () => {
-    node = spawn(process.execPath, ["var/ssr/ssr.js"], {
-      env: {
-        ...process.env,
-        LIAISON_SSR_HOST: "127.0.0.1",
-        LIAISON_SSR_PORT: "13714",
-      },
-      stdio: "inherit",
-    });
-    await ready(`${renderer}/health`);
-  }, 20_000);
-
-  afterAll(() => {
-    node.kill();
-  });
-
-  it("isolates concurrent renders by user and locale", async () => {
     const [english, french] = await Promise.all([
-      render("en", "Orchard"),
-      render("fr", "Verger"),
+      render(renderer, "en", "Orchard"),
+      render(renderer, "fr", "Verger"),
     ]);
 
     expect(english).toMatch(/Hello, Orchard!.*1 project<\/span>/su);
@@ -81,25 +51,12 @@ describe("Mixed Symfony application", () => {
     expect(french).toMatch(/Bonjour, Verger !.*1 projet<\/span>/su);
     expect(french).not.toContain("Orchard");
     expect(french).toContain('href="https://fr.example.test:8443/fr/projects"');
-  });
+  }, 30_000);
 
   it("login, persistent layout, validation, JSON, SSR and CSR recovery", async ({
     onTestFinished,
   }) => {
-    const php = spawn("php", ["-S", "127.0.0.1:8137", "-t", "public"], {
-      env: {
-        ...process.env,
-        APP_ENV: "browser",
-        LIAISON_SSR: "1",
-        LIAISON_SSR_URL: renderer,
-      },
-      stdio: "inherit",
-    });
-
-    onTestFinished(() => {
-      php.kill();
-    });
-    await ready(`${origin}/login`);
+    const { origin, stopRenderer } = await startBackend(onTestFinished);
     const browser = await chromium.launch();
     onTestFinished(() => browser.close());
     const page = await browser.newPage({ baseURL: origin });
@@ -135,12 +92,16 @@ describe("Mixed Symfony application", () => {
     await page.waitForURL("**/projects/42");
     await expect(nav.getAttribute("aria-expanded")).resolves.toBe("false");
     await page.getByText("Created project 42").waitFor();
+    await expect(
+      page.getByRole("heading", { name: "Orchard" }).count()
+    ).resolves.toBe(1);
+    await expect(page.locator("img.cover").count()).resolves.toBe(0);
     const name = page.getByLabel("Project name");
     await name.fill("");
     await page.getByRole("button", { name: "Save" }).click();
     await page.getByText("Enter a project name.").waitFor();
     await page.locator('input#name[aria-invalid="true"]').waitFor();
-    const title = `Test project ${Date.now()}`;
+    const title = "Test project Maple";
     await name.fill(title);
     await page.getByRole("button", { name: "Save" }).click();
     await page.getByRole("heading", { name: title }).waitFor();
@@ -159,9 +120,14 @@ describe("Mixed Symfony application", () => {
       buffer: Buffer.from("R0lGODlhAQABAAAAACwAAAAAAQABAAACAkQBADs=", "base64"),
     });
     await page.getByRole("button", { name: "Save" }).click();
-    // An earlier run may have stored a cover, so wait for this save to clear the input.
     await expect.poll(() => cover.inputValue()).toBe("");
     await page.locator("img.cover").waitFor();
+    const image = await page.locator("img.cover").getAttribute("src");
+    await page.reload();
+    await expect(name.inputValue()).resolves.toBe(title);
+    await expect(page.locator("img.cover").getAttribute("src")).resolves.toBe(
+      image
+    );
     await page.goBack();
     await page.waitForURL("**/projects");
     const search = page.getByRole("searchbox");
@@ -185,12 +151,12 @@ describe("Mixed Symfony application", () => {
     await page.getByRole("button", { name: "Try again" }).click();
     await page.locator(".results").getByText(title).waitFor();
     const compact = page.getByLabel("Compact view");
-    const previous = await compact.isChecked();
+    await expect(compact.isChecked()).resolves.toBeFalsy();
     await compact.click();
     await page.getByRole("button", { name: "Save" }).click();
     await page.getByText("Saved", { exact: true }).waitFor();
     await page.reload();
-    await expect(compact.isChecked()).resolves.toBe(!previous);
+    await expect(compact.isChecked()).resolves.toBeTruthy();
     const html = await page.goto("/projects/42");
     await expect(html?.text()).resolves.toContain(`>${title}</h1>`);
     await page.getByText("Created project 42").waitFor();
@@ -204,9 +170,7 @@ describe("Mixed Symfony application", () => {
     await page.getByRole("link", { name: "Projets →" }).click();
     await page.locator('html[lang="en"] h1').waitFor();
     await page.getByRole("heading", { name: "Projects" }).waitFor();
-    const stopped = once(node, "exit");
-    node.kill();
-    await stopped;
+    await stopRenderer();
     const fallback = await page.goto("/projects/42");
     await expect(fallback?.text()).resolves.not.toContain(
       "data-server-rendered"
@@ -221,4 +185,103 @@ describe("Mixed Symfony application", () => {
     await page.getByRole("heading", { name: "Sign in" }).waitFor();
     expect(errors).toStrictEqual([]);
   }, 75_000);
+
+  it("binds the labelled form to POST rename and corrects invalid input without navigating", async ({
+    onTestFinished,
+  }) => {
+    const { origin } = await startBackend(onTestFinished);
+    const browser = await chromium.launch();
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage({ baseURL: origin });
+    await page.goto("/login");
+    await page.getByLabel("Username").fill("alice");
+    await page.getByLabel("Password").fill("demo");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL("**/projects");
+    // A second ID catches accidental binding to the demo project's fixed route.
+    await page.goto("/projects/43");
+    const name = page.getByLabel("Project name");
+    const form = page.locator("form").filter({ has: name });
+    await expect(form.getAttribute("action")).resolves.toBe(
+      "/projects/43/rename"
+    );
+    await expect(form.getAttribute("method")).resolves.toBe("post");
+    await expect(name.getAttribute("aria-describedby")).resolves.toBe(
+      "name-error"
+    );
+    await expect(name.inputValue()).resolves.toBe("Grove");
+    // A document navigation would destroy this marker. form.bind must prevent
+    // the native submission synchronously and submit the typed draft instead.
+    await page.evaluate(() => {
+      document.documentElement.dataset.journey = "bound";
+    });
+    await name.fill("");
+
+    const invalid = page.waitForRequest(
+      (request) => request.url() === `${origin}/projects/43/rename`
+    );
+
+    await name.press("Enter");
+    const invalidRequest = await invalid;
+    expect(invalidRequest.method()).toBe("POST");
+    await page.getByText("Enter a project name.", { exact: true }).waitFor();
+    await expect(name.getAttribute("aria-invalid")).resolves.toBe("true");
+    await expect(name.inputValue()).resolves.toBe("");
+    await expect(
+      page.getByRole("heading", { name: "Grove" }).count()
+    ).resolves.toBe(1);
+    await name.fill("Corrected Grove");
+
+    const corrected = page.waitForRequest(
+      (request) => request.url() === `${origin}/projects/43/rename`
+    );
+
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const correctedRequest = await corrected;
+    expect(correctedRequest.method()).toBe("POST");
+    await page.getByRole("heading", { name: "Corrected Grove" }).waitFor();
+    await expect(name.getAttribute("aria-invalid")).resolves.toBe("false");
+    await expect(page.locator("#name-error").textContent()).resolves.toBe("");
+    await expect(
+      page.evaluate(() => document.documentElement.dataset.journey)
+    ).resolves.toBe("bound");
+    await page.reload();
+    await expect(name.inputValue()).resolves.toBe("Corrected Grove");
+  }, 45_000);
+
+  it("requires login and rejects a viewer's valid rename without persisting it", async ({
+    onTestFinished,
+  }) => {
+    const { origin } = await startBackend(onTestFinished);
+    const browser = await chromium.launch();
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage({ baseURL: origin });
+    await page.goto("/projects/42");
+    await page.waitForURL("**/login");
+    await page.getByLabel("Username").fill("viewer");
+    await page.getByLabel("Password").fill("demo");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL("**/projects**");
+    await page.goto("/projects/42");
+    await page.getByLabel("Project name").fill("Forbidden rename");
+
+    const denied = page.waitForResponse(
+      (response) => response.url() === `${origin}/projects/42/rename`
+    );
+
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const deniedResponse = await denied;
+    expect(deniedResponse.status()).toBe(403);
+    await page
+      .getByRole("alert")
+      .filter({ hasText: "Changes could not be confirmed." })
+      .waitFor();
+    await expect(page.getByLabel("Project name").inputValue()).resolves.toBe(
+      "Forbidden rename"
+    );
+    await page.reload();
+    await expect(page.getByLabel("Project name").inputValue()).resolves.toBe(
+      "Orchard"
+    );
+  }, 45_000);
 });

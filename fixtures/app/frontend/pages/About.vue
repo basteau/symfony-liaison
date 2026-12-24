@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { Head, Link } from "@inertiajs/vue3";
 
-import { useRouter, useTranslator } from "#liaison";
-import * as Projects from "#liaison/Controller/Projects/ProjectsController";
+import { useAction, useTranslator } from "#liaison";
+import index from "#liaison/App/Controller/Projects/ProjectsController/index";
 
-const { path } = useRouter();
+const projects = useAction(index);
 const { trans } = useTranslator();
 </script>
 
@@ -14,6 +14,6 @@ const { trans } = useTranslator();
   <section>
     <h2>Symfony Liaison</h2>
     <p>Symfony · Inertia · Vue</p>
-    <Link :href="path(Projects.index)">{{ trans("ui.projects") }} →</Link>
+    <Link :href="projects()">{{ trans("ui.projects") }} →</Link>
   </section>
 </template>
