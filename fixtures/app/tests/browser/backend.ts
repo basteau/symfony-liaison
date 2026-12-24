@@ -118,6 +118,9 @@ export const startBackend = async (
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     APP_ENV: environment,
+    SYMFONY_TRUSTED_PROXIES: "127.0.0.1",
+    SYMFONY_TRUSTED_HEADERS:
+      "x-forwarded-prefix,x-forwarded-proto,x-forwarded-port",
     LIAISON_PROJECTS_DATABASE: path.join(directory, "projects.sqlite"),
     LIAISON_SSR: "1",
     LIAISON_SSR_URL: renderer,

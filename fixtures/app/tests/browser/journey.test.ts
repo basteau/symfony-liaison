@@ -53,6 +53,48 @@ describe("Mixed Symfony application", () => {
     expect(french).toContain('href="https://fr.example.test:8443/fr/projects"');
   }, 30_000);
 
+  it("hydrates and navigates behind a proxy that strips a prefix", async ({
+    onTestFinished,
+  }) => {
+    const { origin } = await startBackend(onTestFinished);
+    const browser = await chromium.launch();
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage({ baseURL: origin });
+    await page.goto("/login");
+    await page.getByLabel("Username").fill("alice");
+    await page.getByLabel("Password").fill("demo");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL("**/projects");
+    const base = "https://127.0.0.1:8443/team";
+    await page.route(`${base}/**`, async (route) => {
+      const request = route.request();
+
+      const response = await route.fetch({
+        url: request.url().replace(base, origin),
+        headers: {
+          ...request.headers(),
+          "X-Forwarded-Prefix": "/team",
+          "X-Forwarded-Proto": "https",
+          "X-Forwarded-Port": "8443",
+        },
+      });
+
+      await route.fulfill({ response });
+    });
+    const html = await page.goto(`${base}/projects`);
+    await expect(html?.text()).resolves.toContain(`href="${base}/projects"`);
+    await page.locator("#app[data-server-rendered]").waitFor();
+
+    const visit = page.waitForResponse(
+      (response) => response.url() === `${base}/projects/42`
+    );
+
+    await page.locator('a[href="/team/projects/42"]').first().click();
+    const response = await visit;
+    expect(response.headers()["x-inertia"]).toBe("true");
+    await page.getByText("Created project 42").waitFor();
+  }, 45_000);
+
   it("login, persistent layout, validation, JSON, SSR and CSR recovery", async ({
     onTestFinished,
   }) => {
