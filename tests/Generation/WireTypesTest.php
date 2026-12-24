@@ -184,6 +184,8 @@ final class Draft
         public string $title,
         public ?string $note,
         public int $page = 1,
+        #[Ignore]
+        public string $internal = 'server-only',
     ) {}
 
     public function setSlug(string $slug): void
