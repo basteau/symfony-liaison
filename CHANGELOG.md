@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-24)
 
-Breaking change: the PHP namespace is now `Basteau\Liaison`. Update imports, bundle registration and service references, clear the Symfony cache and regenerate frontend contracts. The Composer name stays `basteau/symfony-liaison`. The `v0.2.0` tag predates the rename.
+**Breaking change:** the PHP namespace is now `Basteau\Liaison`. The Composer name stays `basteau/symfony-liaison`. Existing `^0.2.0` constraints will not select this release.
+
+To upgrade, update PHP imports, service references and the bundle registration (`Basteau\Liaison\LiaisonBundle::class`). Run `composer require 'basteau/symfony-liaison:^0.3.0'`, clear the Symfony cache and rebuild the frontend to regenerate contracts. The `liaison:` configuration key and `#liaison` imports are unchanged.
 
 ## 0.2.0 (2026-12-24)
 
