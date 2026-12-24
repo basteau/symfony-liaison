@@ -2,6 +2,12 @@
 
 `liaison/` contains the Symfony bundle, PHPStan collectors and templates. `frontend/` holds the installer scaffold and runtime sources. Edit those sources, not generated output in the consumer fixture (`fixtures/app/`).
 
+## Commit messages
+
+Prefix a conventional commit with one emoji and a space: `✨ feat(forms): bind validation errors to the submitted form`. Use an imperative summary, omit the scope if it adds nothing, and put `!` before the colon for a breaking change. Explain the migration in a `BREAKING CHANGE:` footer.
+
+Use `✨ feat`, `🐛 fix`, `♻️ refactor`, `⚡ perf`, `🧪 test`, `📝 docs`, `🎨 style`, `📦 build`, `👷 ci` or `🔧 chore`. Tools that parse conventional commits should strip the emoji prefix first.
+
 ## Run the demo
 
 Use PHP 8.5 with Intl, PDO SQLite and ZIP, Composer 2, Node.js 24.15.x or newer on the 24 branch (or 26+), and pnpm 12. See `devenv.nix` for the development environment.
