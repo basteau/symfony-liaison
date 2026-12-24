@@ -91,6 +91,40 @@ describe("domain-bound UX translations", () => {
     expect(rendered).toBe("");
   });
 
+  it("suggests keys for partially typed IDs in the bound domain", () => {
+    const file = path.join(directory, "completion.ts");
+    const source = `import {useTranslator} from './translator'; useTranslator().trans('ui.')`;
+    writeFileSync(file, source);
+
+    const service = ts.createLanguageService({
+      ...ts.sys,
+      useCaseSensitiveFileNames: () => ts.sys.useCaseSensitiveFileNames,
+      getCurrentDirectory: () => directory,
+      getDefaultLibFileName: ts.getDefaultLibFilePath,
+      getCompilationSettings: () => options,
+      getScriptFileNames: () => [file],
+      getScriptVersion: () => "0",
+      getScriptSnapshot(name) {
+        const text = ts.sys.readFile(name);
+
+        return text === undefined
+          ? undefined
+          : ts.ScriptSnapshot.fromString(text);
+      },
+    });
+
+    const results = service.getCompletionsAtPosition(
+      file,
+      source.indexOf("ui.") + 3,
+      {}
+    );
+
+    service.dispose();
+    const names = results?.entries.map(({ name }) => name);
+    expect(names).toContain("ui.greeting");
+    expect(names).not.toContain("ui.validator");
+  });
+
   it("keeps concurrent locale instances independent and formats ICU", async () => {
     const { createTrans } = await import(translatorUrl);
     const [en, fr] = await Promise.all([createTrans("en"), createTrans("fr")]);
