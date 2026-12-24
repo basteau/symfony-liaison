@@ -17,7 +17,7 @@ Commit `composer.lock` to pin the exact revision. Deploy with `composer install`
 If Flex didn't register Liaison, add this entry to the array in `config/bundles.php`:
 
 ```php
-Kuleuven\Liaison\LiaisonBundle::class => ['all' => true],
+Basteau\Liaison\LiaisonBundle::class => ['all' => true],
 ```
 
 Check that TwigBundle and Symfony's serializer, property info and validation are enabled. Enable sessions for redirect forms. No UX bundle registration or separate UX export command is needed.
@@ -42,7 +42,7 @@ Create `src/Controller/LiaisonDemoController.php`:
 
 namespace App\Controller;
 
-use Kuleuven\Liaison\Liaison;
+use Basteau\Liaison\Liaison;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 

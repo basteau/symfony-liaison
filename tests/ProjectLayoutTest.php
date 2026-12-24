@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests;
+namespace Basteau\Liaison\Tests;
 
+use Basteau\Liaison\ProjectLayout;
 use InvalidArgumentException;
-use Kuleuven\Liaison\ProjectLayout;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 

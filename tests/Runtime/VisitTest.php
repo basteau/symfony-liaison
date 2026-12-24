@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests\Runtime;
+namespace Basteau\Liaison\Tests\Runtime;
 
-use Kuleuven\Liaison\Runtime\VisitSubscriber;
+use Basteau\Liaison\Runtime\VisitSubscriber;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\RedirectResponse;

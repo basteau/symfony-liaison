@@ -1,5 +1,5 @@
 {
-    "name": "kuleuven/liaison-fixture",
+    "name": "basteau/symfony-liaison-fixture",
     "type": "project",
     "description": "Mixed Symfony web app for the Liaison integration suite",
     "license": "MIT",
@@ -40,7 +40,7 @@
     "autoload": {
         "psr-4": {
             "App\\": "src/",
-            "Kuleuven\\Liaison\\": "../../liaison/src/"
+            "Basteau\\Liaison\\": "../../liaison/src/"
         }
     },
     "autoload-dev": {

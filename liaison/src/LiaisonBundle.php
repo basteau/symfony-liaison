@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison;
+namespace Basteau\Liaison;
 
-use Kuleuven\Liaison\Generation\ContractGenerator;
-use Kuleuven\Liaison\Generation\GenerateCommand;
-use Kuleuven\Liaison\Runtime\AssetVersion;
-use Kuleuven\Liaison\Runtime\DocumentRenderer;
-use Kuleuven\Liaison\Runtime\ErrorPageSubscriber;
-use Kuleuven\Liaison\Runtime\LiaisonSubscriber;
-use Kuleuven\Liaison\Runtime\SsrRenderer;
-use Kuleuven\Liaison\Runtime\ValidationSubscriber;
-use Kuleuven\Liaison\Runtime\VisitSubscriber;
+use Basteau\Liaison\Generation\ContractGenerator;
+use Basteau\Liaison\Generation\GenerateCommand;
+use Basteau\Liaison\Runtime\AssetVersion;
+use Basteau\Liaison\Runtime\DocumentRenderer;
+use Basteau\Liaison\Runtime\ErrorPageSubscriber;
+use Basteau\Liaison\Runtime\LiaisonSubscriber;
+use Basteau\Liaison\Runtime\SsrRenderer;
+use Basteau\Liaison\Runtime\ValidationSubscriber;
+use Basteau\Liaison\Runtime\VisitSubscriber;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;

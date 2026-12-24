@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests\Runtime;
+namespace Basteau\Liaison\Tests\Runtime;
 
-use Kuleuven\Liaison\Runtime\MappedInput;
-use Kuleuven\Liaison\Runtime\ValidationErrors;
+use Basteau\Liaison\Runtime\MappedInput;
+use Basteau\Liaison\Runtime\ValidationErrors;
 use PHPUnit\Framework\TestCase;
 use ReflectionFunction;
 use Symfony\Component\HttpFoundation\File\UploadedFile;

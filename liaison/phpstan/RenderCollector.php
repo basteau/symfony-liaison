@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\PHPStan;
+namespace Basteau\Liaison\PHPStan;
 
-use Kuleuven\Liaison\Liaison;
+use Basteau\Liaison\Liaison;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\Collector;

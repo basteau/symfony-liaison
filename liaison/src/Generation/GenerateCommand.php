@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Generation;
+namespace Basteau\Liaison\Generation;
 
-use Kuleuven\Liaison\ProjectLayout;
+use Basteau\Liaison\ProjectLayout;
 use LogicException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;

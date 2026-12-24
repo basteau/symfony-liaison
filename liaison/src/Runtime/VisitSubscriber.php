@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Runtime;
+namespace Basteau\Liaison\Runtime;
 
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\Request;

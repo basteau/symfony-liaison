@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\PHPStan;
+namespace Basteau\Liaison\PHPStan;
 
-use Kuleuven\Liaison\Liaison;
-use Kuleuven\Liaison\Runtime\Prop;
+use Basteau\Liaison\Liaison;
+use Basteau\Liaison\Runtime\Prop;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\MethodCall;
 use PHPStan\Analyser\Scope;

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\PHPStan;
+namespace Basteau\Liaison\PHPStan;
 
 use PHPStan\Command\AnalysisResult;
 use PHPStan\Command\ErrorFormatter\ErrorFormatter;

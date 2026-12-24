@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Generation;
+namespace Basteau\Liaison\Generation;
 
-use Kuleuven\Liaison\ProjectLayout;
+use Basteau\Liaison\ProjectLayout;
 use LogicException;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Serializer\Mapping\Factory\ClassMetadataFactory;

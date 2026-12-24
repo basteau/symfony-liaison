@@ -56,11 +56,11 @@ describe("Vite development server", () => {
       require ${JSON.stringify(path.resolve("vendor/autoload.php"))};
       require ${JSON.stringify(path.join(vendor, "liaison/src/InstallCommand.php"))};
       $project = ${JSON.stringify(project)};
-      $layout = new Kuleuven\\Liaison\\ProjectLayout('ui/web', pages: ['ui/web/screens', 'modules/*/UI/Pages']);
-      $command = new Symfony\\Component\\Console\\Tester\\CommandTester(new Kuleuven\\Liaison\\InstallCommand($project, $layout));
+      $layout = new Basteau\\Liaison\\ProjectLayout('ui/web', pages: ['ui/web/screens', 'modules/*/UI/Pages']);
+      $command = new Symfony\\Component\\Console\\Tester\\CommandTester(new Basteau\\Liaison\\InstallCommand($project, $layout));
       if ($command->execute([]) !== 0) { throw new RuntimeException($command->getDisplay()); }
-      $generator = new Kuleuven\\Liaison\\Generation\\ContractGenerator($layout, $project);
-      Kuleuven\\Liaison\\Generation\\GeneratedFiles::write($project . '/ui/web/generated', $generator->generate(new Symfony\\Component\\Routing\\RouteCollection()));
+      $generator = new Basteau\\Liaison\\Generation\\ContractGenerator($layout, $project);
+      Basteau\\Liaison\\Generation\\GeneratedFiles::write($project . '/ui/web/generated', $generator->generate(new Symfony\\Component\\Routing\\RouteCollection()));
     `,
     ]);
     const root = path.join(project, "ui/web");

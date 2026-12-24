@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests\Runtime;
+namespace Basteau\Liaison\Tests\Runtime;
 
-use Kuleuven\Liaison\Liaison;
-use Kuleuven\Liaison\Runtime\AssetVersion;
-use Kuleuven\Liaison\Runtime\DocumentRenderer;
-use Kuleuven\Liaison\Runtime\SsrRenderer;
+use Basteau\Liaison\Liaison;
+use Basteau\Liaison\Runtime\AssetVersion;
+use Basteau\Liaison\Runtime\DocumentRenderer;
+use Basteau\Liaison\Runtime\SsrRenderer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;

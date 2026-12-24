@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App;
 
-use Kuleuven\Liaison\SharedProps;
+use Basteau\Liaison\SharedProps;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Runtime;
+namespace Basteau\Liaison\Runtime;
 
+use Basteau\Liaison\SharedProps;
 use Closure;
-use Kuleuven\Liaison\SharedProps;
 use LogicException;
 use Symfony\Component\HttpFoundation\Request;
 use Throwable;

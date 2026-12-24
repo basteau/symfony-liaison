@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Runtime;
+namespace Basteau\Liaison\Runtime;
 
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;

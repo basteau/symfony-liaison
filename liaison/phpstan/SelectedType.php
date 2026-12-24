@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\PHPStan;
+namespace Basteau\Liaison\PHPStan;
 
+use Basteau\Liaison\Runtime\Prop;
 use Closure;
-use Kuleuven\Liaison\Runtime\Prop;
 use PHPStan\Analyser\Scope;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;

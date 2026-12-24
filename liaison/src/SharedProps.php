@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison;
+namespace Basteau\Liaison;
 
 use Symfony\Component\HttpFoundation\Request;
 

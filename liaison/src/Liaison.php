@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison;
+namespace Basteau\Liaison;
 
+use Basteau\Liaison\Runtime\AssetVersion;
+use Basteau\Liaison\Runtime\DocumentRenderer;
+use Basteau\Liaison\Runtime\PageProps;
+use Basteau\Liaison\Runtime\PageSession;
+use Basteau\Liaison\Runtime\PageUrl;
+use Basteau\Liaison\Runtime\Prop;
 use Closure;
-use Kuleuven\Liaison\Runtime\AssetVersion;
-use Kuleuven\Liaison\Runtime\DocumentRenderer;
-use Kuleuven\Liaison\Runtime\PageProps;
-use Kuleuven\Liaison\Runtime\PageSession;
-use Kuleuven\Liaison\Runtime\PageUrl;
-use Kuleuven\Liaison\Runtime\Prop;
 use LogicException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;

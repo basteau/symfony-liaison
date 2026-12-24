@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Generation;
+namespace Basteau\Liaison\Generation;
 
-use Kuleuven\Liaison\Runtime\MappedInput;
+use Basteau\Liaison\Runtime\MappedInput;
 
 /** @internal Determine the binding independently of URL generation. */
 final readonly class Transport

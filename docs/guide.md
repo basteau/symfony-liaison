@@ -29,7 +29,7 @@ Give `visibleProject()` a concrete return type, for example a `ProjectView` DTO 
 
 Ordinary closures are evaluated only when selected but still produce required props on a full load. `defer()` loads after mounting, so `activity` is optional. Inertia's `<Deferred data="activity">` supports `#fallback` and `#rescue` slots. Use `optional()` for data requested explicitly with `router.reload({ only: ['activity'] })` instead.
 
-An autoconfigured service implementing `Kuleuven\Liaison\SharedProps` can return named props from `share(Request $request): array`. Read them through Inertia's `usePage().props`. Keep shared keys distinct from page keys. For a one-time message after a redirect, use `$this->addFlash('liaison', ['saved' => true])`.
+An autoconfigured service implementing `Basteau\Liaison\SharedProps` can return named props from `share(Request $request): array`. Read them through Inertia's `usePage().props`. Keep shared keys distinct from page keys. For a one-time message after a redirect, use `$this->addFlash('liaison', ['saved' => true])`.
 
 ## Submit a redirect form
 
@@ -155,7 +155,7 @@ Queries start on mount and follow URL changes. Both helpers expose `data`, `erro
 Build the client first. In a Symfony `WebTestCase` with a signed-in viewer and seeded project:
 
 ```php
-use \Kuleuven\Liaison\Test\PageAssertions;
+use \Basteau\Liaison\Test\PageAssertions;
 
 public function testProject(): void
 {

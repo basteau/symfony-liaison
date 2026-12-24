@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests\Generation;
+namespace Basteau\Liaison\Tests\Generation;
 
-use Kuleuven\Liaison\Generation\ContractGenerator;
+use Basteau\Liaison\Generation\ContractGenerator;
 use LogicException;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;

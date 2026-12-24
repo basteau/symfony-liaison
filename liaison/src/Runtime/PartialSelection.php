@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Runtime;
+namespace Basteau\Liaison\Runtime;
 
 use Closure;
 use LogicException;

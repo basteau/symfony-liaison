@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Kuleuven\Liaison\Test\PageAssertions;
+use Basteau\Liaison\Test\PageAssertions;
 use Symfony\Component\Filesystem\Filesystem;
 
 final class ErrorPageTest extends FixtureTestCase

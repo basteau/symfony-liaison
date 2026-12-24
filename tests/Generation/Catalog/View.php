@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests\Generation\Catalog;
+namespace Basteau\Liaison\Tests\Generation\Catalog;
 
 use Symfony\Component\Serializer\Attribute\SerializedName;
 

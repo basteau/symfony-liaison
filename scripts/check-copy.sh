@@ -31,8 +31,8 @@ php -r 'require "vendor/autoload.php"; echo Symfony\Component\HttpKernel\Kernel:
 php <<'PHP'
 <?php
 $bundles = require 'config/bundles.php';
-if (!isset($bundles[Kuleuven\Liaison\LiaisonBundle::class])) {
-    $bundles[Kuleuven\Liaison\LiaisonBundle::class] = ['all' => true];
+if (!isset($bundles[Basteau\Liaison\LiaisonBundle::class])) {
+    $bundles[Basteau\Liaison\LiaisonBundle::class] = ['all' => true];
     file_put_contents('config/bundles.php', '<?php return '.var_export($bundles, true).';');
 }
 PHP
@@ -65,7 +65,7 @@ cat > src/Controller/CatalogController.php <<'PHP'
 <?php
 namespace App\Controller;
 
-use Kuleuven\Liaison\Liaison;
+use Basteau\Liaison\Liaison;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 

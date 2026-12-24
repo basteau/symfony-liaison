@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests\Generation;
+namespace Basteau\Liaison\Tests\Generation;
 
-use Kuleuven\Liaison\Generation\DtoFields;
-use Kuleuven\Liaison\Generation\InferredType;
-use Kuleuven\Liaison\Generation\InferredValue;
-use Kuleuven\Liaison\Generation\PageContracts;
-use Kuleuven\Liaison\Generation\PageInference;
-use Kuleuven\Liaison\Generation\TypeModule;
-use Kuleuven\Liaison\Generation\TypeScript;
+use Basteau\Liaison\Generation\DtoFields;
+use Basteau\Liaison\Generation\InferredType;
+use Basteau\Liaison\Generation\InferredValue;
+use Basteau\Liaison\Generation\PageContracts;
+use Basteau\Liaison\Generation\PageInference;
+use Basteau\Liaison\Generation\TypeModule;
+use Basteau\Liaison\Generation\TypeScript;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
@@ -81,7 +81,7 @@ final class PageContractsTest extends TestCase
         self::assertStringContainsString('conditional?: true', $page);
         self::assertStringContainsString('nested: { count: number; empty: [] }', $page);
         self::assertFileDoesNotExist($this->root . '/src/EXECUTED');
-        $dto = $types->modules()['Kuleuven/Liaison/Tests/Generation/PageOutput.ts'];
+        $dto = $types->modules()['Basteau/Liaison/Tests/Generation/PageOutput.ts'];
         self::assertStringContainsString('display_name: string', $dto);
         self::assertStringNotContainsString('secret', $dto);
     }
@@ -120,7 +120,7 @@ final class PageContractsTest extends TestCase
     public function testSharedImplementationsAreDiscoveredButNotInvoked(): void
     {
         $this->source(<<<'PHP'
-            final class Shared implements \Kuleuven\Liaison\SharedProps
+            final class Shared implements \Basteau\Liaison\SharedProps
             {
                 public function share(\Symfony\Component\HttpFoundation\Request $request): array
                 {
@@ -197,7 +197,7 @@ final class PageContractsTest extends TestCase
     public function testSharedPageAndProviderCollisionsAreRejected(): void
     {
         $provider = <<<'PHP'
-            final class Shared implements \Kuleuven\Liaison\SharedProps
+            final class Shared implements \Basteau\Liaison\SharedProps
             {
                 public function share(\Symfony\Component\HttpFoundation\Request $request): array
                 { return ['viewer' => 'name']; }
@@ -241,13 +241,13 @@ final class PageContractsTest extends TestCase
     public function testOnlyRegisteredSharedProvidersAreIncludedAndMissingProvidersFail(): void
     {
         $this->source(<<<'PHP'
-            abstract class SharedBase implements \Kuleuven\Liaison\SharedProps
+            abstract class SharedBase implements \Basteau\Liaison\SharedProps
             {
                 public function share(\Symfony\Component\HttpFoundation\Request $request): array
                 { return ['viewer' => 'name']; }
             }
             final class Registered extends SharedBase {}
-            final class Unregistered implements \Kuleuven\Liaison\SharedProps
+            final class Unregistered implements \Basteau\Liaison\SharedProps
             {
                 public function share(\Symfony\Component\HttpFoundation\Request $request): array
                 { return ['unregistered' => true]; }
@@ -297,7 +297,7 @@ final class PageContractsTest extends TestCase
     {
         file_put_contents(
             $this->root . '/src/Controller.php',
-            "<?php\nnamespace InferenceFixture;\nuse Kuleuven\\Liaison\\Liaison;\nuse Kuleuven\\Liaison\\Tests\\Generation\\PageOutput;\n"
+            "<?php\nnamespace InferenceFixture;\nuse Basteau\\Liaison\\Liaison;\nuse Basteau\\Liaison\\Tests\\Generation\\PageOutput;\n"
             . $source,
         );
     }

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests\Runtime;
+namespace Basteau\Liaison\Tests\Runtime;
 
-use Kuleuven\Liaison\Runtime\PageUrl;
+use Basteau\Liaison\Runtime\PageUrl;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Matcher\UrlMatcher;

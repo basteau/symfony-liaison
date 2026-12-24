@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Generation;
+namespace Basteau\Liaison\Generation;
 
 use LogicException;
 use Symfony\Component\Filesystem\Filesystem;
@@ -97,19 +97,19 @@ final class PageInference
         return $config . <<<'NEON'
             services:
                 -
-                    class: Kuleuven\Liaison\PHPStan\RenderCollector
+                    class: Basteau\Liaison\PHPStan\RenderCollector
                     tags: [phpstan.collector]
                 -
-                    class: Kuleuven\Liaison\PHPStan\SharedCollector
+                    class: Basteau\Liaison\PHPStan\SharedCollector
                     tags: [phpstan.collector]
                 -
-                    class: Kuleuven\Liaison\PHPStan\SharedClassCollector
+                    class: Basteau\Liaison\PHPStan\SharedClassCollector
                     tags: [phpstan.collector]
                 -
-                    class: Kuleuven\Liaison\PHPStan\PropReturnType
+                    class: Basteau\Liaison\PHPStan\PropReturnType
                     tags: [phpstan.broker.dynamicMethodReturnTypeExtension]
                 errorFormatter.liaison:
-                    class: Kuleuven\Liaison\PHPStan\ContractFormatter
+                    class: Basteau\Liaison\PHPStan\ContractFormatter
 
             NEON;
     }

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison;
+namespace Basteau\Liaison;
 
 use InvalidArgumentException;
 use Symfony\Component\Filesystem\Path;

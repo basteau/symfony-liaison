@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests\Generation;
+namespace Basteau\Liaison\Tests\Generation;
 
-use Kuleuven\Liaison\Generation\ContractGenerator;
-use Kuleuven\Liaison\Liaison;
-use Kuleuven\Liaison\ProjectLayout;
+use Basteau\Liaison\Generation\ContractGenerator;
+use Basteau\Liaison\Liaison;
+use Basteau\Liaison\ProjectLayout;
 use LogicException;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\RedirectResponse;

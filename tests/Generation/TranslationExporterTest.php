@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests\Generation;
+namespace Basteau\Liaison\Tests\Generation;
 
+use Basteau\Liaison\Generation\TranslationExporter;
 use InvalidArgumentException;
-use Kuleuven\Liaison\Generation\TranslationExporter;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;

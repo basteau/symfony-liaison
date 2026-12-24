@@ -69,7 +69,7 @@ def prepare_fixture(work, php, composer):
     shutil.copytree(source / "frontend/pages", app / "frontend/pages")
     shutil.copy2(source / "composer.lock", app / "composer.lock")
     manifest = json.loads((source / "composer.json").read_text())
-    manifest["autoload"]["psr-4"]["Kuleuven\\Liaison\\"] = str(ROOT / "liaison/src") + "/"
+    manifest["autoload"]["psr-4"]["Basteau\\Liaison\\"] = str(ROOT / "liaison/src") + "/"
     manifest.pop("autoload-dev", None)
     manifest.setdefault("config", {})["autoloader-suffix"] = "LiaisonBenchmark"
     write(app / "composer.json", json.dumps(manifest, indent=2) + "\n")
@@ -132,7 +132,7 @@ final readonly class Dto{index:03d} {{
         write(app / f"src/Controller/Benchmark/Controller{index:03d}.php", fr"""<?php
 declare(strict_types=1);
 namespace App\Controller\Benchmark;
-use Kuleuven\Liaison\Liaison;
+use Basteau\Liaison\Liaison;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 {imports}

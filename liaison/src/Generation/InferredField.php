@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Generation;
+namespace Basteau\Liaison\Generation;
 
 use LogicException;
 

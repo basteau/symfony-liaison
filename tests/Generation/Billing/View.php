@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests\Generation\Billing;
+namespace Basteau\Liaison\Tests\Generation\Billing;
 
 final readonly class View
 {

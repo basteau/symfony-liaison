@@ -11,7 +11,7 @@ use App\Dto\SearchProjects;
 use App\Dto\SearchResults;
 use App\Dto\UpdatePreferences;
 use App\Projects;
-use Kuleuven\Liaison\Liaison;
+use Basteau\Liaison\Liaison;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\File\UploadedFile;

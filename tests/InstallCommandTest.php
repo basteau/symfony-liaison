@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests;
+namespace Basteau\Liaison\Tests;
 
-use Kuleuven\Liaison\InstallCommand;
-use Kuleuven\Liaison\ProjectLayout;
+use Basteau\Liaison\InstallCommand;
+use Basteau\Liaison\ProjectLayout;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;

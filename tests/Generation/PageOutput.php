@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests\Generation;
+namespace Basteau\Liaison\Tests\Generation;
 
 use SensitiveParameter;
 use Symfony\Component\Serializer\Attribute\Ignore;

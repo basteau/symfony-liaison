@@ -1,5 +1,5 @@
 {
-  "name": "@kuleuven/liaison-workspace",
+  "name": "@basteau/symfony-liaison-workspace",
   "private": true,
   "license": "MIT",
   "type": "module",

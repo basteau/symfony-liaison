@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests\Runtime;
+namespace Basteau\Liaison\Tests\Runtime;
 
-use Kuleuven\Liaison\Runtime\PageProps;
-use Kuleuven\Liaison\Runtime\Prop;
-use Kuleuven\Liaison\SharedProps;
+use Basteau\Liaison\Runtime\PageProps;
+use Basteau\Liaison\Runtime\Prop;
+use Basteau\Liaison\SharedProps;
 use LogicException;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;

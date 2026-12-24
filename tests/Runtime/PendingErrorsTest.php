@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests\Runtime;
+namespace Basteau\Liaison\Tests\Runtime;
 
-use Kuleuven\Liaison\Runtime\PageProps;
-use Kuleuven\Liaison\Runtime\PageSession;
-use Kuleuven\Liaison\Runtime\PendingErrors;
+use Basteau\Liaison\Runtime\PageProps;
+use Basteau\Liaison\Runtime\PageSession;
+use Basteau\Liaison\Runtime\PendingErrors;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Session\Session;

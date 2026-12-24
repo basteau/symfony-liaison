@@ -53,7 +53,7 @@ type Saved = ResponseOf<typeof preferences>
 
 ## PHP page API
 
-Inject `Kuleuven\Liaison\Liaison`. Use prop helpers at the top level of the props array.
+Inject `Basteau\Liaison\Liaison`. Use prop helpers at the top level of the props array.
 
 | Method | Behavior |
 | --- | --- |

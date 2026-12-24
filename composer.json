@@ -3,6 +3,9 @@
     "type": "symfony-bundle",
     "description": "Typed Inertia pages, forms and routes for Symfony and Vue",
     "license": "MIT",
+    "authors": [
+        { "name": "basteau" }
+    ],
     "require": {
         "php": "^8.4.1",
         "ext-tokenizer": "*",
@@ -42,12 +45,12 @@
     },
     "autoload": {
         "psr-4": {
-            "Kuleuven\\Liaison\\": "liaison/src/"
+            "Basteau\\Liaison\\": "liaison/src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Kuleuven\\Liaison\\Tests\\": "tests/"
+            "Basteau\\Liaison\\Tests\\": "tests/"
         }
     },
     "config": {

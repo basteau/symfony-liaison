@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Tests\Runtime;
+namespace Basteau\Liaison\Tests\Runtime;
 
-use Kuleuven\Liaison\Runtime\AssetVersion;
+use Basteau\Liaison\Runtime\AssetVersion;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 

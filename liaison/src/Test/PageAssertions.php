@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kuleuven\Liaison\Test;
+namespace Basteau\Liaison\Test;
 
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Response;
