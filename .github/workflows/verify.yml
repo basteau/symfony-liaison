@@ -46,9 +46,15 @@ jobs:
           php-version: "8.4"
           extensions: intl, pdo_sqlite, zip
           coverage: none
+      - &composer-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ runner.os }}-${{ github.job }}-${{ hashFiles('composer.lock', 'fixtures/app/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-${{ github.job }}-
       - run: composer update --no-interaction --no-progress
       - run: composer --working-dir=fixtures/app install --no-interaction --no-progress
-      - run: vendor/bin/phpunit
+      - run: vendor/bin/phpunit --fail-on-empty-test-suite
 
   workspace:
     runs-on: ubuntu-latest
@@ -60,13 +66,17 @@ jobs:
           php-version: "8.5"
           extensions: intl, pdo_sqlite, zip
           coverage: none
+      - *composer-cache
       - uses: actions/setup-node@v7
         with:
           node-version: "24.15.0"
       - uses: pnpm/action-setup@v6
+        with:
+          cache: true
       - run: pnpm install --frozen-lockfile
       - run: pnpm run setup
-      - run: pnpm run check
+      - name: Lint, build once and test PHP and Vue in parallel
+        run: pnpm run check
       - run: pnpm --dir fixtures/app exec playwright install --with-deps --only-shell chromium
       # Reuse the client built by pnpm run check. The fixture builds the SSR bundle.
       - run: pnpm --dir fixtures/app run test:browser
