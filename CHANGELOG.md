@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Configure local SSR with `ssr: true` or set `ssr.url` for a private service. `liaison:doctor` checks the client manifest and probes the renderer.
+- SSR bounds pending work, skips expired pages and falls back to browser rendering when the client and renderer builds differ.
+
 ## 0.3.0 (2026-12-24)
 
 The `basteau/symfony-liaison` package uses the `Basteau\Liaison` PHP namespace, `liaison:` configuration and `#liaison` frontend imports.

@@ -99,16 +99,57 @@ Switch the app and built assets together. Keep the previous release available fo
 
 ### Server rendering
 
-Install `symfony/http-client` and set `liaison.ssr: true`. After the client build, use the same generated files:
+SSR is optional. Symfony still handles authentication and resolves props. On the first GET it sends the page to a private node process. Vue hydrates the returned HTML. Inertia visits go straight to Symfony without a render call.
+
+Install `symfony/http-client` with composer. Build the client first, then run the following in the same build workspace. The SSR build embeds the fingerprint of `public/liaison/entrypoints.json`. If you move the manifest, point `ssrDefine()` in the vite config and `liaison.entrypoints_file` at the same file.
 
 ```sh
 pnpm --dir frontend run build:ssr
-pnpm --dir frontend run ssr
 ```
 
-Deploy `frontend/dist/ssr/` and the frontend package manifest with the renderer. Supervise the Node process and restart it on each release. Keep the listener private. `LIAISON_SSR_HOST` and `LIAISON_SSR_PORT` default to `127.0.0.1` and `13714`; match `liaison.ssr_url` to the renderer. If rendering fails or times out, Vue renders in the browser. Pass `ssr: false` to `render()` to skip a page.
+**Local renderer.** Set `liaison: { ssr: true }` and run `node frontend/dist/ssr/ssr.js` as a supervised process. No URL is needed when PHP and node share loopback, including inside an existing supervised container. Installing node alone doesn't start the renderer. The listener defaults to `127.0.0.1:13714` (`LIAISON_SSR_HOST`, `LIAISON_SSR_PORT`).
 
-The PHP timeout defaults to one second. The renderer serializes Vue renders because Inertia shares page state inside the process. If a render exceeds five seconds, the renderer rejects further renders until the original work finishes. If it never finishes, restart that worker and check the page's async setup. Monitor a rendered page as well as `/health`: the process can answer health checks while pages fall back to browser rendering.
+**Docker.** Prefer a separate renderer so it can restart independently. Build this image from the same release as the PHP app, with the project root as build context. Include both files below in the context even if `dist` is normally ignored.
+
+```dockerfile
+FROM node:24-alpine
+WORKDIR /app
+COPY frontend/package.json ./
+COPY frontend/dist/ssr/ ./dist/ssr/
+USER node
+CMD ["node", "dist/ssr/ssr.js"]
+```
+
+Add the private network to your existing app alongside its normal networks. Never publish the renderer port or route public traffic to it: it receives user data and returns trusted HTML.
+
+```yaml
+# compose.yaml
+services:
+  app:
+    networks: [default, rendering]
+  ssr:
+    image: my-app-ssr:${RELEASE}
+    environment:
+      LIAISON_SSR_HOST: 0.0.0.0
+    networks: [rendering]
+    restart: unless-stopped
+networks:
+  rendering:
+    internal: true
+```
+
+```yaml
+# config/packages/liaison.yaml
+liaison:
+  ssr:
+    url: 'http://ssr:13714'
+```
+
+Setting `url` enables SSR. Pass `ssr: false` to `render()` to skip a page, or set `ssr.enabled: false` and opt in with `ssr: true` on selected pages. Only the PHP app needs the public [trusted proxy configuration](https://symfony.com/doc/current/deployment/proxies.html). If the proxy strips `/team`, it must supply the prefix to Symfony, for example via a trusted `X-Forwarded-Prefix`. Preserve the public host, scheme, port, cookies, inertia headers and 303/409 responses. Trust only known proxies and headers they overwrite.
+
+**Verify a release.** Run `APP_ENV=prod php bin/console liaison:doctor` from the PHP app. It checks the manifest and, when enabled, renders a built-in Vue page and checks the fingerprint. Use `--ssr` for opt-in pages. Failures exit nonzero. Generated sources aren't required at runtime. Also check an actual application page through the proxy for `data-server-rendered` in the response HTML. The renderer's private `/health` only checks liveness.
+
+**Failure behavior.** A mismatched build, full queue or failed render logs a warning with the component and elapsed time. Vue renders in the browser instead. Each worker admits 16 requests including the active render, then rejects excess work. It serializes renders to isolate users and skips expired work. Keep clocks synchronized across hosts: `ssr.timeout` gives PHP and node one shared deadline (default one second). A timed-out async render blocks new renders until it settles. After five more seconds the worker exits for its supervisor to restart. Keep the PHP app available during renderer restarts.
 
 ## Troubleshooting
 

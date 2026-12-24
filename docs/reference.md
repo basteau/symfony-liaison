@@ -15,9 +15,10 @@ All options are under `liaison` in `config/packages/liaison.yaml`.
 | `entrypoints_file` | `%kernel.project_dir%/public/liaison/entrypoints.json` | Absolute Reprise manifest path |
 | `csrf_id` | unset | Override the default same-origin strategy with Symfony's token manager and this token ID |
 | `error_page` | unset | Vue error component receiving `status` outside debug mode |
-| `ssr` | `false` | Server rendering for initial GET requests |
-| `ssr_url` | `http://127.0.0.1:13714` | Private renderer address |
-| `ssr_timeout` | `1.0` | Timeout in seconds |
+| `ssr` | `false` | Set `true` for a local renderer or supply the settings below. [Deployment guide](integration.md#server-rendering) |
+| `ssr.enabled` | `true` when configured | Render initial GET requests by default. Set `false` for opt-in pages. |
+| `ssr.url` | `http://127.0.0.1:13714` | Private renderer origin, without `/render` |
+| `ssr.timeout` | `1.0` | Total time budget in seconds, including queueing (minimum `0.01`) |
 
 `liaison:install` creates missing frontend files. `liaison:generate` owns `<frontend_dir>/generated/`. `#liaison` resolves to `generated/liaison.ts`; `#liaison/*` resolves to `generated/*.ts` with the **full** PHP namespace. The Vite plugin's `projectDir` points to Symfony, `watch` lists project-relative roots, `generatedDir` is relative to Vite and `command` defaults to Node running the `generate` script.
 
