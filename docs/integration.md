@@ -93,7 +93,9 @@ APP_ENV=prod APP_DEBUG=0 pnpm --dir frontend run build
 
 The build needs PHPStan and the Composer package, including its Vite plugin. Key build caches on both lockfiles. Generation mirrors the package's `frontend/runtime/*.ts` except `vite.ts` into `frontend/generated/runtime/`; Vite imports its plugin directly from Composer's vendor directory. Don't install npm dependencies in `vendor/`.
 
-Deploy the matching app and `public/liaison/` including `entrypoints.json`, with PHP production dependencies (`composer install --no-dev` in the runtime stage). Don't regenerate on the server. Keep incompatible builds isolated: the scaffold doesn't empty an existing asset directory.
+Deploy the matching app and `public/liaison/` including `entrypoints.json`. Use a clean runtime stage with `APP_ENV=prod APP_DEBUG=0 composer install --no-dev --optimize-autoloader`. Don't copy development caches, `node_modules` or generated TypeScript into the runtime, and don't regenerate on the server. In `prod`, Liaison rejects manifests pointing to a Vite development server.
+
+Switch the app and built assets together. Keep the previous release available for rollback and retain its hashed chunks while old tabs may still request them. Before directing traffic to a new release, load a page through the real proxy, check that its scripts load, verify `Cache-Control: private, no-store` and `Vary: X-Inertia`, then follow an Inertia link and submit a form with invalid and valid data using a test account.
 
 ### Server rendering
 
@@ -105,6 +107,8 @@ pnpm --dir frontend run ssr
 ```
 
 Deploy `frontend/dist/ssr/` and the frontend package manifest with the renderer. Supervise the Node process and restart it on each release. Keep the listener private. `LIAISON_SSR_HOST` and `LIAISON_SSR_PORT` default to `127.0.0.1` and `13714`; match `liaison.ssr_url` to the renderer. If rendering fails or times out, Vue renders in the browser. Pass `ssr: false` to `render()` to skip a page.
+
+The PHP timeout defaults to one second. The renderer serializes Vue renders because Inertia shares page state inside the process. If a render exceeds five seconds, the renderer rejects further renders until the original work finishes. If it never finishes, restart that worker and check the page's async setup. Monitor a rendered page as well as `/health`: the process can answer health checks while pages fall back to browser rendering.
 
 ## Troubleshooting
 

@@ -1,0 +1,15 @@
+/.gitattributes export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/CONTRIBUTING.md export-ignore
+/composer.lock export-ignore
+/devenv.* export-ignore
+/fixtures export-ignore
+/mago.toml export-ignore
+/oxfmt.config.ts export-ignore
+/oxlint.config.ts export-ignore
+/package.json export-ignore
+/phpunit.xml.dist export-ignore
+/pnpm-*.yaml export-ignore
+/scripts export-ignore
+/tests export-ignore
