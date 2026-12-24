@@ -17,22 +17,25 @@ final readonly class ProjectLayout
     /**
      * @param list<string> $dtos
      * @param list<string> $pages
+     * @param list<string> $analysis
+     * @param null|array{domains: non-empty-list<string>, keys_patterns: non-empty-list<string>} $translations
      */
     public function __construct(
         public string $frontend = 'frontend',
         public array $dtos = [],
         array $pages = [],
-        public bool $translations = false,
+        public ?array $translations = null,
+        public array $analysis = ['src'],
     ) {
         $this->generated = "$frontend/generated";
         $this->pages = $pages ?: ["$frontend/pages"];
         self::check($frontend, 'frontend_dir', '~^[\w@. -]+$~Du');
-        foreach (['page_dirs' => $this->pages, 'dto_dirs' => $dtos] as $option => $dirs) {
+        foreach (['page_dirs' => $this->pages, 'dto_dirs' => $dtos, 'analysis_dirs' => $analysis] as $option => $dirs) {
             foreach ($dirs as $dir) {
                 self::check($dir, $option, '~^(?!.*\*\*)[\w@. *-]+$~Du');
                 if (Path::isBasePath(strtolower($this->generated), strtolower($dir))) {
                     throw new InvalidArgumentException(
-                        "Move '$dir' out of $this->generated. Liaison deletes other files there.",
+                        "Move '$dir' out of $this->generated. Keep sources separate from generated files.",
                     );
                 }
             }
