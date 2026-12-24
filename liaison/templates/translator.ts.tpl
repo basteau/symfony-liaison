@@ -32,8 +32,8 @@ type TranslationArgs<P> = [P] extends [NoParametersType]
   : [parameters: P];
 
 type Translate<D extends string> = <K extends KeysIn<D>>(
-  id: K & Single<K>,
-  ...args: TranslationArgs<
+  id: K,
+  ...args: true extends IsUnion<K> ? [never] : TranslationArgs<
     ParametersOf<
       Catalog[NoInfer<K>],
       Extract<DomainsOf<Catalog[NoInfer<K>]>, D | `${D}+intl-icu`>
@@ -66,7 +66,8 @@ export const createTrans = async (locale: string) => {
 
 export function useTranslator(): { trans: Translate<"messages"> };
 export function useTranslator<D extends Domain>(
-  domain: D & Single<D>
+  domain: D,
+  ...guard: true extends IsUnion<D> ? [never] : []
 ): { trans: Translate<D> };
 export function useTranslator(domain?: Domain) {
   const { trans } = useContext();
