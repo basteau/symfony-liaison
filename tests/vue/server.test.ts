@@ -49,7 +49,7 @@ describe("Vue server rendering", () => {
     expect(second.body).toContain("<p>Two</p>");
   });
 
-  it("releases the queue when a page never finishes rendering", async ({
+  it("rejects queued renders until timed-out setup actually settles", async ({
     onTestFinished,
   }) => {
     vi.useFakeTimers();
@@ -57,10 +57,19 @@ describe("Vue server rendering", () => {
       vi.useRealTimers();
     });
 
-    const { promise: never } = Promise.withResolvers<() => null>();
+    const gate = Promise.withResolvers<null>();
+    const observed = vi.fn<(label: string) => void>();
 
     // SAFETY: Model the default SFC exports returned by the Vite page glob.
-    const stuck = defineComponent({ setup: () => never }) as DefineComponent;
+    const stuck = defineComponent({
+      async setup() {
+        const current = usePage<{ label: string }>();
+        await gate.promise;
+        observed(current.props.label);
+
+        return () => null;
+      },
+    }) as DefineComponent;
 
     // SAFETY: See above.
     const show = defineComponent({
@@ -81,13 +90,23 @@ describe("Vue server rendering", () => {
       component: "Stuck",
     }).catch(String);
 
-    const next = renderPage(options, page("Next"));
+    const next = renderPage(options, page("Next")).catch(String);
     await vi.advanceTimersByTimeAsync(5000);
     await expect(failure).resolves.toContain(
       "Stuck.vue did not finish rendering"
     );
-    await expect(next).resolves.toMatchObject({
-      body: expect.stringContaining("<p>Ready</p>"),
-    });
+    await expect(next).resolves.toContain("previous render");
+    await expect(renderPage(options, page("Later"))).rejects.toThrow(
+      "previous render"
+    );
+
+    gate.resolve(null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(observed).toHaveBeenCalledWith("Stuck");
+    await expect(renderPage(options, page("Recovered"))).resolves.toMatchObject(
+      {
+        body: expect.stringContaining("<p>Ready</p>"),
+      }
+    );
   });
 });
