@@ -23,6 +23,10 @@ cd "$work/app"
 composer config repositories.liaison '{"type":"path","url":"../package","options":{"symlink":false}}'
 composer require 'basteau/symfony-liaison:@dev' --no-progress
 composer require --dev 'phpstan/phpstan:^2.4.1' --no-progress
+port=$(php -r 'echo explode(":", stream_socket_get_name(stream_socket_server("tcp://127.0.0.1:0"), false))[1];')
+if [[ $ui == ui/web ]]; then
+    composer require symfony/http-client --no-progress
+fi
 php -r 'require "vendor/autoload.php"; echo Symfony\Component\HttpKernel\Kernel::VERSION;' | grep -F "$branch."
 php <<'PHP'
 <?php
@@ -45,6 +49,9 @@ liaison:
     frontend_dir: $ui
     page_dirs: [$ui/pages, 'modules/*/UI/Pages']
 YAML
+if [[ $ui == ui/web ]]; then
+    printf '    ssr: true\n    ssr_url: "http://127.0.0.1:%s"\n' "$port" >> config/packages/liaison.yaml
+fi
 # Vue resolves defineProps imports from the nearest tsconfig to the external SFC.
 printf '{"extends":"../%s/tsconfig.json"}\n' "$ui" > modules/tsconfig.json
 cat > modules/Catalog/UI/Pages/Show.vue <<'VUE'
@@ -85,6 +92,7 @@ grep -Fq "+++ $ui/liaison.ts" ../conflict
 sha256sum --check ../host
 
 pnpm --dir "$ui" install --no-frozen-lockfile
+export APP_ENV=prod APP_DEBUG=0
 pnpm --dir "$ui" run build
 test -s public/liaison/entrypoints.json
 test -s "$ui/generated/App/Controller/CatalogController.ts"
@@ -93,12 +101,14 @@ pnpm --dir "$ui" run build:ssr
 test -s "$ui/dist/ssr/ssr.js"
 
 # Deploy the built assets with a fresh production vendor tree, without generation.
-export APP_ENV=prod APP_DEBUG=0
-rm -rf vendor var/cache "$ui/node_modules"
+rm -rf vendor var/cache "$ui/node_modules" "$ui/generated"
 composer install --no-dev --no-progress --optimize-autoloader
 test ! -e vendor/bin/phpstan
 test ! -e vendor/basteau/symfony-liaison/frontend/node_modules
 sha256sum --check ../host
+LIAISON_SSR_PORT=$port node "$ui/dist/ssr/ssr.js" &
+ssr=$!
+curl --fail --silent --retry 10 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$port/health" > /dev/null
 php <<'PHP'
 <?php
 require 'vendor/autoload.php';
@@ -108,12 +118,20 @@ $response = $kernel->handle(Symfony\Component\HttpFoundation\Request::create('/c
 if (!$response->isOk() || !preg_match('~<script[^>]+data-page="app"[^>]*>(.*?)</script>~s', $response->getContent(), $matches)) {
     throw new RuntimeException('Expected the production Inertia page.');
 }
+if (!$response->headers->hasCacheControlDirective('no-store') || !in_array('X-Inertia', $response->getVary(), true)) {
+    throw new RuntimeException('The production response must not be shared between visits.');
+}
+$page = json_decode($matches[1], true, flags: JSON_THROW_ON_ERROR);
+if ($page['props']['name'] !== 'Ada' || !str_starts_with($page['version'], hash_file('sha256', 'public/liaison/entrypoints.json').':')) {
+    throw new RuntimeException('Expected the current props and production asset version.');
+}
 file_put_contents('../page.json', $matches[1]);
 file_put_contents('../page.html', $response->getContent());
 PHP
 grep -q 'src="/liaison/liaison-' ../page.html
-port=$(php -r 'echo explode(":", stream_socket_get_name(stream_socket_server("tcp://127.0.0.1:0"), false))[1];')
-LIAISON_SSR_PORT=$port node "$ui/dist/ssr/ssr.js" &
-ssr=$!
-curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 \
-    --json @../page.json "http://127.0.0.1:$port/render" | grep -q 'Catalog module: Ada'
+if [[ $ui == ui/web ]]; then
+    grep -q 'Catalog module: Ada' ../page.html
+else
+    grep -q '<div id="app"></div>' ../page.html
+    curl --fail --silent --show-error --json @../page.json "http://127.0.0.1:$port/render" | grep -q 'Catalog module: Ada'
+fi
