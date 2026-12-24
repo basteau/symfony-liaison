@@ -23,4 +23,4 @@ The `basteau/symfony-liaison` Composer package supplies the bundle, generator an
 
 Requires PHP `^8.4.1` and Symfony `^7.4` or `^8.2`. Builds use PHPStan, Node.js and the application's frontend dependencies. Production needs Node.js only for optional server rendering.
 
-[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+[Contributing](https://github.com/basteau/symfony-liaison/blob/main/CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

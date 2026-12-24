@@ -1,15 +1,18 @@
 # Getting started
 
-These steps assume a Symfony `^7.4` or `^8.2` app with attribute routes, PHP `^8.4.1`, Composer 2, Node.js `^24.15.0` or `>=26`, and pnpm. Run commands from the Symfony project root.
+These steps assume a Symfony `^7.4` or `^8.2` app with attribute routes, PHP `^8.4.1`, Composer 2, Node.js `^24.15.0` or `>=26`, and a patched pnpm 12 (`12.10.0` or newer). Run commands from the Symfony project root.
 
 ## Install the bundle
 
-Until a release is available, use the git repository directly. Run `composer config repositories.liaison vcs https://github.com/basteau/symfony-liaison` and use `basteau/symfony-liaison:dev-main` in the first command below. Commit the resolved lockfile.
+The current bundle is on `main`. Give Composer read access to the private repository locally and in CI. Keep credentials outside the project, for example in Composer's global auth file or a masked `COMPOSER_AUTH` secret.
 
 ```sh
-composer require basteau/symfony-liaison
+composer config repositories.liaison vcs https://github.com/basteau/symfony-liaison
+composer require basteau/symfony-liaison:dev-main
 composer require --dev 'phpstan/phpstan:^2.4.1'
 ```
+
+Commit `composer.lock` to pin the exact revision. Deploy with `composer install`, not `composer update`. Review changes to the locked revision before rolling them out.
 
 If Flex didn't register Liaison, add this entry to the array in `config/bundles.php`:
 
