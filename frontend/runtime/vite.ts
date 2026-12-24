@@ -3,90 +3,204 @@ import type { ExecFileException } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import type { Plugin } from "vite";
-import { normalizePath } from "vite";
-
 const run = promisify(execFile);
+const normalizePath = (file: string) => file.replaceAll("\\", "/");
+
+// Structural types deliberately avoid resolving Vite from the Composer vendor
+// directory, both when loading this file and when the host runs vue-tsc.
+interface LiaisonServer {
+  config: { root: string; logger: { error: (message: string) => void } };
+  watcher: {
+    add: (paths: string[]) => void;
+    on: (event: "all", listener: (event: string, file: string) => void) => void;
+    off: (
+      event: "all",
+      listener: (event: string, file: string) => void
+    ) => void;
+  };
+  ws: {
+    send: (
+      payload:
+        | { type: "error"; err: { message: string; stack: string } }
+        | { type: "full-reload" }
+    ) => void;
+    on: (event: "connection", listener: () => void) => void;
+    off: (event: "connection", listener: () => void) => void;
+  };
+}
 
 interface WatchOptions {
   projectDir?: string;
+  /** Project-relative roots or single-segment globs. Include custom Twig roots here. */
   watch?: string[];
+  /** Relative to the Vite root. Never watch the generation output itself. */
+  generatedDir?: string;
   command?: [string, ...string[]];
 }
 
 export const liaison = ({
   projectDir = "..",
-  watch = ["src", "config", "translations"],
+  watch = [
+    "src",
+    "config",
+    "templates",
+    "translations",
+    "modules",
+    "composer.json",
+    "composer.lock",
+    "phpstan.neon",
+    "phpstan.neon.dist",
+    "bin/console",
+    "vendor/basteau/symfony-liaison",
+  ],
+  generatedDir = "generated",
   command = [process.execPath, "--run", "generate"],
-}: WatchOptions = {}): Plugin => ({
-  name: "symfony-liaison",
-  apply: "serve",
-  configureServer({ config, watcher, ws }) {
-    const roots = watch.map((dir) =>
-      normalizePath(path.resolve(config.root, projectDir, dir))
-    );
+}: WatchOptions = {}) => {
+  let dispose: (() => Promise<void>) | undefined;
 
-    watcher.add(roots);
-    let running = false;
-    let pending = false;
-    let failure: string | undefined;
+  return {
+    name: "symfony-liaison",
+    config(config: { root?: string }) {
+      const generated = normalizePath(
+        path.resolve(config.root ?? process.cwd(), generatedDir)
+      );
 
-    const showFailure = () => {
-      if (failure) {
-        ws.send({ type: "error", err: { message: failure, stack: "" } });
-      }
-    };
+      return {
+        resolve: {
+          alias: [
+            {
+              find: "#liaison-runtime",
+              replacement: `${generated}/runtime/index.ts`,
+            },
+            {
+              find: "#liaison-server",
+              replacement: `${generated}/runtime/server.ts`,
+            },
+            {
+              find: /^#liaison\/(?<module>.+)$/u,
+              replacement: `${generated}/$1.ts`,
+            },
+            { find: "#liaison", replacement: `${generated}/liaison.ts` },
+          ],
+          dedupe: [
+            "vue",
+            "@inertiajs/core",
+            "@inertiajs/vue3",
+            "@symfony/ux-router",
+            "@symfony/ux-translator",
+          ],
+        },
+      };
+    },
+    configureServer({ config, watcher, ws }: LiaisonServer) {
+      // Chokidar does not expand globs. Watch the stable parent, including modules
+      // that do not exist yet, and let generation apply the configured patterns.
+      const roots = [
+        ...watch.map((dir) =>
+          normalizePath(
+            path.resolve(config.root, projectDir, dir.split("*")[0] || ".")
+          ).replace(/\/$/u, "")
+        ),
+        ...[
+          "package.json",
+          "pnpm-lock.yaml",
+          "package-lock.json",
+          "yarn.lock",
+          "vite.config.mts",
+          "tsconfig.json",
+        ].map((file) => normalizePath(path.resolve(config.root, file))),
+      ];
 
-    // A reload removes the overlay, so show the error again until it is fixed.
-    ws.on("connection", showFailure);
+      const generated = normalizePath(path.resolve(config.root, generatedDir));
 
-    // Coalesce edits made while generation is running.
-    const generate = async (): Promise<void> => {
-      if (running) {
-        pending = true;
+      watcher.add(roots);
+      let running: Promise<void> | undefined;
+      let pending = false;
+      let closed = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let failure: string | undefined;
 
-        return;
-      }
-
-      running = true;
-
-      try {
-        await run(command[0], command.slice(1), { cwd: config.root });
-
+      const showFailure = () => {
         if (failure) {
-          // Remove the overlay, also when the types are the same as before the error.
-          ws.send({ type: "full-reload" });
+          ws.send({ type: "error", err: { message: failure, stack: "" } });
+        }
+      };
+
+      // A reload removes the overlay, so show it again until generation recovers.
+      ws.on("connection", showFailure);
+
+      const generate = async (): Promise<void> => {
+        try {
+          await run(command[0], command.slice(1), { cwd: config.root });
+
+          if (!closed && failure) {
+            ws.send({ type: "full-reload" });
+          }
+
+          failure = undefined;
+        } catch (error) {
+          // SAFETY: execFile rejects with output, or only a message for a missing command.
+          const { stderr, message: fallback } = error as ExecFileException;
+          failure = `Liaison could not generate the TypeScript files.\n${stderr || fallback}`;
+
+          if (!closed) {
+            config.logger.error(failure);
+            showFailure();
+          }
+        }
+      };
+
+      const start = () => {
+        if (closed) {
+          return;
         }
 
-        failure = undefined;
-      } catch (error) {
-        // SAFETY: execFile rejects with the command's output, or without it when the command is missing.
-        const { stderr, message: fallback } = error as ExecFileException;
+        if (running) {
+          pending = true;
 
-        failure = `Liaison could not generate the TypeScript files.\n${stderr || fallback}`;
-        config.logger.error(failure);
-        showFailure();
-      }
+          return;
+        }
 
-      running = false;
+        running = generate().finally(() => {
+          running = undefined;
 
-      if (pending) {
-        pending = false;
-        void generate();
-      }
-    };
+          if (pending) {
+            pending = false;
+            start();
+          }
+        });
+      };
 
-    watcher.on("all", (event, file) => {
-      const absolute = normalizePath(path.resolve(config.root, file));
+      const changed = (_event: string, file: string) => {
+        const absolute = normalizePath(path.resolve(config.root, file));
 
-      if (
-        event !== "addDir" &&
-        event !== "unlinkDir" &&
-        roots.some((root) => absolute.startsWith(`${root}/`)) &&
-        !absolute.endsWith("/config/reference.php")
-      ) {
-        void generate();
-      }
-    });
-  },
-});
+        if (
+          absolute === generated ||
+          absolute.startsWith(`${generated}/`) ||
+          absolute.endsWith("/config/reference.php") ||
+          absolute
+            .split("/")
+            .some((part) => part === "node_modules" || part === ".git") ||
+          !roots.some(
+            (root) => absolute === root || absolute.startsWith(`${root}/`)
+          )
+        ) {
+          return;
+        }
+
+        clearTimeout(timer);
+        timer = setTimeout(start, 40);
+      };
+
+      watcher.on("all", changed);
+      dispose = async () => {
+        closed = true;
+        clearTimeout(timer);
+        watcher.off("all", changed);
+        ws.off("connection", showFailure);
+        await running;
+      };
+    },
+    closeBundle: () => dispose?.(),
+  };
+};

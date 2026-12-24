@@ -7,6 +7,18 @@
     "moduleResolution": "Bundler",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node", "vite/client"],
+    "paths": {
+      "#liaison": ["./generated/liaison.ts"],
+      "#liaison/*": ["./generated/*.ts"],
+      "#liaison-runtime": ["./generated/runtime/index.ts"],
+      "#liaison-server": ["./generated/runtime/server.ts"],
+      "vue": ["./node_modules/vue"],
+      "vue/*": ["./node_modules/vue/*"],
+      "@inertiajs/core": ["./node_modules/@inertiajs/core"],
+      "@inertiajs/vue3": ["./node_modules/@inertiajs/vue3"],
+      "@symfony/ux-router": ["./node_modules/@symfony/ux-router"],
+      "@symfony/ux-translator": ["./node_modules/@symfony/ux-translator"]
+    },
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true
