@@ -25,18 +25,16 @@ final class EndpointTypes
         $name = $family->name;
         $query = $body = 'undefined';
         $mapping = $transport->input;
-        $parameter = $mapping?->parameter;
-        if ($parameter !== null) {
-            $type = $parameter->getType();
-            $class = $type instanceof ReflectionNamedType ? $type->getName() : '';
-            if (!class_exists($class)) {
-                throw new LogicException("$name: give {$parameter->name} a concrete input DTO.");
-            }
-            $alias = $types->dto($class, $module, true);
+        if ($mapping?->query) {
+            $query = self::query($mapping->query, $types, $module);
+        } elseif ($mapping?->dto !== null) {
+            $alias = $types->dto($mapping->dto, $module, true) . ($mapping->list ? '[]' : '');
             $input = $mapping->key === null ? $alias : '{ ' . TypeModule::field($mapping->key, $alias) . ' }';
+            if ($mapping->optional && !$mapping->files) {
+                $input .= ' | undefined';
+            }
             if ($verb === 'get') {
-                $query =
-                    $input . ($parameter->allowsNull() || $parameter->isDefaultValueAvailable() ? ' | undefined' : '');
+                $query = $input;
             } else {
                 $body = $input;
             }
@@ -57,6 +55,27 @@ final class EndpointTypes
         $params = self::parameters($family, $types, $module);
 
         return "$params, $query, $body, $result";
+    }
+
+    /** @param non-empty-array<string, ReflectionParameter> $query */
+    private static function query(array $query, TypeScript $types, TypeModule $module): string
+    {
+        $fields = [];
+        $optional = true;
+        foreach ($query as $name => $parameter) {
+            $native = ltrim((string) $parameter->getType(), '?');
+            $type = match (true) {
+                is_subclass_of($native, BackedEnum::class) => $types->dto($native, $module),
+                $native === 'string' => 'string',
+                $native === 'bool' => 'boolean',
+                default => 'number',
+            };
+            $omit = $parameter->allowsNull() || $parameter->isDefaultValueAvailable();
+            $optional = $optional && $omit;
+            $fields[] = TypeModule::field($name, $type, $omit);
+        }
+
+        return '{ ' . implode('; ', $fields) . ' }' . ($optional ? ' | undefined' : '');
     }
 
     /** @param non-empty-array<string, ReflectionParameter> $files */
@@ -86,7 +105,11 @@ final class EndpointTypes
     {
         $parameters = [];
         $parameterTypes = [];
+        $variables = RouteFamily::variables($family->route);
         foreach ($family->controller->getParameters() as $parameter) {
+            if (!isset($variables[$parameter->name])) {
+                continue;
+            }
             $type = $parameter->getType();
             $class = $type instanceof ReflectionNamedType ? $type->getName() : '';
             if ($class === 'int') {
@@ -95,7 +118,6 @@ final class EndpointTypes
                 $parameterTypes[$parameter->name] = $types->dto($class, $module);
             }
         }
-        $variables = RouteFamily::variables($family->route);
         foreach ($variables as $variable => $optional) {
             $parameters[] = TypeModule::field($variable, $parameterTypes[$variable] ?? 'string', $optional);
         }

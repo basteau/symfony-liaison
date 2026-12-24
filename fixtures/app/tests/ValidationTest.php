@@ -6,6 +6,54 @@ namespace App\Tests;
 
 final class ValidationTest extends FixtureTestCase
 {
+    public function testSymfonyResolvesAndValidatesQueryParameters(): void
+    {
+        $client = self::signIn();
+        $client->request('GET', '/edge/query?sort-by=desc');
+        self::assertSame(['desc', null, 1, true], self::payload($client));
+        $client->request('GET', '/edge/query?sort-by=asc&score=1.5&page=2&active=0');
+        self::assertSame(['asc', 1.5, 2, false], self::payload($client));
+        foreach (['', 'sort-by=invalid', 'sort-by=asc&page=invalid'] as $query) {
+            $client->request('GET', '/edge/query?' . $query);
+            self::assertResponseStatusCodeSame(404);
+        }
+
+        $client->request('GET', '/edge/filter?filter[name]=');
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(['filter.name' => ['Enter a project name.']], self::payload($client)['errors']);
+    }
+
+    public function testJsonListsKeepEmptyArraysAndIndexedWireErrors(): void
+    {
+        $client = self::signIn();
+        $headers = self::writeHeaders($client);
+        $item = ['team_members' => [['email' => 'a@example.org']]];
+        foreach ([[], [$item]] as $items) {
+            $client->jsonRequest('POST', '/edge/batch', $items, $headers);
+            self::assertResponseIsSuccessful();
+            self::assertSame((string) count($items), $client->getResponse()->getContent());
+        }
+        foreach (['', [], null] as $invalid) {
+            $client->jsonRequest('POST', '/edge/batch', [$item, ['team_members' => [['email' => $invalid]]]], $headers);
+            self::assertResponseStatusCodeSame(422);
+            $errors = self::payload($client)['errors'];
+            self::assertIsArray($errors);
+            self::assertSame(['1.team_members.0.email'], array_keys($errors));
+        }
+    }
+
+    public function testOmittedBodyUsesTheArgumentDefaultOrNull(): void
+    {
+        $client = self::signIn();
+        $headers = self::writeHeaders($client);
+        $client->request('POST', '/edge/default', server: $headers);
+        self::assertSame(['name' => 'default'], self::payload($client));
+        $client->request('POST', '/edge/nullable', server: $headers);
+        self::assertResponseStatusCodeSame(204);
+        $client->jsonRequest('POST', '/edge/nullable', ['name' => 'chosen'], $headers);
+        self::assertSame(['name' => 'chosen'], self::payload($client));
+    }
+
     public function testNestedRenamedValidationErrorsAreBaggedOnceAndSurviveOtherFormsAndPages(): void
     {
         $client = self::signIn();

@@ -9,6 +9,8 @@ use Basteau\Liaison\Liaison;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Attribute\MapUploadedFile;
 use Symfony\Component\Routing\Attribute\Route;
@@ -36,6 +38,45 @@ final class EdgeController
     #[Route('/ping', methods: ['POST'], format: 'json')]
     public function ping(): void {}
 
+    /** @return array{string, ?float, int, bool} */
+    #[Route('/query', methods: ['GET'], format: 'json')]
+    public function query(
+        #[MapQueryParameter(name: 'sort-by')]
+        SortOrder $order,
+        #[MapQueryParameter]
+        ?float $score,
+        #[MapQueryParameter]
+        int $page = 1,
+        #[MapQueryParameter]
+        bool $active = true,
+    ): array {
+        return [$order->value, $score, $page, $active];
+    }
+
+    #[Route('/filter', methods: ['GET'], format: 'json')]
+    public function filter(#[MapQueryString(key: 'filter')] ?RenameProject $filter): ?RenameProject
+    {
+        return $filter;
+    }
+
+    #[Route('/batch', methods: ['POST'], format: 'json')]
+    public function batch(#[MapRequestPayload(type: ValidationInput::class)] array $items): int
+    {
+        return count($items);
+    }
+
+    #[Route('/default', methods: ['POST'], format: 'json')]
+    public function fallback(#[MapRequestPayload] RenameProject $input = new RenameProject('default')): RenameProject
+    {
+        return $input;
+    }
+
+    #[Route('/nullable', methods: ['POST'], format: 'json')]
+    public function nullable(#[MapRequestPayload] ?RenameProject $input): ?RenameProject
+    {
+        return $input;
+    }
+
     #[Route('/photo', methods: ['POST'])]
     public function photo(
         #[MapRequestPayload]
@@ -60,4 +101,10 @@ final class EdgeController
     {
         return new RedirectResponse('/projects');
     }
+}
+
+enum SortOrder: string
+{
+    case Ascending = 'asc';
+    case Descending = 'desc';
 }

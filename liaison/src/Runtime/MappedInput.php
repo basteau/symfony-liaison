@@ -4,79 +4,117 @@ declare(strict_types=1);
 
 namespace Basteau\Liaison\Runtime;
 
+use ReflectionClass;
 use ReflectionFunctionAbstract;
 use ReflectionNamedType;
 use ReflectionParameter;
+use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Attribute\MapUploadedFile;
-use Symfony\Component\TypeInfo\Exception\ExceptionInterface;
 use Symfony\Component\TypeInfo\Type;
-use Symfony\Component\TypeInfo\TypeResolver\TypeResolver;
 
 /** @internal The same input shape drives generated requests and field error paths. */
 final readonly class MappedInput
 {
-    /** @param array<string, ReflectionParameter> $files Uploads by form field. */
+    /**
+     * @param array<string, ReflectionParameter> $files Uploads by form field.
+     * @param array<string, ReflectionParameter> $query Scalars by query key.
+     * @param class-string|null $dto
+     */
     private function __construct(
-        public ?ReflectionParameter $parameter,
-        public ?string $key,
         public array $files,
+        public array $query,
+        public ?string $dto = null,
+        public ?string $key = null,
+        public bool $list = false,
+        public bool $optional = false,
     ) {}
 
     /** Retain the declared DTO shape even when deserialization could not construct it. */
     public function type(): ?Type
     {
-        if ($this->parameter === null) {
+        if ($this->dto === null) {
             return null;
         }
-        $payload = $this->parameter->getAttributes(MapRequestPayload::class)[0] ?? null;
-        $item = $payload?->newInstance()->type;
-        try {
-            $resolver = TypeResolver::create();
-            $native = $this->parameter->getType();
-            if (
-                $item !== null
-                && (
-                    $this->parameter->isVariadic()
-                    || $native instanceof ReflectionNamedType
-                    && $native->getName() === 'array'
-                )
-            ) {
-                return Type::list($resolver->resolve($item));
-            }
-            $type = $resolver->resolve($this->parameter);
+        $type = Type::object($this->dto);
 
-            return $this->parameter->isVariadic() ? Type::list($type) : $type;
-        } catch (ExceptionInterface) {
-            return null;
-        }
+        return $this->list ? Type::list($type) : $type;
     }
 
-    /** Null means no mapping; false means Symfony must handle ambiguous inputs itself. */
-    public static function forController(ReflectionFunctionAbstract $controller, string $method): self|false|null
+    /** Null means no mapping; a diagnostic leaves resolution entirely to Symfony. */
+    public static function forController(ReflectionFunctionAbstract $controller, string $method): self|string|null
     {
         $get = in_array(strtolower($method), ['get', 'head'], true);
-        $mapped = $key = null;
-        $files = [];
+        $dto = null;
+        $fields = [];
         foreach ($controller->getParameters() as $parameter) {
-            $query = $parameter->getAttributes(MapQueryString::class)[0] ?? null;
-            $body = $parameter->getAttributes(MapRequestPayload::class)[0] ?? null;
-            $file = $parameter->getAttributes(MapUploadedFile::class)[0] ?? null;
-            if ($get ? $body || $file : $query) {
-                return false;
+            $map = InputMapping::attribute($parameter, $get);
+            if ($map === null) {
+                continue;
             }
-            if ($file) {
-                $files[$file->newInstance()->name ?? $parameter->name] = $parameter;
-            } elseif ($query || $body) {
-                if ($mapped !== null) {
-                    return false;
+            if (is_string($map)) {
+                return $map;
+            }
+            if ($map instanceof MapQueryParameter || $map instanceof MapUploadedFile) {
+                $name = $map->name ?? $parameter->name;
+                if (isset($fields[$name])) {
+                    return 'Use distinct input field names.';
                 }
-                $mapped = $parameter;
-                $key = $query?->newInstance()->key;
+                $fields[$name] = $parameter;
+            } elseif ($dto !== null) {
+                return 'Map only one input DTO.';
+            } else {
+                $dto = [$parameter, $map];
             }
         }
 
-        return $mapped || $files ? new self($mapped, $key, $files) : null;
+        if ($dto === null) {
+            if (!$fields) {
+                return null;
+            }
+            return $get ? new self([], $fields) : new self($fields, []);
+        }
+        if ($get && $fields !== []) {
+            return 'Use either MapQueryString or MapQueryParameter, not both.';
+        }
+
+        return self::mappedDto($dto[0], $dto[1], $fields);
+    }
+
+    /** @param array<string, ReflectionParameter> $files */
+    private static function mappedDto(
+        ReflectionParameter $parameter,
+        MapRequestPayload|MapQueryString $map,
+        array $files,
+    ): self|string {
+        $type = $parameter->getType();
+        $class = $type instanceof ReflectionNamedType ? $type->getName() : '';
+        $list = $class === 'array';
+        $key = null;
+        if ($map instanceof MapRequestPayload) {
+            $format = $files ? 'form' : 'json';
+            if ($map->acceptFormat && !in_array($format, (array) $map->acceptFormat, true)) {
+                return "MapRequestPayload must accept '$format'.";
+            }
+            if ($list !== ($map->type !== null)) {
+                return 'Use MapRequestPayload(type: Item::class) with an array.';
+            }
+            $class = $map->type ?? $class;
+        } else {
+            $key = $map->key;
+        }
+        if ($parameter->isVariadic() || !class_exists($class) || !(new ReflectionClass($class))->isInstantiable()) {
+            return "Give \$$parameter->name a concrete input DTO.";
+        }
+
+        return new self(
+            $files,
+            [],
+            $class,
+            $key,
+            $list,
+            !($map->mapWhenEmpty ?? false) && ($parameter->allowsNull() || $parameter->isDefaultValueAvailable()),
+        );
     }
 }

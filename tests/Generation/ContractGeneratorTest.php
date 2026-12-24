@@ -11,6 +11,7 @@ use LogicException;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Route;
@@ -150,6 +151,50 @@ final class ContractGeneratorTest extends TestCase
         );
     }
 
+    public function testQueryScalarsAndPayloadListsUseTheDeclaredWireShape(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('find', $this->route('find', 'GET', '/find')->setDefault('_format', 'json'));
+        $routes->add('recent', $this->route('recent', 'GET', '/recent'));
+        foreach (['batch', 'fallback', 'nullable'] as $method) {
+            $routes->add($method, $this->route($method, 'POST', '/' . $method)->setDefault('_format', 'json'));
+        }
+        $files = (new ContractGenerator())->generate($routes);
+        self::assertStringContainsString(
+            '{ "search-term": string; state: State; score?: number; page?: number; active?: boolean }, undefined, History',
+            $files[$this->path(Blog::class, 'find')],
+        );
+        self::assertStringContainsString(
+            '{ status?: Status } | undefined,',
+            $files[$this->path(Blog::class, 'recent')],
+        );
+        self::assertSame("export type Status = 0\n", $files[$this->path(Status::class)]);
+        self::assertStringContainsString('undefined, RenameInput[], null,', $files[$this->path(Blog::class, 'batch')]);
+        foreach (['fallback', 'nullable'] as $method) {
+            self::assertStringContainsString(
+                'RenameInput | undefined, null,',
+                $files[$this->path(Blog::class, $method)],
+            );
+        }
+    }
+
+    public function testUnsupportedInputsOnlyExposeTheUrlAndDiagnostic(): void
+    {
+        $routes = new RouteCollection();
+        foreach (['duplicate', 'filtered', 'combined', 'conflict', 'raw'] as $method) {
+            $routes->add($method, $this->route($method, 'GET', '/{id}')->setDefault('_format', 'json'));
+        }
+        foreach (['xml', 'custom', 'untyped'] as $method) {
+            $routes->add($method, $this->route($method, 'POST', '/')->setDefault('_format', 'json'));
+        }
+        $files = (new ContractGenerator())->generate($routes);
+        foreach ($routes as $method => $route) {
+            $source = $files[$this->path(Blog::class, $method)];
+            self::assertStringContainsString('"capability":"url"', $source, $method);
+            self::assertStringContainsString('URL still available.', $source);
+        }
+    }
+
     public function testZeroIsAValidSingleEnumValue(): void
     {
         $routes = new RouteCollection();
@@ -285,4 +330,46 @@ final class Blog
     {
         return $filter;
     }
+
+    public function find(
+        #[MapQueryParameter(name: 'search-term')]
+        string $term,
+        #[MapQueryParameter]
+        State $state,
+        #[MapQueryParameter]
+        ?float $score,
+        #[MapQueryParameter]
+        int $page = 1,
+        #[MapQueryParameter]
+        bool $active = true,
+    ): History {
+        throw new LogicException();
+    }
+
+    public function recent(#[MapQueryParameter] ?Status $status): Response
+    {
+        throw new LogicException();
+    }
+
+    public function batch(#[MapRequestPayload(acceptFormat: ['json'], type: Rename::class)] array $items): void {}
+
+    public function fallback(#[MapRequestPayload] Rename $input = new Rename('default')): void {}
+
+    public function nullable(#[MapRequestPayload] ?Rename $input): void {}
+
+    public function duplicate(#[MapQueryParameter(name: 'q')] string $term, #[MapQueryParameter] int $q): void {}
+
+    public function filtered(#[MapQueryParameter(filter: FILTER_VALIDATE_INT)] string $term): void {}
+
+    public function combined(#[MapQueryString] Filter $input, #[MapQueryParameter] int $page): void {}
+
+    public function conflict(#[MapQueryParameter(name: 'id')] int $term): void {}
+
+    public function raw(#[MapQueryParameter] array $input): void {}
+
+    public function xml(#[MapRequestPayload(acceptFormat: 'xml')] Rename $input): void {}
+
+    public function custom(#[MapRequestPayload(resolver: 'custom')] Rename $input): void {}
+
+    public function untyped(#[MapRequestPayload] array $items): void {}
 }
