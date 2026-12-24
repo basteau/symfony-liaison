@@ -1,133 +1,329 @@
-import { router } from "@inertiajs/core";
+/* oxlint-disable vitest/max-expects -- Form lifecycle cases assert the original field store and transport together. */
+/* oxlint-disable unicorn/consistent-function-scoping -- Compile-only closures stay next to their contract assertions and must not execute. */
+import { config, router } from "@inertiajs/core";
+import type { ActiveVisit, Page, VisitOptions } from "@inertiajs/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSSRApp, nextTick } from "vue";
+import { effectScope, nextTick, ref } from "vue";
 
-import { installLiaison } from "../../frontend/runtime/context.js";
-import type { Endpoint } from "../../frontend/runtime/endpoint.js";
+import type { Endpoint, Target } from "../../frontend/runtime/endpoint.js";
 import { useForm } from "../../frontend/runtime/form.js";
 
 const endpoint: Endpoint<
   undefined,
   undefined,
-  { name: string; note?: string },
+  { name: string; note?: string; cover?: File | null; files?: File[] },
   undefined,
   "form",
-  "post",
+  "patch",
   false
 > = {
   name: "save",
-  method: "post",
+  method: "patch",
   capability: "form",
   variables: [],
   localized: false,
-  routes: {
-    save: {
-      tokens: [["text", "/save"]],
-      defaults: {},
-      hostTokens: [],
-      schemes: [],
-    },
-  },
+  routes: {},
 };
 
-const create = () => {
-  const app = createSSRApp({});
-  installLiaison(app, {
-    trans: undefined,
-    defaultLocale: "en",
-    routing: {
-      host: "example.test",
-      scheme: "https",
-    },
+const target: Target<typeof endpoint> = {
+  url: "/save",
+  method: "patch",
+  endpoint,
+};
+
+const create = () =>
+  useForm(target, { name: "initial", note: undefined, cover: null, files: [] });
+
+// Only the transport boundary is intercepted here; field/default/dirty state is real Inertia.
+const controlled = () => {
+  const visits: VisitOptions[] = [];
+  vi.spyOn(router, "visit").mockImplementation((_url, options = {}) => {
+    visits.push(options);
+    // SAFETY: This boundary double supplies only the visit callbacks under test.
+    const visit = options as ActiveVisit;
+
+    if (options.onBefore?.(visit) === false) {
+      return;
+    }
+
+    options.onCancelToken?.({
+      cancel() {
+        options.onCancel?.();
+        options.onFinish?.(visit);
+      },
+    });
+    options.onStart?.(visit);
   });
 
-  return app.runWithContext(() =>
-    useForm(endpoint, { name: "initial", note: undefined })
-  );
+  return visits;
 };
 
-describe("form lifecycle", () => {
+const success = async (visit: VisitOptions) => {
+  // SAFETY: Form callbacks in these tests use only page errors, not navigation metadata.
+  await visit.onSuccess?.({ props: { errors: {} } } as Page);
+  // SAFETY: This mirrors the same controlled visit passed at start.
+  visit.onFinish?.(visit as ActiveVisit);
+};
+
+describe("target-bound model form", () => {
   beforeEach(() => {
     vi.stubGlobal("window", { location: new URL("https://example.test/") });
     vi.stubGlobal("FileList", class FileList extends Array<File> {});
+    vi.useFakeTimers();
   });
-
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
-  describe("bound Inertia form", () => {
-    it("keeps the bound destination", () => {
-      const post = vi.spyOn(router, "post").mockImplementation(() => {});
-      const form = create();
+  it("binds an HTML-safe native form and synchronously prevents DOM submission", async () => {
+    const visits = controlled();
+    const form = create();
+    form.name = "from model";
+    const event = new Event("submit", { cancelable: true });
+    form.bind.onSubmit(event);
+    expect(event.defaultPrevented).toBeTruthy();
+    expect(form.bind).toMatchObject({ action: "/save", method: "post" });
+    expect(router.visit).toHaveBeenCalledWith(
+      "/save",
+      expect.objectContaining({
+        method: "patch",
+        data: { name: "from model", note: undefined, cover: null, files: [] },
+      })
+    );
+    expect(form.processing).toBeTruthy();
+    await expect(form.submit()).resolves.toStrictEqual({ kind: "cancelled" });
+    expect(visits).toHaveLength(1);
+    await success(visits[0]);
+  });
 
-      const options = {
-        preserveScroll: true,
-        method: "delete",
-        url: "/other",
-        query: { extra: "no" },
+  it("protects destinations/payloads and strips unsupported modes even from untyped options", async () => {
+    const visits = controlled();
+    const form = create();
+
+    const options = {
+      preserveScroll: true,
+      method: "delete",
+      url: "/other",
+      data: { name: "wrong" },
+      component: "Other",
+      prefetch: true,
+    };
+
+    const pending = form.submit(options);
+    expect(router.visit).toHaveBeenCalledWith(
+      "/save",
+      expect.objectContaining({
+        method: "patch",
+        data: form.data(),
+        component: null,
+        prefetch: false,
+      })
+    );
+    await success(visits[0]);
+    await expect(pending).resolves.toStrictEqual({ kind: "success" });
+  });
+
+  it("keeps optional fields, files and dirty tracking in the original Inertia store", async () => {
+    const visits = controlled();
+    const form = create();
+    const file = new File(["image"], "cover.png");
+    form.note = "edited";
+    form.cover = file;
+    form.files = [file];
+    await nextTick();
+    expect(form.isDirty).toBeTruthy();
+    expect(form.data()).toStrictEqual({
+      name: "initial",
+      note: "edited",
+      cover: file,
+      files: [file],
+    });
+    const pending = form.submit();
+    visits[0].onProgress?.({
+      percentage: 50,
+      progress: 0.5,
+      loaded: 1,
+      total: 2,
+    });
+    expect(form.progress?.percentage).toBe(50);
+    form.cancel();
+    await expect(pending).resolves.toStrictEqual({ kind: "cancelled" });
+    expect(form.progress).toBeNull();
+    expect(form.cover).toBe(file);
+    form.reset();
+    expect(form.note).toBeUndefined();
+    expect(form.cover).toBeNull();
+  });
+
+  it("transforms typed data, updates successful defaults and exposes no unbound chaining", async () => {
+    const visits = controlled();
+    const form = create();
+    form.name = " edited ";
+    expect(
+      form.transform(({ name, ...rest }) => ({ ...rest, name: name.trim() }))
+    ).toBeUndefined();
+    const pending = form.submit();
+    expect(visits[0].data).toMatchObject({ name: "edited" });
+    expect(
+      form.setError({ name: "Taken", _form: "Check the form" })
+    ).toBeUndefined();
+    await success(visits[0]);
+    await pending;
+    await nextTick();
+    expect(form.wasSuccessful).toBeTruthy();
+    expect(form.recentlySuccessful).toBeTruthy();
+    expect(form.hasErrors).toBeFalsy();
+    expect(form.isDirty).toBeFalsy();
+    form.name = "later";
+    form.reset();
+    expect(form.name).toBe(" edited ");
+    await vi.advanceTimersByTimeAsync(
+      config.get("form.recentlySuccessfulDuration")
+    );
+    expect(form.recentlySuccessful).toBeFalsy();
+    expect(form.defaults("name", "saved")).toBeUndefined();
+    expect(form.resetAndClearErrors()).toBeUndefined();
+    expect(form.name).toBe("saved");
+  });
+
+  it("honors defaults explicitly chosen in onSuccess", async () => {
+    const visits = controlled();
+    const form = create();
+
+    const pending = form.submit({
+      onSuccess() {
+        form.defaults({ name: "canonical" });
+      },
+    });
+
+    await success(visits[0]);
+    await pending;
+    form.reset();
+    expect(form.name).toBe("canonical");
+  });
+
+  it("retains draft and typed wire/root errors separately from failures", async () => {
+    const visits = controlled();
+    const form = create();
+    form.name = "draft";
+    const onError = vi.fn<NonNullable<VisitOptions["onError"]>>();
+    const first = form.submit({ onError });
+    await visits[0].onError?.({
+      name: "Taken",
+      _form: "Check",
+      cover: "Wrong file",
+    });
+    // SAFETY: Controlled visit metadata is irrelevant to the finish callback.
+    visits[0].onFinish?.(visits[0] as ActiveVisit);
+    await expect(first).resolves.toMatchObject({
+      kind: "invalid",
+      errors: { name: "Taken", _form: "Check", cover: "Wrong file" },
+    });
+    expect(onError).toHaveBeenCalledWith(form.errors);
+    expect(form.hasErrors).toBeTruthy();
+    expect(form.failure).toBeUndefined();
+    form.clearErrors("_form");
+    expect(form.errors._form).toBeUndefined();
+    const second = form.submit();
+    visits[1].onHttpException?.({ status: 403, data: "", headers: {} });
+    // SAFETY: Controlled visit metadata is irrelevant to the finish callback.
+    visits[1].onFinish?.(visits[1] as ActiveVisit);
+    await second;
+    expect(form.failure).toStrictEqual({ status: 403, category: "http" });
+    expect(form.name).toBe("draft");
+    expect(form.errors.name).toBe("Taken");
+  });
+
+  it("cancels reactive target work, suppresses late errors and never resets the draft", async () => {
+    const visits = controlled();
+    const id = ref(1);
+    const scope = effectScope();
+
+    const form = scope.run(() =>
+      useForm(() => ({ ...target, url: `/save/${id.value}` }), {
+        name: "draft",
+      })
+    );
+
+    if (!form) {
+      throw new Error("The form effect scope was not active.");
+    }
+
+    const first = form.submit();
+    id.value = 2;
+    await expect(first).resolves.toStrictEqual({ kind: "cancelled" });
+    expect(form.bind.action).toBe("/save/2");
+    const second = form.submit();
+    await visits[0].onError?.({ name: "Stale" });
+    expect(form.errors).toStrictEqual({});
+    expect(form.processing).toBeTruthy();
+    scope.stop();
+    await expect(second).resolves.toStrictEqual({ kind: "cancelled" });
+    await expect(form.submit()).resolves.toStrictEqual({ kind: "cancelled" });
+    expect(form.name).toBe("draft");
+  });
+
+  it("settles transform exceptions as preparation failure without dispatch", async () => {
+    const visits = controlled();
+    const form = create();
+    form.transform(() => {
+      throw new Error("bad transform");
+    });
+    await expect(form.submit()).resolves.toStrictEqual({
+      kind: "failure",
+      failure: { status: null, category: "preparation" },
+    });
+    expect(visits[0]).toBeDefined();
+    expect(form.processing).toBeFalsy();
+    expect(form.failure?.category).toBe("preparation");
+  });
+
+  it("preserves the endpoint-bound compile-time model contract", () => {
+    const check = () => {
+      const form = create();
+      form.name = "ok";
+      form.note = "optional";
+      form.cover = new File([], "ok");
+      // @ts-expect-error A seeded optional field keeps its complete generated type.
+      form.note = 123;
+      // @ts-expect-error Required body fields cannot be omitted.
+      useForm(target, {});
+      // @ts-expect-error Unknown initial fields are not payload fields.
+      useForm(target, { name: "ok", typo: true });
+
+      const reserved: Target<
+        Endpoint<
+          undefined,
+          undefined,
+          { name: string; bind: string },
+          undefined,
+          "form",
+          "patch",
+          false
+        >
+      > = {
+        ...target,
+        endpoint: { ...endpoint, __types: undefined },
       };
 
-      form.submit(options);
-      expect(post.mock.calls[0]?.[0]).toBe("/save");
-      expect(post.mock.calls[0]?.[2]).not.toHaveProperty("method");
-      expect(post.mock.calls[0]?.[2]).not.toHaveProperty("url");
-    });
+      // @ts-expect-error Helper collisions are reserved even when present in the DTO.
+      useForm(reserved, { name: "ok", bind: "bad" });
+      // @ts-expect-error Transform output must satisfy the endpoint body.
+      form.transform(() => ({ name: 123 }));
+      // @ts-expect-error Missing field errors are rejected.
+      form.setError({ typo: "wrong" });
+      // @ts-expect-error Reset keys are typed.
+      form.reset("typo");
+      // @ts-expect-error Defaults values are typed.
+      form.defaults("name", 123);
+      // @ts-expect-error Destination is not a submit option.
+      form.submit({ method: "delete" });
+      // @ts-expect-error Unseeded optional fields are not editable model fields.
+      useForm(target, { name: "ok" }).cover = null;
+    };
 
-    it("edits seeded optional fields in original data and dirty tracking", async () => {
-      const post = vi.spyOn(router, "post").mockImplementation(() => {});
-      const form = create();
-      form.note = "edited";
-      await nextTick();
-      expect(form.isDirty).toBeTruthy();
-      expect(form.data()).toStrictEqual({ name: "initial", note: "edited" });
-      form.submit({ preserveScroll: true });
-      expect(post).toHaveBeenCalledWith(
-        "/save",
-        { name: "initial", note: "edited" },
-        expect.objectContaining({ preserveScroll: true })
-      );
-      form.reset();
-      expect(form.note).toBeUndefined();
-    });
-
-    it("submits transformed values and moves the defaults", async () => {
-      const post = vi.spyOn(router, "post").mockImplementation(() => {});
-      const form = create();
-      form.name = " edited ";
-      form.transform(({ name, note }) => ({ name: name.trim(), note }));
-      form.submit();
-      expect(post.mock.calls[0]?.[1]).toStrictEqual({
-        name: "edited",
-        note: undefined,
-      });
-      form.setError({ name: "Taken", _form: "Check the form" });
-      expect(form.errors).toStrictEqual({
-        name: "Taken",
-        _form: "Check the form",
-      });
-      form.defaults("name", "saved");
-      form.resetAndClearErrors();
-      await nextTick();
-      expect(form.name).toBe("saved");
-      expect(form.hasErrors).toBeFalsy();
-    });
-
-    it("keeps failure separate and honors inline/global callback policy", () => {
-      const post = vi.spyOn(router, "post").mockImplementation(() => {});
-      const form = create();
-      form.submit({ onNetworkError: () => false });
-      const options = post.mock.calls[0]?.[2];
-      expect(options?.onNetworkError?.(new Error("offline"))).toBeFalsy();
-      expect(form.failure).toStrictEqual({ status: null });
-      expect(form.errors).toStrictEqual({});
-      form.submit();
-      const nextOptions = post.mock.calls[1]?.[2];
-      expect(
-        nextOptions?.onHttpException?.({ status: 403, data: "", headers: {} })
-      ).toBeUndefined();
-      expect(form.failure).toStrictEqual({ status: 403 });
-    });
+    expect(check).toBeTypeOf("function");
   });
 });

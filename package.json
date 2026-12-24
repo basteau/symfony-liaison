@@ -21,7 +21,7 @@
   "devDependencies": {
     "@inertiajs/core": "^3.11.0",
     "@inertiajs/vue3": "^3.11.0",
-    "@symfony/ux-router": "^3.9.0",
+    "@symfony/ux-router": "^3.9.1",
     "oxfmt": "0.80.0",
     "oxlint": "1.97.0",
     "ultracite": "8.3.2",
