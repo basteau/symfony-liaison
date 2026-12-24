@@ -50,7 +50,7 @@ final readonly class DtoFields
         foreach ($class->getConstructor()?->getParameters() ?? [] as $parameter) {
             $constructor[$parameter->name] = $parameter;
         }
-        foreach (array_unique([...array_keys($constructor), ...$this->names($class)]) as $name) {
+        foreach ($this->names($class, array_keys($constructor)) as $name) {
             $property = $class->hasProperty($name) ? $class->getProperty($name) : null;
             if (isset($constructor[$name])) {
                 // A promoted property can also carry its own @var annotation.
@@ -81,11 +81,12 @@ final readonly class DtoFields
 
     /**
      * @param ReflectionClass<object> $class
+     * @param list<string> $arguments
      * @return list<string>
      */
-    private function names(ReflectionClass $class): array
+    private function names(ReflectionClass $class, array $arguments = []): array
     {
-        $names = array_column($class->getProperties(), 'name');
+        $names = [...$arguments, ...array_column($class->getProperties(), 'name')];
         foreach ($this->extractor->getProperties($class->name) ?? [] as $name) {
             // The serializer writes getURL() as "uRL" unless the class declares $URL.
             $names[] = $class->hasProperty($name) ? $name : lcfirst($name);
