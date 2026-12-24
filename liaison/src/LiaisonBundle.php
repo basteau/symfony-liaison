@@ -85,15 +85,27 @@ final class LiaisonBundle extends AbstractBundle
             ->end()
             ->end()
             ->end()
-            ->booleanNode('ssr')
+            ->arrayNode('ssr')
+            ->addDefaultsIfNotSet()
+            ->treatTrueLike(['enabled' => true])
+            ->treatFalseLike(['enabled' => false])
+            ->beforeNormalization()
+            ->ifArray()
+            ->then(static fn(array $ssr): array => $ssr + ['enabled' => true])
+            ->end()
+            ->children()
+            ->booleanNode('enabled')
             ->defaultFalse()
             ->end()
-            ->scalarNode('ssr_url')
+            ->scalarNode('url')
+            ->cannotBeEmpty()
             ->defaultValue('http://127.0.0.1:13714')
             ->end()
-            ->floatNode('ssr_timeout')
+            ->floatNode('timeout')
             ->min(0.01)
             ->defaultValue(1.0)
+            ->end()
+            ->end()
             ->end()
             ->end();
     }
@@ -103,11 +115,21 @@ final class LiaisonBundle extends AbstractBundle
         $container->registerForAutoconfiguration(SharedProps::class)->addTag('liaison.shared_props');
 
         $services = $configurator->services();
+        /** @var array{enabled:bool,url:string,timeout:float} $ssr */
+        $ssr = $config['ssr'];
+        $services
+            ->set(DoctorCommand::class)
+            ->args([
+                service(AssetVersion::class),
+                service(SsrRenderer::class),
+                $ssr['enabled'],
+            ])
+            ->tag('console.command');
         $services->set(SsrRenderer::class)->args([
-            $config['ssr_url'],
+            $ssr['url'],
             service('http_client')->nullOnInvalid(),
             service('logger')->nullOnInvalid(),
-            $config['ssr_timeout'],
+            $ssr['timeout'],
         ]);
 
         $csrfId = (string) ($config['csrf_id'] ?? 'liaison');
@@ -133,7 +155,7 @@ final class LiaisonBundle extends AbstractBundle
             service(AssetVersion::class),
             $csrfId,
             $config['template'],
-            $config['ssr'],
+            $ssr['enabled'],
         ]);
         $services->set(Liaison::class)->args([
             service('request_stack'),

@@ -1,6 +1,6 @@
 import symfony from "@symfony/reprise/vite";
 import vue from "@vitejs/plugin-vue";
-import { liaison } from "liaison-starter/runtime/vite.ts";
+import { liaison, ssrDefine } from "liaison-starter/runtime/vite.ts";
 import { defineConfig } from "vite";
 
 import { verifyGraph } from "./tests/verify-graph.ts";
@@ -9,6 +9,8 @@ const publicPath = "/liaison/";
 
 export default defineConfig(({ isSsrBuild, mode }) => ({
   base: publicPath,
+  define: isSsrBuild ? ssrDefine("public/liaison/entrypoints.json") : {},
+  ssr: { noExternal: true },
   build: { assetsDir: "." },
   plugins:
     isSsrBuild || mode === "test"

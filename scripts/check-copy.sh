@@ -50,7 +50,7 @@ liaison:
     page_dirs: [$ui/pages, 'modules/*/UI/Pages']
 YAML
 if [[ $ui == ui/web ]]; then
-    printf '    ssr: true\n    ssr_url: "http://127.0.0.1:%s"\n' "$port" >> config/packages/liaison.yaml
+    printf '    ssr:\n        url: "http://127.0.0.1:%s"\n' "$port" >> config/packages/liaison.yaml
 fi
 # Vue resolves defineProps imports from the nearest tsconfig to the external SFC.
 printf '{"extends":"../%s/tsconfig.json"}\n' "$ui" > modules/tsconfig.json
@@ -109,6 +109,7 @@ sha256sum --check ../host
 LIAISON_SSR_PORT=$port node "$ui/dist/ssr/ssr.js" &
 ssr=$!
 curl --fail --silent --retry 10 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$port/health" > /dev/null
+php bin/console liaison:doctor
 php <<'PHP'
 <?php
 require 'vendor/autoload.php';
@@ -131,6 +132,13 @@ PHP
 grep -q 'src="/liaison/liaison-' ../page.html
 if [[ $ui == ui/web ]]; then
     grep -q 'Catalog module: Ada' ../page.html
+    # Change the fingerprint without invalidating the JSON or restarting node.
+    printf '\n' >> public/liaison/entrypoints.json
+    if php bin/console liaison:doctor > ../doctor.log 2>&1; then
+        echo 'Doctor accepted a stale renderer' >&2
+        exit 1
+    fi
+    grep -q 'SSR build mismatch' ../doctor.log
 else
     grep -q '<div id="app"></div>' ../page.html
     curl --fail --silent --show-error --json @../page.json "http://127.0.0.1:$port/render" | grep -q 'Catalog module: Ada'

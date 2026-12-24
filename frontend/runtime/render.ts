@@ -10,9 +10,14 @@ import type { LiaisonOptions } from "./app.js";
 let idle = Promise.resolve(null);
 let stalled = false;
 
-const timeout = 5000;
+let pending = 0;
+const capacity = 16;
 
-const within = async <T>(name: string, start: () => Promise<T>): Promise<T> => {
+const within = async <T>(
+  name: string,
+  deadline: number,
+  start: () => Promise<T>
+): Promise<T> => {
   // Timing out the response cannot cancel Vue's async setup.
   if (stalled) {
     throw new Error(
@@ -20,7 +25,16 @@ const within = async <T>(name: string, start: () => Promise<T>): Promise<T> => {
     );
   }
 
+  const remaining = deadline - Date.now();
+
+  if (remaining <= 0) {
+    throw new Error(`[Liaison] ${name} expired in the render queue.`);
+  }
+
+  let watchdog: NodeJS.Timeout | undefined;
+
   const work = start().finally(() => {
+    clearTimeout(watchdog);
     stalled = false;
   });
 
@@ -30,12 +44,14 @@ const within = async <T>(name: string, start: () => Promise<T>): Promise<T> => {
   const expired = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
       stalled = true;
+      // Give late setup a chance to finish before the supervisor replaces this worker.
+      watchdog = setTimeout(() => process.exit(1), 5000);
       reject(
         new Error(
-          `[Liaison] ${name}.vue did not finish rendering within ${timeout / 1000} seconds. Check its async setup.`
+          `[Liaison] ${name}.vue did not finish rendering before the deadline. Check its async setup.`
         )
       );
-    }, timeout);
+    }, remaining);
   });
 
   try {
@@ -45,13 +61,28 @@ const within = async <T>(name: string, start: () => Promise<T>): Promise<T> => {
   }
 };
 
-export const renderPage = async (options: LiaisonOptions, page: Page) => {
-  const { install, ...view } = await preparePage(options, page);
+export const renderPage = async (
+  options: LiaisonOptions,
+  page: Page,
+  deadline = Date.now() + 1000
+) => {
+  if (pending >= capacity) {
+    throw new Error("[Liaison] Render queue full.");
+  }
 
-  // Only serialize rendering. Page modules and translations can load in parallel.
+  pending += 1;
+
   const result = idle.then(() =>
-    within(page.component, () =>
-      createInertiaApp({
+    within(page.component, deadline, async () => {
+      const { install, ...view } = await preparePage(options, page);
+
+      if (Date.now() >= deadline) {
+        throw new Error(
+          `[Liaison] ${page.component} expired during preparation.`
+        );
+      }
+
+      return createInertiaApp({
         page,
         render: renderToString,
         ...view,
@@ -62,11 +93,15 @@ export const renderPage = async (options: LiaisonOptions, page: Page) => {
 
           return app;
         },
-      })
-    )
+      });
+    })
   );
 
   idle = result.then(() => null).catch(() => null);
 
-  return result;
+  try {
+    return await result;
+  } finally {
+    pending -= 1;
+  }
 };

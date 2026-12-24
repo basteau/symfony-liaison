@@ -49,6 +49,40 @@ describe("Vue server rendering", () => {
     expect(second.body).toContain("<p>Two</p>");
   });
 
+  it("limits outstanding work and skips expired pages before loading them", async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const gate = Promise.withResolvers<DefineComponent>();
+    const load = vi.fn<() => Promise<DefineComponent>>(() => gate.promise);
+
+    const options = {
+      createContext: () =>
+        Promise.resolve({ routing: {}, defaultLocale: "en", trans: undefined }),
+      pages: { Show: load },
+    };
+
+    const first = renderPage(options, page("First"));
+
+    const queued = Array.from({ length: 15 }, () =>
+      expect(
+        renderPage(options, page("Queued"), Date.now() + 20)
+      ).rejects.toThrow("expired in the render queue")
+    );
+
+    await expect(renderPage(options, page("Overflow"))).rejects.toThrow(
+      "queue full"
+    );
+    await vi.advanceTimersByTimeAsync(20);
+    gate.resolve(defineComponent({ render: () => h("p", "Ready") }));
+    await first;
+    await Promise.all(queued);
+    expect(load).toHaveBeenCalledOnce();
+  });
+
   it("rejects queued renders until timed-out setup actually settles", async ({
     onTestFinished,
   }) => {
@@ -91,7 +125,7 @@ describe("Vue server rendering", () => {
     }).catch(String);
 
     const next = renderPage(options, page("Next")).catch(String);
-    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(1000);
     await expect(failure).resolves.toContain(
       "Stuck.vue did not finish rendering"
     );

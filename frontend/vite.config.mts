@@ -4,14 +4,22 @@ import symfony from "@symfony/reprise/vite";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 
-import { liaison } from "../vendor/basteau/symfony-liaison/frontend/runtime/vite.ts";
+import {
+  liaison,
+  ssrDefine,
+} from "../vendor/basteau/symfony-liaison/frontend/runtime/vite.ts";
 
 const publicPath = "/liaison/";
 const root = fileURLToPath(new URL("./", import.meta.url));
 const projectDir = fileURLToPath(new URL("../", import.meta.url));
 
+const outputPath = fileURLToPath(
+  new URL("../public/liaison/", import.meta.url)
+);
+
 export default defineConfig(({ isSsrBuild }) => ({
   root,
+  define: isSsrBuild ? ssrDefine(`${outputPath}entrypoints.json`) : {},
   // Never remove files from an existing host asset directory.
   build: {
     assetsDir: ".",
@@ -24,16 +32,7 @@ export default defineConfig(({ isSsrBuild }) => ({
   // Keep SSR peers in the same graph too, rather than resolving from vendor.
   ssr: { noExternal: true },
   plugins: [
-    ...(isSsrBuild
-      ? []
-      : [
-          symfony({
-            outputPath: fileURLToPath(
-              new URL("../public/liaison/", import.meta.url)
-            ),
-            publicPath,
-          }),
-        ]),
+    ...(isSsrBuild ? [] : [symfony({ outputPath, publicPath })]),
     vue(),
     liaison({ projectDir }),
   ],

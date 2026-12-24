@@ -25,32 +25,60 @@ final readonly class SsrRenderer
      */
     public function render(array $page): ?array
     {
-        if (!$this->http) {
-            $this->logger?->warning('Install symfony/http-client to enable Liaison SSR.');
-
-            return null;
-        }
-
+        $start = microtime(true);
         try {
-            $rendered = $this->http->request('POST', rtrim($this->url, '/') . '/render', [
-                'json' => $page,
-                'max_duration' => $this->timeout,
-                'max_redirects' => 0,
-            ])->toArray();
-
-            $head = $rendered['head'] ?? null;
-            $tags = is_array($head) ? array_filter($head, is_string(...)) : [];
-            $body = $rendered['body'] ?? null;
-            // The Vue adapter includes the bootstrap script in the rendered body.
-            if (!is_string($body) || !str_contains($body, 'data-page=') || $tags !== $head) {
-                throw new UnexpectedValueException('Expected an Inertia SSR response with head and body.');
-            }
-
-            return ['head' => implode("\n", $tags), 'body' => $body];
+            return $this->request($page);
         } catch (ExceptionInterface|UnexpectedValueException $error) {
-            $this->logger?->warning('Liaison SSR failed. Rendering in the browser.', ['exception' => $error]);
+            $this->logger?->warning('Liaison SSR failed. Rendering in the browser: {reason}', [
+                'reason' => $error->getMessage(),
+                'component' => $page['component'],
+                'duration_ms' => round((microtime(true) - $start) * 1000, 1),
+            ]);
 
             return null;
         }
+    }
+
+    public function probe(string $build): void
+    {
+        $result = $this->request([
+            'component' => '',
+            'url' => '/',
+            'props' => ['errors' => new \stdClass()],
+            'version' => $build,
+        ]);
+        if (!str_contains($result['body'], '<p>liaison-ready</p>')) {
+            throw new UnexpectedValueException('The renderer did not render the probe.');
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $page
+     * @return array{head: string, body: string}
+     */
+    private function request(array $page): array
+    {
+        if (!$this->http) {
+            throw new UnexpectedValueException('Install symfony/http-client to enable Liaison SSR.');
+        }
+        $page['deadline'] = (int) ceil((microtime(true) + $this->timeout) * 1000);
+        $rendered = $this->http->request('POST', rtrim($this->url, '/') . '/render', [
+            'json' => $page,
+            'max_duration' => $this->timeout,
+            'max_redirects' => 0,
+        ])->toArray();
+
+        if (($rendered['build'] ?? null) !== explode(':', (string) $page['version'], 2)[0]) {
+            throw new UnexpectedValueException('SSR build mismatch. Deploy the matching renderer and client assets.');
+        }
+        $head = $rendered['head'] ?? null;
+        $tags = is_array($head) ? array_filter($head, is_string(...)) : [];
+        $body = $rendered['body'] ?? null;
+        // The Vue adapter includes the bootstrap script in the rendered body.
+        if (!is_string($body) || !str_contains($body, 'data-page=') || $tags !== $head) {
+            throw new UnexpectedValueException('Expected an Inertia SSR response with head and body.');
+        }
+
+        return ['head' => implode("\n", $tags), 'body' => $body];
     }
 }

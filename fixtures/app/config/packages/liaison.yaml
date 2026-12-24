@@ -8,5 +8,6 @@ liaison:
   translations:
     domains: [messages]
     keys_patterns: ["ui.*"]
-  ssr: "%env(bool:LIAISON_SSR)%"
-  ssr_url: "%env(LIAISON_SSR_URL)%"
+  ssr:
+    enabled: "%env(bool:LIAISON_SSR)%"
+    url: "%env(LIAISON_SSR_URL)%"

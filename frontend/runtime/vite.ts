@@ -1,9 +1,19 @@
 import { execFile } from "node:child_process";
 import type { ExecFileException } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
+
+// Embed the same client fingerprint that Symfony uses for Inertia visits.
+export const ssrDefine = (entrypoints: string) => ({
+  __LIAISON_BUILD__: JSON.stringify(
+    createHash("sha256").update(readFileSync(entrypoints)).digest("hex")
+  ),
+});
+
 const normalizePath = (file: string) => file.replaceAll("\\", "/");
 
 // Structural types deliberately avoid resolving Vite from the Composer vendor

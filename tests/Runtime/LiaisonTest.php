@@ -39,6 +39,7 @@ final class LiaisonTest extends TestCase
     ): void {
         $body = '<script data-page="app" type="application/json">{}</script><div id="app">Rendered</div>';
         $http = new MockHttpClient(new MockResponse(json_encode([
+            'build' => '',
             'head' => ['<title>Page</title>'],
             'body' => $body,
         ], JSON_THROW_ON_ERROR)));
@@ -58,7 +59,8 @@ final class LiaisonTest extends TestCase
     public static function failedRenders(): iterable
     {
         yield 'offline' => [503, ''];
-        yield 'missing bootstrap' => [200, '{"head": [], "body": "<div>Oops</div>"}'];
+        yield 'missing bootstrap' => [200, '{"build":"", "head": [], "body": "<div>Oops</div>"}'];
+        yield 'stale build' => [200, '{"build":"old", "head": [], "body": "<script data-page=app></script>"}'];
     }
 
     #[DataProvider('failedRenders')]
