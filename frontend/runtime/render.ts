@@ -8,15 +8,28 @@ import type { LiaisonOptions } from "./app.js";
 
 // Inertia Vue stores usePage() and the head manager at module scope.
 let idle = Promise.resolve(null);
+let stalled = false;
 
 const timeout = 5000;
 
-const within = async <T>(name: string, work: Promise<T>): Promise<T> => {
+const within = async <T>(name: string, start: () => Promise<T>): Promise<T> => {
+  // Timing out the response cannot cancel Vue's async setup.
+  if (stalled) {
+    throw new Error(
+      "[Liaison] A previous render is still running after timeout."
+    );
+  }
+
+  const work = start().finally(() => {
+    stalled = false;
+  });
+
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   // oxlint-disable-next-line promise/avoid-new -- A timer has no promise to return.
   const expired = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
+      stalled = true;
       reject(
         new Error(
           `[Liaison] ${name}.vue did not finish rendering within ${timeout / 1000} seconds. Check its async setup.`
@@ -37,8 +50,7 @@ export const renderPage = async (options: LiaisonOptions, page: Page) => {
 
   // Only serialize rendering. Page modules and translations can load in parallel.
   const result = idle.then(() =>
-    within(
-      page.component,
+    within(page.component, () =>
       createInertiaApp({
         page,
         render: renderToString,
@@ -54,7 +66,6 @@ export const renderPage = async (options: LiaisonOptions, page: Page) => {
     )
   );
 
-  // A failed or stuck render rejects its own request and releases the next one.
   idle = result.then(() => null).catch(() => null);
 
   return result;
