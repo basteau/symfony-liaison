@@ -4,7 +4,7 @@
     "description": "Mixed Symfony web app for the Liaison integration suite",
     "license": "MIT",
     "require": {
-        "php": "^8.5",
+        "php": "^8.4.1",
         "ext-pdo_sqlite": "*",
         "ext-tokenizer": "*",
         "phpdocumentor/reflection-docblock": "^6.0",
@@ -15,8 +15,10 @@
         "symfony/http-foundation": "7.4.*",
         "symfony/http-kernel": "7.4.*",
         "symfony/mime": "7.4.*",
+        "symfony/process": "7.4.*",
         "symfony/property-access": "7.4.*",
         "symfony/property-info": "7.4.*",
+        "symfony/reprise": "^1.6",
         "symfony/routing": "7.4.*",
         "symfony/security-bundle": "7.4.*",
         "symfony/security-csrf": "7.4.*",
@@ -24,12 +26,14 @@
         "symfony/translation": "7.4.*",
         "symfony/twig-bundle": "7.4.*",
         "symfony/type-info": "^7.4 || ^8.0",
-        "symfony/ux-translator": "^3.9",
+        "symfony/ux-router": "^3.9.1",
+        "symfony/ux-translator": "^3.9.1",
         "symfony/validator": "7.4.*",
         "symfony/yaml": "7.4.*"
     },
     "require-dev": {
-        "phpunit/phpunit": "^13",
+        "phpstan/phpstan": "^2.4.1",
+        "phpunit/phpunit": "^12.5 || ^13",
         "symfony/browser-kit": "7.4.*",
         "symfony/css-selector": "7.4.*"
     },
