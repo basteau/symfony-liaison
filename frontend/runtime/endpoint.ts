@@ -28,3 +28,18 @@ export type WriteEndpoint<Kind extends "form" | "mutation"> = Endpoint & {
   readonly capability: Kind;
   readonly method: "post" | "put" | "patch" | "delete";
 };
+
+/** Inertia consumes url/method. The endpoint keeps transport and wire types correlated. */
+export interface Target<E extends Endpoint = Endpoint> {
+  readonly url: string;
+  readonly method: E["method"];
+  readonly endpoint: E;
+}
+
+export type RequestOf<T extends Target> = NonNullable<
+  T["endpoint"]["__types"]
+>["body"];
+
+export type ResponseOf<T extends Target> = NonNullable<
+  T["endpoint"]["__types"]
+>["result"];

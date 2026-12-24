@@ -52,9 +52,11 @@ final class ModulesTest extends TestCase
         self::assertStringContainsString('"new_name": endpoint1', $files[$this->module('show')]);
         self::assertStringNotContainsString('hidden', $files[$this->module('show')]);
         $exports = $files[str_replace('\\', '/', ModuleController::class) . '.ts'];
-        self::assertStringContainsString('default as default', $exports);
-        self::assertStringContainsString("export { default as new } from './ModuleController/new'", $exports);
-        self::assertStringContainsString("export { default as delete } from './ModuleController/delete'", $exports);
+        self::assertStringContainsString('export function useModule()', $exports);
+        self::assertStringContainsString('default: bindAction(', $exports);
+        self::assertStringContainsString('new: bindAction(', $exports);
+        self::assertStringContainsString('delete: bindAction(', $exports);
+        self::assertStringContainsString('["archive"]: bindAction(', $exports);
     }
 
     public function testServiceIdAndOptOutWithoutLeakingControllerDefaults(): void

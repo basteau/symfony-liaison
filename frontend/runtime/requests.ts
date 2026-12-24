@@ -1,54 +1,21 @@
 import type { HttpRequestConfig } from "@inertiajs/core";
-import type { QueryValue } from "@symfony/ux-router";
 import { onMounted, shallowRef, toValue, watch } from "vue";
 import type { MaybeRefOrGetter, ShallowRef } from "vue";
 
-import type { Endpoint, WriteEndpoint } from "./endpoint.js";
+import type { Endpoint, Target, WriteEndpoint } from "./endpoint.js";
 import { requestJson } from "./json.js";
 import type { Failure, Validation } from "./json.js";
-import { useRouter } from "./routing.js";
-import type { OptionsArgs, RouteArgs, Wire } from "./routing.js";
+import type { Wire } from "./routing.js";
 
 type QueryEndpoint = Endpoint & {
   readonly capability: "query";
   readonly method: "get";
 };
 
-type Params<T> = [T] extends [undefined]
-  ? { params?: never }
-  : Record<never, never> extends T
-    ? { params?: MaybeRefOrGetter<T> }
-    : undefined extends T
-      ? { params?: MaybeRefOrGetter<T> }
-      : { params: MaybeRefOrGetter<T> };
-
-export type Inputs<E extends Endpoint> = Params<Wire<E>["params"]> &
-  ([Wire<E>["query"]] extends [undefined]
-    ? { query?: MaybeRefOrGetter<Record<string, QueryValue>> }
-    : undefined extends Wire<E>["query"]
-      ? { query?: MaybeRefOrGetter<Wire<E>["query"]> }
-      : { query: MaybeRefOrGetter<Wire<E>["query"]> });
-
-type QueryOptions<E extends Endpoint> = Inputs<E> & {
+interface QueryOptions {
   enabled?: MaybeRefOrGetter<boolean>;
   debounce?: number;
-};
-
-const requestUrl = <E extends Endpoint>(
-  path: ReturnType<typeof useRouter>["path"],
-  endpoint: E,
-  inputs?: Inputs<E>
-) => {
-  const params = toValue(inputs?.params);
-  const query = toValue(inputs?.query);
-
-  // SAFETY: Inputs enforces endpoint-required parameters and query; metadata determines their positions.
-  const args = (
-    endpoint.variables.length ? [params, { query }] : [{ query }]
-  ) as RouteArgs<E>;
-
-  return path(endpoint, ...args);
-};
+}
 
 interface RequestState<Result, Input> {
   data: ShallowRef<Result | undefined>;
@@ -116,11 +83,9 @@ const createRequest = <Result, Input>() => {
 const idle = (): Promise<{ ok: false }> => Promise.resolve({ ok: false });
 
 export const useQuery = <E extends QueryEndpoint>(
-  endpoint: E,
-  ...[options]: OptionsArgs<QueryOptions<NoInfer<E>>>
+  target: Target<E> | (() => Target<E>),
+  options: QueryOptions = {}
 ) => {
-  const { path } = useRouter();
-
   const { state, clearResult, send } = createRequest<
     Wire<E>["result"],
     Wire<E>["query"]
@@ -132,9 +97,7 @@ export const useQuery = <E extends QueryEndpoint>(
   onMounted(() => {
     watch(
       () =>
-        toValue(options?.enabled) === false
-          ? undefined
-          : requestUrl(path, endpoint, options),
+        toValue(options?.enabled) === false ? undefined : toValue(target).url,
       (url, _, cleanup) => {
         if (url === undefined) {
           clearResult();
@@ -185,11 +148,8 @@ export const useQuery = <E extends QueryEndpoint>(
 };
 
 export const useMutation = <E extends WriteEndpoint<"mutation">>(
-  endpoint: E,
-  ...[options]: OptionsArgs<Inputs<NoInfer<E>>>
+  target: Target<E> | (() => Target<E>)
 ) => {
-  const { path } = useRouter();
-
   type Body = Wire<E>["body"];
 
   const { state, send } = createRequest<Wire<E>["result"], Body>();
@@ -201,10 +161,10 @@ export const useMutation = <E extends WriteEndpoint<"mutation">>(
       return { ok: false };
     }
 
-    const url = requestUrl(path, endpoint, options);
+    const { method, url } = toValue(target);
 
     return await send({
-      method: endpoint.method,
+      method,
       url,
       data: body ?? {},
       headers: { "Content-Type": "application/json" },
