@@ -1,4 +1,4 @@
-# Pages, forms and requests
+# Pages, forms, layouts and translations
 
 These examples use methods of `App\Controller\Projects\ProjectsController`, extending Symfony's `AbstractController`. The application supplies a `Projects` service that checks access and persists changes. Mark each participating route with `_liaison: true`, or set it once on a dedicated route import:
 
@@ -10,9 +10,9 @@ projects:
   defaults: { _liaison: true }
 ```
 
-The frontend examples use Vue. Endpoints, props, translations and types are the same in React and Svelte; import `Form`, `useForm` and the other Inertia helpers from `@inertiajs/react` or `@inertiajs/svelte` instead. The fixture has the same pages in [React](../fixtures/app/react/pages/Projects/) and [Svelte](../fixtures/app/svelte/pages/Projects/).
-
 Don't import that directory twice. Keep unrelated controllers outside this import.
+
+The frontend examples use Vue. Endpoints, props, translations and types are the same in React and Svelte; import `Form`, `useForm` and the other Inertia helpers from `@inertiajs/react` or `@inertiajs/svelte` instead. The fixture has the same pages in [React](../fixtures/app/react/pages/Projects/) and [Svelte](../fixtures/app/svelte/pages/Projects/).
 
 ## Render a page
 
@@ -108,13 +108,17 @@ const { project } = defineProps<{ project: Props['project'] }>()
 </template>
 ```
 
-The target supplies the method and URL. `:value.attr` sets the input's initial value without overwriting an edit when validation rerenders the form. If you use [server rendering](integration.md#server-rendering), keep the button disabled until the page hydrates. See the [working editor](../fixtures/app/frontend/components/ProjectEditor.vue) for accessible field associations and HTTP failures.
+The target supplies the method and URL. `:value.attr` sets the input's initial value without overwriting an edit when validation rerenders the form. If you use [server rendering](deployment.md#server-rendering), keep the button disabled until the page hydrates. See the [working editor](../fixtures/app/frontend/components/ProjectEditor.vue) for accessible field associations and HTTP failures.
 
-Symfony translates constraint messages. A failed session-backed inertia write redirects back with 303. Inertia reads the first message per field from `props.errors` and calls `onError`. Use `errors['members.0.email']` for nested violations, the serialized name for an alias, and `_form` for a violation without a path. For a cross-field constraint, use `atPath('name')` when one field can fix it. Use `error-bag="rename"` on `Form` or `errorBag: 'rename'` in visit options to explicitly scope errors. No manual session handling is needed.
+Symfony translates constraint messages. A failed session-backed inertia write redirects back with 303. Inertia reads the first message per field from `props.errors` and calls `onError`.
+
+Use `errors['members.0.email']` for nested violations, the serialized name for an alias, and `_form` for a violation without a path. For a cross-field constraint, use `atPath('name')` when one field can fix it. Use `error-bag="rename"` on `Form` or `errorBag: 'rename'` in visit options to explicitly scope errors. No manual session handling is needed.
 
 ### Upload files
 
-Use a POST action. Inertia reads named controls, sends JSON when no file is selected, and builds multipart data when a file is present. Don't set the boundary or attach a change handler. For multiple files use `<input type="file" name="pages[]" multiple>` with `#[MapUploadedFile] array $pages`. For a required single file, use a non-nullable `UploadedFile` and `required` on the input. Use `?UploadedFile` for an optional file. A mixed DTO and file action must accept both `json` and `form` if you restrict `acceptFormat`.
+Use a POST action. Inertia reads named controls, sends JSON when no file is selected, and builds multipart data when a file is present. Don't set the boundary or attach a change handler.
+
+For multiple files use `<input type="file" name="pages[]" multiple>` with `#[MapUploadedFile] array $pages`. For a required single file, use a non-nullable `UploadedFile` and `required` on the input. Use `?UploadedFile` for an optional file. A mixed DTO and file action must accept both `json` and `form` if you restrict `acceptFormat`.
 
 HTML numbers arrive as strings and unchecked checkboxes may be absent. Multipart cannot distinguish null from an empty string or an empty array from omission. Design defaults accordingly. Use an explicit inertia transform when a JSON DTO needs typed values from HTML controls. If those distinctions must survive an upload, model the structured data explicitly in the application.
 
@@ -130,7 +134,9 @@ const form = useForm<RequestOf<typeof Projects.rename>>({ name: project.name, co
 const save = () => form.submit(Projects.rename({ id: project.id }), { preserveScroll: true })
 ```
 
-Bind `v-model="form.name"` and read `form.errors.name`. Disable edits while saving. To type the declarative form's slot errors, use `createForm<RequestOf<typeof Projects.rename>>()` from `@inertiajs/vue3`. Generics check the data, not HTML names or the destination of a later submit. Typed errors can omit `_form` and optional array paths. Render unhandled messages in a summary with `Object.entries(form.errors)`. For an external draft, [the Formisch example](../fixtures/app/tests/browser/formisch.ts) maps parsed data and errors using `router.visit()`.
+Bind `v-model="form.name"` and read `form.errors.name`. Disable edits while saving. To type the declarative form's slot errors, use `createForm<RequestOf<typeof Projects.rename>>()` from `@inertiajs/vue3`.
+
+Generics check the data, not HTML names or the destination of a later submit. Typed errors can omit `_form` and optional array paths. Render unhandled messages in a summary with `Object.entries(form.errors)`. For an external draft, [the Formisch example](../fixtures/app/tests/browser/formisch.ts) maps parsed data and errors using `router.visit()`.
 
 ## JSON without navigation
 
@@ -151,7 +157,9 @@ function save() {
 }
 ```
 
-Read `preferences.processing` and `preferences.errors.compact`. A mapped validation failure returns 422 with message arrays. Inertia shows the first message by default. `preferences.withAllErrors()` retains the arrays at runtime. Use `onSuccess` to confirm a save: a validation failure can resolve the promise without a result. Handle rejected requests separately, as in the [preferences editor](../fixtures/app/frontend/pages/Projects/Index.vue). Don't retry writes automatically.
+Read `preferences.processing` and `preferences.errors.compact`. A mapped validation failure returns 422 with message arrays. Inertia shows the first message by default. `preferences.withAllErrors()` retains the arrays at runtime.
+
+Use `onSuccess` to confirm a save: a validation failure can resolve the promise without a result. Handle rejected requests separately, as in the [preferences editor](../fixtures/app/frontend/pages/Projects/Index.vue). Don't retry writes automatically.
 
 ## Share cached reads across components
 
@@ -177,7 +185,63 @@ const search = useQuery<ResponseOf<typeof Projects.search>>(() => {
 })
 ```
 
-Use a per-app cache and clear it on [account changes](authentication.md). For root JSON lists use the low-level client with the list as `data` and `Content-Type: application/json` rather than a reactive object draft.
+Use a per-app cache and clear it on [account changes](security.md#state-your-app-owns). For root JSON lists use the low-level client with the list as `data` and `Content-Type: application/json` rather than a reactive object draft.
+
+## Layout and document
+
+`frontend/app.ts` calls Inertia's own `createInertiaApp()`, so every [Inertia option](https://inertiajs.com/docs/v3/installation/client-side-setup) works as documented. Liaison supplies only `resolve`. A Vue layout renders a `<slot />`:
+
+```ts
+import { createInertiaApp } from '@inertiajs/vue3'
+import { resolve } from '#liaison'
+import AppLayout from './layouts/AppLayout.vue'
+
+export default createInertiaApp({
+  resolve,
+  layout: () => AppLayout,
+  title: title => `${title} · Projects`,
+  withApp(app, { ssr }) {
+    app.config.throwUnhandledErrorInProduction = ssr
+    // app.use(plugin) also runs here, once per server-rendered page.
+  },
+})
+```
+
+Keep `throwUnhandledErrorInProduction` when you use Vue with server rendering. Without it Vue only logs a failed render in production, and the visitor gets broken HTML instead of a page rendered by the browser. React and Svelte need no such setting: `createInertiaApp({ resolve })` is a complete entry. Keep the default export, because the [SSR entry](deployment.md#server-rendering) uses the same app.
+
+To customize the HTML document, set `liaison.template` to a Twig template extending `@Liaison/app.html.twig`. Preserve the CSRF meta tag, page data and asset tags. With React, keep the `assets.refresh` block too: the Vite development server needs it for hot reload. Use normal anchors for Twig navigation; disable Turbo interception on links entering the Inertia app.
+
+## Translations
+
+Enable Symfony translation and allowlist **public** messages. For example:
+
+```yaml
+# config/packages/liaison.yaml
+framework:
+  default_locale: en
+  enabled_locales: [en, fr]
+  translator:
+    fallbacks: [en]
+
+liaison:
+  translations:
+    domains: [messages]
+    keys_patterns: ['ui.*']
+```
+
+`liaison:generate` uses `framework.enabled_locales` or the default locale when none are configured. Include the default locale. Add `ui.greeting: 'Welcome, %name%!'` to `translations/messages.en.yaml`, supply the French equivalent, then regenerate. No separate UX bundle setup is required.
+
+```ts
+import { trans } from '#liaison/translations'
+
+trans('ui.greeting', { '%name%': 'Ada' })
+```
+
+The default domain is `messages`. To use another exported domain, bind it once, for example `const validators = trans.inDomain('validators')`. Use the public name, never the `+intl-icu` suffix.
+
+Classic placeholders keep their `%` signs. ICU parameters follow the message, for example `{ count: 2 }` for a plural. Keep names and types consistent across locales and don't mix classic and ICU definitions for the same key. Narrow ambiguous keys before calling `trans`.
+
+The translator loads for the current request; changing locale reloads the document.
 
 ## Test a page
 

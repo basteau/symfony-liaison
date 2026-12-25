@@ -1,0 +1,14 @@
+# Troubleshooting
+
+| Symptom | First check |
+| --- | --- |
+| Unknown command | Check `config/bundles.php`, then `php bin/console list liaison`. |
+| Missing controller import | Run `php bin/console debug:router <name>`. Check `_liaison`, exposure, full namespace and duplicate imports. |
+| Missing `Props` or stale types | Run `php bin/console liaison:generate -v`. Check `vendor/bin/phpstan`, `analysis_dirs`, static render names and the reported source line. |
+| Type error in `pages.check.ts` | The named page expects props that Symfony doesn't send. Compare its declared props with the keys in `render()`; mark deferred props optional. |
+| "No request context yet" | An endpoint or `trans` ran while a module loaded. Move the call into the component or function that uses it. |
+| Wrong or blank page | Check `php bin/console router:match /your-path`, page filename case, browser asset requests and `public/liaison/entrypoints.json`. Rebuild after stopping Vite. |
+| 403 on save | Check permissions, CSRF meta tag, origin, headers and proxy settings before changing access rules. |
+| 403 from curl or a script | Send the headers a browser sends: an `Origin` that matches the URL, and an `X-CSRF-Token` with the content of the page's `liaison-csrf` meta tag. |
+| Validation gives an exception instead of field errors | Check the mapped DTO, `X-Inertia`, session cookie and `X-Liaison-Page`. The return URL must match a local, participating, non-JSON GET route. |
+| No translator or missing key | Check `domains` and `keys_patterns` under [`translations`](guide.md#translations), locale catalogs and placeholders, then regenerate and reload. |

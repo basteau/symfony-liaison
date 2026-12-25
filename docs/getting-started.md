@@ -26,7 +26,7 @@ Flex also runs the recipes of two dependencies, `symfony/ux-router` and `symfony
 
 ## Create the frontend
 
-The defaults use `frontend/` for source and `public/liaison/` for assets. [Choose other roots](integration.md#project-layout) before installing if those paths are taken. To keep one existing root vite build, [integrate the plugin manually](integration.md#existing-vite-projects) instead of running the installer.
+The defaults use `frontend/` for source and `public/liaison/` for assets. [Choose other roots](existing-projects.md#project-layout) before installing if those paths are taken. To keep one existing root vite build, [integrate the plugin manually](existing-projects.md#existing-vite-projects) instead of running the installer.
 
 Choose `vue`, `react` or `svelte`. The installer asks when you leave it out.
 
@@ -120,4 +120,4 @@ If a contract fails, `php bin/console liaison:generate` exits nonzero and keeps 
 
 Commit the app source, configuration and lockfiles. Ignore `/public/liaison/` and the frontend's `generated/`, `dist/` and `node_modules/`. Never edit generated files.
 
-Next: [add a form](guide.md), [deploy](integration.md#production) or [troubleshoot](integration.md#troubleshooting).
+Next: [add a form](guide.md), [deploy](deployment.md#build-and-deploy) or [troubleshoot](troubleshooting.md).

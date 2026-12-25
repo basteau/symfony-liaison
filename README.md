@@ -36,7 +36,7 @@ const project = Projects.show({ id: '42' }) // <Link href={project}> or <Link :h
 const shareUrl = Projects.show.absolute({ id: '42' })
 ```
 
-**[Install and render your first page](docs/getting-started.md)** · [Forms and requests](docs/guide.md) · [Authentication](docs/authentication.md) · [Configuration and deployment](docs/integration.md) · [API and limitations](docs/reference.md)
+**[Install and render your first page](docs/getting-started.md)** · [Pages, forms and translations](docs/guide.md) · [Existing projects](docs/existing-projects.md) · [Security](docs/security.md) · [Deployment](docs/deployment.md) · [Troubleshooting](docs/troubleshooting.md) · [API and limitations](docs/reference.md)
 
 Requires PHP `^8.4.1` and Symfony `^7.4` or `^8.2`. Builds use PHPStan, Node.js and the application's frontend dependencies. Production needs Node.js only for optional server rendering.
 

@@ -10,13 +10,13 @@ All options are under `liaison` in `config/packages/liaison.yaml`.
 | `page_dirs` | `[<frontend_dir>/pages]` | Page roots (`.vue`, `.tsx`, `.jsx` or `.svelte`); wildcard folders supply page prefixes |
 | `analysis_dirs` | `[src]` | Existing project-relative PHP directories for page inference |
 | `dto_dirs` | `[]` | Additional DTO roots for TypeScript generation |
-| `translations` | disabled | [Public `domains` and `keys_patterns`](integration.md#translations) |
+| `translations` | disabled | [Public `domains` and `keys_patterns`](guide.md#translations) |
 | `template` | `@Liaison/app.html.twig` | HTML shell |
 | `entrypoints_file` | `%kernel.project_dir%/public/liaison/entrypoints.json` | Absolute Reprise manifest path |
 | `csrf_id` | unset | Override the default same-origin strategy with Symfony's token manager and this token ID |
-| `encrypt_history` | `false` | Encrypt inertia history in secure browser contexts. [Clear it on confirmed identity changes](authentication.md#invalidate-history-before-leaving). |
+| `encrypt_history` | `false` | Encrypt inertia history in secure browser contexts. [Clear it on confirmed identity changes](security.md#invalidate-history-before-leaving). |
 | `error_page` | unset | Page component receiving `status` outside debug mode |
-| `ssr` | `false` | Set `true` for a local renderer or supply the settings below. [Deployment guide](integration.md#server-rendering) |
+| `ssr` | `false` | Set `true` for a local renderer or supply the settings below. [Deployment guide](deployment.md#server-rendering) |
 | `ssr.enabled` | `true` when configured | Render initial GET requests by default. Set `false` for opt-in pages. |
 | `ssr.url` | `http://127.0.0.1:13714` | Private renderer origin, without `/render` |
 | `ssr.timeout` | `1.0` | Total time budget in seconds, including queueing (minimum `0.01`) |
@@ -78,8 +78,8 @@ Inject `Basteau\Liaison\Liaison`. Use prop helpers at the top level of the props
 | `#liaison` | `resolve` for Inertia's `createInertiaApp()`, `start` for tests and the endpoint types |
 | `#liaison/<PHP namespace>` | Endpoints per controller and types per DTO |
 | `#liaison/pages/<name>` | `Props` of each page Symfony renders |
-| `#liaison/translations` | `trans(id, parameters)` and `trans.inDomain(domain)`, when [translations](integration.md#translations) are configured |
-| `#liaison/server` | `serve(app, render)`, only for the [SSR entry](integration.md#server-rendering) |
+| `#liaison/translations` | `trans(id, parameters)` and `trans.inDomain(domain)`, when [translations](guide.md#translations) are configured |
+| `#liaison/server` | `serve(app, render)`, only for the [SSR entry](deployment.md#server-rendering) |
 
 Everything else comes from Inertia. Import `Form`, `useForm`, `useHttp`, `usePoll`, `Link` and `router` from the adapter for your framework. See [forms and requests](guide.md#submit-a-redirect-form). A poll that waits for each response and stops in a hidden tab needs both options:
 
