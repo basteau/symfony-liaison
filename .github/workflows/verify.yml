@@ -73,7 +73,6 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           cache: true
-      - run: pnpm install --frozen-lockfile
       - run: pnpm run setup
       - name: Lint, build once and test PHP and Vue in parallel
         run: pnpm run check

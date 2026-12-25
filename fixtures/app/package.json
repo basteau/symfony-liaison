@@ -9,9 +9,8 @@
     "#liaison/*": "./frontend/generated/*.ts"
   },
   "scripts": {
-    "php:deps": "test -f vendor/autoload.php || composer install --no-interaction",
-    "serve": "pnpm run php:deps && php -S 127.0.0.1:8000 -t public",
-    "generate": "pnpm run php:deps && php bin/console liaison:generate",
+    "serve": "php -S 127.0.0.1:8000 -t public",
+    "generate": "php bin/console liaison:generate",
     "dev": "pnpm run generate && vite",
     "build": "pnpm run generate && vite build",
     "build:ssr": "vite build --ssr frontend/ssr.ts --outDir var/ssr",

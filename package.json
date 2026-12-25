@@ -4,7 +4,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "setup": "composer install && composer --working-dir=fixtures/app install",
+    "setup": "pnpm install --frozen-lockfile && composer install && composer --working-dir=fixtures/app install",
     "serve": "pnpm --dir fixtures/app run serve",
     "dev": "pnpm --dir fixtures/app run dev",
     "generate": "pnpm --dir fixtures/app run generate",

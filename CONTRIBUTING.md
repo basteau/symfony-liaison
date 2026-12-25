@@ -12,14 +12,11 @@ Use `✨ feat`, `🐛 fix`, `♻️ refactor`, `⚡ perf`, `🧪 test`, `📝 do
 
 Use PHP 8.5 with Intl, PDO SQLite and ZIP, Composer 2, Node.js 24.15.x or newer on the 24 branch (or 26+), and pnpm 12. See `devenv.nix` for the development environment.
 
-```sh
-pnpm install --frozen-lockfile
-pnpm run setup
-pnpm run build
-pnpm run serve
-```
+Run `pnpm run setup` from the repository root after cloning or when lockfiles change. It installs the workspace dependencies and both composer projects. You can run focused tests immediately.
 
-Open [the demo login](http://127.0.0.1:8000/login). Use `alice` to edit or `viewer` to read; the demo password is `demo`. Run `pnpm run dev` separately for hot reload.
+Run `pnpm run serve` and `pnpm run dev` in separate terminals for hot reload. For static assets, run `pnpm run build && pnpm run serve` instead.
+
+Open [the demo login](http://127.0.0.1:8000/login) and check that the projects page loads. Use `alice` to edit or `viewer` to read; the demo password is `demo`.
 
 ## Check changes
 
