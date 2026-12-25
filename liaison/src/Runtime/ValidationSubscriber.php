@@ -65,7 +65,7 @@ final readonly class ValidationSubscriber implements EventSubscriberInterface
         $messages = ValidationErrors::messages($failure, $this->names, $input);
         if ($request->getRequestFormat() === 'json') {
             $errors = array_map(static fn(string $message): array => [$message], $messages);
-            $event->setResponse(new JsonResponse(['errors' => $errors], 422));
+            $event->setResponse(new JsonResponse(['errors' => (object) $errors], 422));
 
             return;
         }

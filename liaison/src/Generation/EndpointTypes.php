@@ -81,7 +81,8 @@ final class EndpointTypes
     {
         $fields = [];
         foreach ($files as $field => $parameter) {
-            $many = $parameter->isVariadic() || (string) $parameter->getType() === 'array';
+            $type = $parameter->getType();
+            $many = $parameter->isVariadic() || $type instanceof ReflectionNamedType && $type->getName() === 'array';
             // A form starts without a file, so null is always allowed.
             $fields[] = TypeModule::field(
                 $field,

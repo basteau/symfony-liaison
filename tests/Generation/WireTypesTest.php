@@ -80,7 +80,7 @@ final class WireTypesTest extends TestCase
     {
         $files = $this->generate('upload', 'POST');
         self::assertStringContainsString(
-            'Endpoint<undefined, undefined, DraftInput & { photo?: File | null; pages: File[] }, undefined, "form"',
+            'DraftInput & { photo?: File | null; pages: File[]; extras?: File[]; copies?: File[] }',
             $files[$this->path('Gallery/upload')],
         );
     }
@@ -284,7 +284,10 @@ final class Gallery
         throw new LogicException();
     }
 
-    /** @param list<UploadedFile> $pages */
+    /**
+     * @param list<UploadedFile> $pages
+     * @param list<UploadedFile>|null $extras
+     */
     public function upload(
         #[MapRequestPayload]
         Draft $draft,
@@ -292,6 +295,10 @@ final class Gallery
         ?UploadedFile $cover,
         #[MapUploadedFile]
         array $pages,
+        #[MapUploadedFile]
+        ?array $extras,
+        #[MapUploadedFile]
+        UploadedFile ...$copies,
     ): RedirectResponse {
         throw new LogicException();
     }

@@ -33,11 +33,14 @@ use Symfony\Component\Serializer\Encoder\JsonEncoder;
 use Symfony\Component\Serializer\Mapping\Factory\ClassMetadataFactory;
 use Symfony\Component\Serializer\Mapping\Loader\AttributeLoader;
 use Symfony\Component\Serializer\NameConverter\MetadataAwareNameConverter;
+use Symfony\Component\Serializer\Normalizer\ArrayDenormalizer;
 use Symfony\Component\Serializer\Normalizer\ObjectNormalizer;
 use Symfony\Component\Serializer\Serializer;
+use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Constraints\IsNull;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\ConstraintViolationList;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validation;
 
@@ -67,6 +70,17 @@ final class ValidationSubscriberTest extends TestCase
         ): void {});
         self::assertSame(422, $payload->getStatusCode());
         self::assertJsonStringEqualsJsonString('{"errors":{"display":["Required"]}}', (string) $payload->getContent());
+    }
+
+    public function testRootListViolationsRemainAnObjectEvenForContiguousRows(): void
+    {
+        $request = Request::create('/', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: '[{},{}]');
+        $response = $this->handle($request, static function (
+            #[MapRequestPayload(type: InvalidRow::class)]
+            array $rows,
+        ): void {});
+        self::assertSame(422, $response->getStatusCode());
+        self::assertSame('{"errors":{"0":["Invalid"],"1":["Invalid"]}}', $response->getContent());
     }
 
     public function testCustomUploadFailureRedirectsWithTheWireName(): void
@@ -129,7 +143,10 @@ final class ValidationSubscriberTest extends TestCase
         $request->attributes->add(['_controller' => $controller, '_liaison' => true, '_format' => 'json']);
         $metadata = new ClassMetadataFactory(new AttributeLoader());
         $names = new MetadataAwareNameConverter($metadata);
-        $serializer = new Serializer([new ObjectNormalizer($metadata, $names)], [new JsonEncoder()]);
+        $serializer = new Serializer([
+            new ArrayDenormalizer(),
+            new ObjectNormalizer($metadata, $names),
+        ], [new JsonEncoder()]);
         $validator = Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator();
         $resolver = new RequestPayloadValueResolver($serializer, $validator);
         $csrf = $this->createStub(CsrfTokenManagerInterface::class);
@@ -144,6 +161,15 @@ final class ValidationSubscriberTest extends TestCase
         $arguments = new ArgumentResolver(argumentValueResolvers: [$resolver, new QueryParameterValueResolver()]);
 
         return (new HttpKernel($dispatcher, new ControllerResolver(), argumentResolver: $arguments))->handle($request);
+    }
+}
+
+final class InvalidRow
+{
+    #[Callback]
+    public function validate(ExecutionContextInterface $context): void
+    {
+        $context->addViolation('Invalid');
     }
 }
 
