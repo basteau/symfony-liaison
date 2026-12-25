@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0 (unreleased)
+
+- Generate static controller endpoints. `useRouter()` and `createRouter(getContext)` provide `route` for typed targets and `absolute` for URL strings. Query keys include the requested locale; `queryPrefix(endpoint)` matches every variant.
+- Map scalar query parameters on reads and writes. Require mapped write bodies and support JSON lists in `request()` and `useSubmission()`.
+- Edit object bodies through `form.fields` and bind file controls with `form.file()`. POST uploads support redirects and JSON results. Liaison encodes multipart requests automatically.
+- Await submission results and inspect HTTP failure headers. Successful saves preserve in-flight edits and clear unchanged file selections.
+- Import translations from `#liaison/translations` and the SSR entry point from `#liaison/server`.
+
 ## 0.5.0 (2026-12-25)
 
 - Reject untypable exports before writing generated files. The console and vite report the failing route and correction.

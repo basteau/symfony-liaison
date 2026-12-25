@@ -17,7 +17,16 @@ defineProps<Props>()
 <template><h1>Hello, {{ name }}!</h1></template>
 ```
 
-The `basteau/symfony-liaison` Composer package supplies the bundle, generator and frontend runtime. You own the Vue app. Generated controller functions build typed destinations for Inertia links, redirect forms and JSON requests.
+The `basteau/symfony-liaison` Composer package supplies the bundle, generator and frontend runtime. You own the Vue app. Generated controllers export typed endpoints. In Vue setup, resolve an endpoint to a destination for an Inertia link, a redirect form or a JSON request:
+
+```ts
+import { useRouter } from '#liaison'
+import * as Projects from '#liaison/App/Controller/Projects/ProjectsController'
+
+const { route, absolute } = useRouter()
+const project = route(Projects.show, { id: '42' }) // <Link :href="project" />
+const shareUrl = absolute(Projects.show, { id: '42' })
+```
 
 **[Install and render your first page](docs/getting-started.md)** · [Forms and requests](docs/guide.md) · [Authentication](docs/authentication.md) · [Configuration and deployment](docs/integration.md) · [API and limitations](docs/reference.md)
 

@@ -20,6 +20,7 @@ For pages outside the frontend package, ensure TypeScript can resolve the same d
 {
   "#liaison": ["./generated/liaison.ts"],
   "#liaison/*": ["./generated/*.ts"],
+  "#liaison-runtime": ["./generated/runtime/index.ts"],
   "vue": ["./node_modules/vue"],
   "@inertiajs/vue3": ["./node_modules/@inertiajs/vue3"]
 }
@@ -33,7 +34,7 @@ After changing roots, review the installer diff for `tsconfig.json` includes and
 
 For a separate build, choose a `frontend_dir` of its own. A Vite config at the Symfony root doesn't interfere with installation in `frontend/`. In the target directory, `vite.config.js`, `.mjs`, `.cjs`, `.ts` or `.cts` stops installation before any files are written. The installer won't create a competing `vite.config.mts`. It leaves an existing `.mts` and other edited files intact and prints proposed diffs. Rerunning with identical files leaves their timestamps unchanged.
 
-For **one root build**, keep your existing `package.json` and Vite config. Skip the installer and use `vendor/basteau/symfony-liaison/frontend/` as a reference. Copy `app.ts` and `liaison.ts` into `frontend/`, keep the default `frontend_dir: frontend`, and merge the starter's dependencies into your root package. Add a `generate` script running `php bin/console liaison:generate` and run `node --run generate` before starting Vite or type-checking. In the root TypeScript config include your pages, entry and generated sources, and map the starter's four `#liaison` aliases to `./frontend/generated/` instead of `./generated/`.
+For **one root build**, keep your existing `package.json` and Vite config. Skip the installer and use `vendor/basteau/symfony-liaison/frontend/` as a reference. Copy `app.ts` and `liaison.ts` into `frontend/`, keep the default `frontend_dir: frontend`, and merge the starter's dependencies into your root package. Add a `generate` script running `php bin/console liaison:generate` and run `node --run generate` before starting Vite or type-checking. In the root TypeScript config include your pages, entry and generated sources. Map the three Liaison aliases above to `./frontend/generated/` instead of `./generated/`. The runtime alias is for generated code, not application imports.
 
 Merge these settings into the root Vite config, keeping your existing entries and only one instance of each plugin:
 
@@ -93,7 +94,7 @@ liaison:
 `liaison:generate` uses `framework.enabled_locales` or the default locale when none are configured. Include the default locale. Add `ui.greeting: 'Welcome, %name%!'` to `translations/messages.en.yaml`, supply the French equivalent, then regenerate. No separate UX bundle setup is required.
 
 ```ts
-import { useTranslator } from '#liaison'
+import { useTranslator } from '#liaison/translations'
 
 const { trans } = useTranslator()
 trans('ui.greeting', { '%name%': 'Ada' })
@@ -126,7 +127,14 @@ Switch the app and built assets together. Keep the previous release available fo
 
 ### Server rendering
 
-SSR needs one always-running node server. Symfony sends it the resolved page on initial GET requests. Vue hydrates the HTML. Inertia visits go straight to Symfony.
+SSR needs one always-running Node.js server. Symfony sends it the resolved page on initial GET requests. Vue hydrates the HTML. Inertia visits go straight to Symfony. The browser entry calls `mount` from `#liaison`. Keep the server entry separate in `frontend/ssr.ts`:
+
+```ts
+import { serve } from '#liaison/server'
+import liaison from './liaison'
+
+serve(liaison)
+```
 
 Install `symfony/http-client` with composer. Build the client first, then run the following in the same build workspace. The SSR build embeds the fingerprint of `public/liaison/entrypoints.json`. If you move the manifest, point `ssrDefine()` in the vite config and `liaison.entrypoints_file` at the same file.
 

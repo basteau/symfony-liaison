@@ -18,6 +18,16 @@ The fixture's [entry point](../fixtures/app/src/Security/LoginEntryPoint.php) us
 
 The two custom headers are application conventions, not Liaison requirements. Never display server exception bodies or parse error text to classify a denial. For other `403` responses, show a generic failure. Do not automatically retry failed writes, including after login, a timeout or a CSRF refresh. A lost response does not prove that nothing changed. Reconcile with the server first and let the user decide whether to submit again. Disable automatic retries of authentication failures in your query library.
 
+For a form or submission, check the failure category before reading HTTP headers. For example, the fixture's editor can recognize a permission denial without treating every `403` as one:
+
+```ts
+const { failure } = form
+if (failure?.category === 'http' && failure.status === 403 &&
+    failure.headers.get('X-Project-Denial') === 'permission') {
+  // Explain the denial and keep the draft.
+}
+```
+
 ## Invalidate history before leaving
 
 ```yaml
