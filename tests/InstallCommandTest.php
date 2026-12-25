@@ -62,6 +62,7 @@ final class InstallCommandTest extends TestCase
 
     public function testNestedPathsUseConfiguredPagesAndWatchCustomModulesAndDtos(): void
     {
+        file_put_contents($this->project . '/vite.config.js', data: '// host');
         $layout = new ProjectLayout('ui/Customer Portal', ['packages/*/Dto'], ['views/screens', 'modules/*/UI/Pages']);
         $command = new CommandTester(new InstallCommand($this->project, $layout));
         self::assertSame(0, $command->execute([]));
@@ -92,6 +93,25 @@ final class InstallCommandTest extends TestCase
         self::assertSame(0, $command->execute([]));
         self::assertFileDoesNotExist($this->project . '/modules');
         self::assertFileDoesNotExist($this->project . '/frontend/pages');
+    }
+
+    public function testRejectsCompetingViteConfigsBeforeWritingAnyFiles(): void
+    {
+        $layout = new ProjectLayout('ui/web', pages: ['views']);
+        $command = new CommandTester(new InstallCommand($this->project, $layout));
+        mkdir($this->project . '/ui/web', recursive: true);
+        foreach (['js', 'mjs', 'ts', 'cjs', 'cts'] as $extension) {
+            $relative = 'ui/web/vite.config.' . $extension;
+            $path = $this->project . '/' . $relative;
+            file_put_contents($path, data: '// host');
+            self::assertSame(1, $command->execute([]));
+            self::assertStringContainsString($relative, $command->getDisplay());
+            self::assertStringContainsString('liaison.frontend_dir', $command->getDisplay());
+            self::assertSame('// host', file_get_contents($path));
+            self::assertSame(['.', '..', basename($path)], scandir(dirname($path)));
+            self::assertDirectoryDoesNotExist($this->project . '/views');
+            unlink($path);
+        }
     }
 
     public function testShowsDiffsWithoutOverwritingExistingHostFiles(): void

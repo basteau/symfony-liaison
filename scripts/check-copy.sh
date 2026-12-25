@@ -42,8 +42,39 @@ echo 'host' > public/build/main.js
 echo 'host' > public/liaison/host.js
 echo '{"private":true}' > package.json
 echo '{"files":["host.ts"]}' > tsconfig.json
-echo 'export const host = true' > host.ts
+echo 'console.log("existing host entry")' > host.ts
 echo 'export default {}' > vite.config.js
+if [[ $ui == frontend ]]; then
+    # A host-owned root build alongside the standalone frontend. Use the shipped dependency versions.
+    node --input-type=commonjs <<'JS'
+const { dependencies, devDependencies } = require('./vendor/basteau/symfony-liaison/frontend/package.json');
+require('node:fs').writeFileSync('package.json', JSON.stringify({
+    ...require('./package.json'), type: 'module', dependencies, devDependencies,
+    scripts: { generate: 'php bin/console liaison:generate', build: 'node --run generate && vite build' },
+}));
+JS
+    cat > app.ts <<'TS'
+import { mount } from '#liaison-runtime';
+import liaison from './frontend/liaison';
+await mount(liaison);
+TS
+    cat > vite.config.js <<'JS'
+import symfony from '@symfony/reprise/vite';
+import vue from '@vitejs/plugin-vue';
+import { liaison } from './vendor/basteau/symfony-liaison/frontend/runtime/vite.ts';
+
+export default {
+    base: '/shared/',
+    build: { assetsDir: '.', emptyOutDir: false },
+    plugins: [
+        symfony({ outputPath: 'public/shared', publicPath: '/shared/' }),
+        vue(),
+        liaison({ projectDir: '.', generatedDir: 'frontend/generated' }),
+    ],
+    input: { host: './host.ts', liaison: './app.ts' },
+};
+JS
+fi
 cat > config/packages/liaison.yaml <<YAML
 liaison:
     frontend_dir: $ui
@@ -81,6 +112,9 @@ PHP
 sha256sum composer.{json,lock} config/{bundles.php,routes.yaml,packages/liaison.yaml} templates/base.html.twig \
     package.json tsconfig.json host.ts vite.config.js public/build/main.js public/liaison/host.js \
     modules/tsconfig.json modules/Catalog/UI/Pages/Show.vue src/Controller/CatalogController.php > ../host
+if [[ $ui == frontend ]]; then
+    sha256sum app.ts >> ../host
+fi
 rm -rf var/cache/dev
 php bin/console liaison:install
 php bin/console liaison:install > ../rerun
@@ -91,8 +125,21 @@ php bin/console liaison:install > ../conflict
 grep -Fq "+++ $ui/liaison.ts" ../conflict
 sha256sum --check ../host
 
-pnpm --dir "$ui" install --no-frozen-lockfile
 export APP_ENV=prod APP_DEBUG=0
+if [[ $ui == frontend ]]; then
+    # Build from the root alone, without frontend/node_modules or pre-generated sources.
+    pnpm install --no-frozen-lockfile
+    pnpm run build
+    test -s frontend/generated/runtime/index.ts
+    test ! -e generated
+    test ! -e public/liaison/entrypoints.json
+    grep -q 'shared/host-' public/shared/entrypoints.json
+    grep -q 'shared/liaison-' public/shared/entrypoints.json
+    grep -q 'existing host entry' public/shared/host-*.js
+    sha256sum public/shared/*.* >> ../host
+    rm -rf node_modules frontend/generated
+fi
+pnpm --dir "$ui" install --no-frozen-lockfile
 pnpm --dir "$ui" run build
 test -s public/liaison/entrypoints.json
 test -s "$ui/generated/App/Controller/CatalogController.ts"

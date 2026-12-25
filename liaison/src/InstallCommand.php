@@ -26,6 +26,19 @@ final class InstallCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        foreach (['js', 'mjs', 'ts', 'cjs', 'cts'] as $extension) {
+            $relative = $this->layout->frontend . '/vite.config.' . $extension;
+            $path = $this->projectDir . '/' . $relative;
+            if (file_exists($path) || is_link($path)) {
+                $output->writeln([
+                    "Found {$relative}. Refusing to add a competing vite.config.mts. No files were written.",
+                    'Choose a separate liaison.frontend_dir or integrate Liaison into your existing Vite config.',
+                ], OutputInterface::OUTPUT_RAW);
+
+                return self::FAILURE;
+            }
+        }
+
         $conflicts = 0;
         foreach ($this->scaffold() as $relative => $contents) {
             $path = $this->projectDir . '/' . $relative;
