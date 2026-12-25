@@ -8,6 +8,10 @@ Prefix a conventional commit with one emoji and a space: `✨ feat(forms): bind 
 
 Use `✨ feat`, `🐛 fix`, `♻️ refactor`, `⚡ perf`, `🧪 test`, `📝 docs`, `🎨 style`, `📦 build`, `👷 ci` or `🔧 chore`. Tools that parse conventional commits should strip the emoji prefix first.
 
+## Documentation
+
+Follow [docster](https://github.com/atinux/docster/blob/main/SKILL.md) when you write docs. The rules in this repository win where the two conflict.
+
 ## Run the demo
 
 Use PHP 8.5 with Intl, PDO SQLite and ZIP, Composer 2, Node.js 24.15.x or newer on the 24 branch (or 26+), and pnpm 12. See `devenv.nix` for the development environment.
@@ -35,5 +39,7 @@ PHPUnit runs previous failures first and rejects filters that match no tests. To
 For browser journeys, install Chromium once with `pnpm --dir fixtures/app exec playwright install --only-shell chromium`, then run `pnpm run test:browser`. Use disposable fixture data, never a shared application database.
 
 Before release, run `pnpm run release:check` for the workspace, browser journeys and fresh Symfony 7.4 and 8.2 consumers in all three frameworks. `pnpm run test:copy 8.2 web react` runs one of them. Then run the [generation benchmark](scripts/benchmark.md) on an idle Linux machine.
+
+If the release changes the docs or the installer, also give the [README prompt](README.md#add-it-with-a-coding-agent) to an agent in a fresh Symfony app. Then check the page and its form in a browser.
 
 For generator changes, test actual emitted imports and page components in each framework, including examples that should fail type checking. For installer changes, check a fresh consumer and an existing frontend, including a second install. Keep the [setup steps](docs/getting-started.md) and [changelog](CHANGELOG.md) current.
