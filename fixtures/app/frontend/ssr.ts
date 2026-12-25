@@ -1,5 +1,7 @@
+import { renderToString } from "vue/server-renderer";
+
 import { serve } from "#liaison/server";
 
-import liaison from "./liaison";
+import app from "./app";
 
-serve(liaison);
+serve(app, renderToString);

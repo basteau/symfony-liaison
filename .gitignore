@@ -16,7 +16,9 @@ auth.json
 /.direnv/
 /fixtures/app/public/liaison/
 /fixtures/app/var/
-/fixtures/app/frontend/generated/
+/fixtures/app/public/react/
+/fixtures/app/public/svelte/
+/fixtures/app/*/generated/
 /fixtures/app/config/reference.php
 *.tsbuildinfo
 coverage/

@@ -39,7 +39,7 @@ final class ContractGeneratorTest extends TestCase
         $files = (new ContractGenerator())->generate($routes);
         $source = $files[$this->path(Blog::class, 'show')];
         self::assertStringContainsString('"name":"post_show"', $source);
-        self::assertStringContainsString('Endpoint<{ id: number }', $source);
+        self::assertStringContainsString('endpoint<{ method: "get"; params: { id: number };', $source);
         self::assertStringNotContainsString('post_preview', implode('', $files));
         self::assertArrayNotHasKey('api.ts', $files);
         self::assertArrayNotHasKey('contracts.ts', $files);
@@ -73,11 +73,11 @@ final class ContractGeneratorTest extends TestCase
             $files[$this->path(State::class)],
         );
         self::assertStringContainsString(
-            'RenameInput, never, "redirect", "post"',
+            'endpoint<{ method: "post"; params: { id: string }; body: RenameInput }>',
             $files[$this->path(Blog::class, 'rename')],
         );
         self::assertStringContainsString(
-            'FilterInput, undefined, History, "query", "get"',
+            'endpoint<{ method: "get"; query: FilterInput; result: History }>',
             $files[$this->path(Blog::class, 'search')],
         );
     }
@@ -138,17 +138,14 @@ final class ContractGeneratorTest extends TestCase
         $routes->add('archive', $this->route('archive', 'GET', '/archive'));
         $files = (new ContractGenerator())->generate($routes);
         self::assertStringContainsString(
-            '{ filter: FilterInput } | undefined',
+            'query?: { filter: FilterInput }; result: History',
             $files[$this->path(Blog::class, 'lookup')],
         );
         self::assertStringContainsString(
-            'Endpoint<undefined, { filter: FilterInput },',
+            ' query: { filter: FilterInput };',
             $files[$this->path(Blog::class, 'browse')],
         );
-        self::assertStringContainsString(
-            'Endpoint<undefined, FilterInput | undefined,',
-            $files[$this->path(Blog::class, 'archive')],
-        );
+        self::assertStringContainsString(' query?: FilterInput;', $files[$this->path(Blog::class, 'archive')]);
     }
 
     public function testQueryScalarsAndPayloadListsUseTheDeclaredWireShape(): void
@@ -161,17 +158,17 @@ final class ContractGeneratorTest extends TestCase
         }
         $files = (new ContractGenerator())->generate($routes);
         self::assertStringContainsString(
-            '{ "search-term": string; state: State; score?: number; page?: number; active?: boolean }, undefined, History',
+            '{ "search-term": string; state: State; score?: number; page?: number; active?: boolean }; result: History',
             $files[$this->path(Blog::class, 'find')],
         );
-        self::assertStringContainsString(
-            '{ status?: Status } | undefined,',
-            $files[$this->path(Blog::class, 'recent')],
-        );
+        self::assertStringContainsString(' query?: { status?: Status };', $files[$this->path(Blog::class, 'recent')]);
         self::assertSame("export type Status = 0\n", $files[$this->path(Status::class)]);
-        self::assertStringContainsString('undefined, RenameInput[], null,', $files[$this->path(Blog::class, 'batch')]);
         self::assertStringContainsString(
-            '{ notify: boolean }, RenameInput, null,',
+            'body: RenameInput[]; result: null',
+            $files[$this->path(Blog::class, 'batch')],
+        );
+        self::assertStringContainsString(
+            'query: { notify: boolean }; body: RenameInput; result: null',
             $files[$this->path(Blog::class, 'notify')],
         );
     }

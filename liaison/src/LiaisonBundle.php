@@ -203,6 +203,7 @@ final class LiaisonBundle extends AbstractBundle
             $config['page_dirs'],
             $config['translations'] ?? null,
             $config['analysis_dirs'],
+            $config['error_page'],
         ]);
         $services
             ->set(InstallCommand::class)

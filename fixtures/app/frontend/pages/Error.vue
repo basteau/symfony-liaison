@@ -2,14 +2,10 @@
 import { Head, Link } from "@inertiajs/vue3";
 import { computed } from "vue";
 
-import { useRoutes } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
-import { useTranslator } from "#liaison/translations";
+import { trans } from "#liaison/translations";
 
 const { status } = defineProps<{ status: number }>();
-
-const { route } = useRoutes();
-const { trans } = useTranslator();
 
 const message = computed(() => {
   if (status === 403) {
@@ -27,6 +23,6 @@ const message = computed(() => {
   <p class="number">{{ status }}</p>
   <h1>{{ message }}</h1>
   <section>
-    <Link :href="route(Projects.index)">{{ trans("ui.projects") }} →</Link>
+    <Link :href="Projects.index()">{{ trans("ui.projects") }} →</Link>
   </section>
 </template>

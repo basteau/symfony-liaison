@@ -34,6 +34,7 @@ final class AssetVersionTest extends TestCase
                     'js' => ['http://localhost:5173/@vite/client', 'http://localhost:5173/app.ts'],
                     'css' => ['/portal/liaison/style.css'],
                     'preload' => ['/shared.js'],
+                    'refresh' => [],
                 ],
                 $assets->files('/portal'),
             );
@@ -41,6 +42,29 @@ final class AssetVersionTest extends TestCase
             $this->expectException(RuntimeException::class);
             $this->expectExceptionMessageMatches('/Vite development server/');
             (new AssetVersion($manifest, production: true))->files('/portal');
+        } finally {
+            unlink($manifest);
+        }
+    }
+
+    public function testDevelopmentServerNamesTheReactRefreshRuntime(): void
+    {
+        $manifest = tempnam(sys_get_temp_dir(), 'liaison-');
+        self::assertIsString($manifest);
+        try {
+            file_put_contents($manifest, json_encode([
+                'devServer' => ['client' => null, 'reactRefresh' => 'http://localhost:5173/@react-refresh'],
+                'entryPoints' => ['liaison' => ['js' => ['http://localhost:5173/app.tsx']]],
+            ], JSON_THROW_ON_ERROR));
+            self::assertSame(
+                [
+                    'js' => ['http://localhost:5173/app.tsx'],
+                    'css' => [],
+                    'preload' => [],
+                    'refresh' => ['http://localhost:5173/@react-refresh'],
+                ],
+                (new AssetVersion($manifest))->files(''),
+            );
         } finally {
             unlink($manifest);
         }

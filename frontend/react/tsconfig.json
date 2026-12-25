@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "allowImportingTsExtensions": true,
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "paths": {
+      "#liaison": ["./generated/liaison.ts"],
+      "#liaison/*": ["./generated/*.ts"],
+      "@inertiajs/core": ["./node_modules/@inertiajs/core"],
+      "@symfony/ux-router": ["./node_modules/@symfony/ux-router"],
+      "@symfony/ux-translator": ["./node_modules/@symfony/ux-translator"],
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
+      "@inertiajs/react": ["./node_modules/@inertiajs/react"]
+    },
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "jsx": "react-jsx"
+  },
+  "include": ["**/*.ts", "**/*.tsx", "vite.config.mts"],
+  "exclude": ["node_modules", "dist"]
+}

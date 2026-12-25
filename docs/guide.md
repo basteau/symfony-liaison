@@ -10,6 +10,8 @@ projects:
   defaults: { _liaison: true }
 ```
 
+The frontend examples use Vue. Endpoints, props, translations and types are the same in React and Svelte; import `Form`, `useForm` and the other Inertia helpers from `@inertiajs/react` or `@inertiajs/svelte` instead. The fixture has the same pages in [React](../fixtures/app/react/pages/Projects/) and [Svelte](../fixtures/app/svelte/pages/Projects/).
+
 Don't import that directory twice. Keep unrelated controllers outside this import.
 
 ## Render a page
@@ -25,7 +27,7 @@ public function show(string $id, Projects $projects, Liaison $liaison): Response
 }
 ```
 
-Give `visibleProject()` a concrete return type, for example a `ProjectView` DTO with public `string $id` and `string $name`. Send only fields the viewer may read. PHPStan inspects `render()` without calling the controller. Import the resulting `Props` instead of maintaining a second interface in Vue.
+Give `visibleProject()` a concrete return type, for example a `ProjectView` DTO with public `string $id` and `string $name`. Send only fields the viewer may read. PHPStan inspects `render()` without calling the controller. Import the resulting `Props` instead of maintaining a second interface in the frontend.
 
 Ordinary closures are evaluated only when selected but still produce required props on a full load. `defer()` loads after mounting, so `activity` is optional. Inertia's `<Deferred data="activity">` supports `#fallback` and `#rescue` slots. Use `optional()` for data requested explicitly with `router.reload({ only: ['activity'] })` instead.
 
@@ -63,22 +65,20 @@ public function rename(
 }
 ```
 
-In `frontend/pages/Projects/Show.vue`, key the editor by record. `route()` resolves a static endpoint to a target with the current URL and method. Switching projects must create a new target and draft together:
+In `frontend/pages/Projects/Show.vue`, key the editor by record, so that switching projects creates a new target and draft together. Calling an endpoint returns the URL and method for the current request:
 
 ```vue
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
-import { useRoutes } from '#liaison'
 import * as Projects from '#liaison/App/Controller/Projects/ProjectsController'
 import type { Props } from '#liaison/pages/Projects/Show'
 import ProjectEditor from '../../components/ProjectEditor.vue'
 
 defineProps<Props>()
-const { route } = useRoutes()
 </script>
 
 <template>
-  <Link :href="route(Projects.show, { id: project.id })">Project</Link>
+  <Link :href="Projects.show({ id: project.id })">Project</Link>
   <ProjectEditor :key="project.id" :project="project" />
 </template>
 ```
@@ -89,18 +89,16 @@ In `frontend/components/ProjectEditor.vue`:
 <script setup lang="ts">
 import { Form } from '@inertiajs/vue3'
 import { onMounted, ref } from 'vue'
-import { useRoutes } from '#liaison'
 import * as Projects from '#liaison/App/Controller/Projects/ProjectsController'
 import type { Props } from '#liaison/pages/Projects/Show'
 
 const { project } = defineProps<{ project: Props['project'] }>()
-const { route } = useRoutes()
 const ready = ref(false)
 onMounted(() => { ready.value = true })
 </script>
 
 <template>
-  <Form :action="route(Projects.rename, { id: project.id })"
+  <Form :action="Projects.rename({ id: project.id })"
         :reset-on-success="['cover']" disable-while-processing
         v-slot="{ errors, processing }">
     <p v-if="errors._form" role="alert">{{ errors._form }}</p>
@@ -131,9 +129,8 @@ Use inertia's `useForm` when javascript owns the draft. Initialize every editabl
 import { useForm } from '@inertiajs/vue3'
 import type { RequestOf } from '#liaison'
 
-const rename = route(Projects.rename, { id: project.id })
-const form = useForm<RequestOf<typeof rename>>({ name: project.name, cover: null })
-const save = () => form.submit(rename, { preserveScroll: true })
+const form = useForm<RequestOf<typeof Projects.rename>>({ name: project.name, cover: null })
+const save = () => form.submit(Projects.rename({ id: project.id }), { preserveScroll: true })
 ```
 
 Bind `v-model="form.name"` and read `form.errors.name`. Disable edits while saving. To type the declarative form's slot errors, use `createForm<RequestOf<typeof Projects.rename>>()` from `@inertiajs/vue3`. Generics check the data, not HTML names or the destination of a later submit. Typed errors can omit `_form` and optional array paths. Render unhandled messages in a summary with `Object.entries(form.errors)`. For an external draft, [the Formisch example](../fixtures/app/tests/browser/formisch.ts) maps parsed data and errors using `router.visit()`.
@@ -144,15 +141,14 @@ For a `format: 'json'` action returning a typed DTO, name the `useHttp` instance
 
 ```ts
 import { useHttp } from '@inertiajs/vue3'
-import { useRoutes, type RequestOf, type ResponseOf } from '#liaison'
+import type { RequestOf, ResponseOf } from '#liaison'
 import * as Projects from '#liaison/App/Controller/Projects/ProjectsController'
 
-const { route } = useRoutes()
-const update = route(Projects.updatePreferences)
-const preferences = useHttp<RequestOf<typeof update>, ResponseOf<typeof update>>({ compact: false })
+type Update = typeof Projects.updatePreferences
+const preferences = useHttp<RequestOf<Update>, ResponseOf<Update>>({ compact: false })
 
 function save() {
-  return preferences.submit(update, {
+  return preferences.submit(Projects.updatePreferences(), {
     onSuccess(data) { preferences.compact = data.compact },
   })
 }
@@ -162,16 +158,16 @@ Read `preferences.processing` and `preferences.errors.compact`. A mapped validat
 
 ## Share cached reads across components
 
-Let your query library own state and cancellation. Capture one target per options evaluation, include its locale and URL without the fragment in the key, and pass the library's signal to inertia. The [search example](../fixtures/app/frontend/components/ProjectSearch.vue) handles debouncing and 422 feedback.
+Let your query library own state and cancellation. Call the endpoint once per options evaluation, include its URL without the fragment in the key, and pass the library's signal to inertia. The [search example](../fixtures/app/frontend/components/ProjectSearch.vue) handles debouncing and 422 feedback.
 
 ```ts
 import { http } from '@inertiajs/core'
 import { useQuery } from '@tanstack/vue-query'
 
 const search = useQuery<ResponseOf<typeof Projects.search>>(() => {
-  const { method, url, locale } = route(Projects.search, { query: { q: term.value } })
+  const { method, url } = Projects.search({ query: { q: term.value } })
   return {
-    queryKey: ['projects', 'search', locale, url],
+    queryKey: ['projects', 'search', url],
     enabled: !import.meta.env.SSR && !!term.value,
     retry: false,
     async queryFn({ signal }) {
@@ -188,7 +184,15 @@ Use a per-app cache and clear it on [account changes](authentication.md). For ro
 
 ## Test a page
 
-Use `satisfies Props` to type-check component fixtures. Deferred props can be absent. To check the actual page response, build the client and use `PageAssertions` in a symfony `WebTestCase`:
+Use `satisfies Props` to type-check component fixtures. Deferred props can be absent. In a component test there is no Symfony request, so set the context that endpoints and translations read:
+
+```ts
+import { start } from '#liaison'
+
+await start({ locale: 'en' })
+```
+
+To check the actual page response, build the client and use `PageAssertions` in a symfony `WebTestCase`:
 
 ```php
 use \Basteau\Liaison\Test\PageAssertions;

@@ -9,12 +9,15 @@ use Symfony\UX\Router\RouteNormalizer;
 /** @internal Render a single endpoint without retaining sibling methods. */
 final class EndpointDefinition
 {
-    /** @param list<string> $enabledLocales */
+    /**
+     * @param list<string> $wire
+     * @param list<string> $enabledLocales
+     */
     public static function render(
         RouteFamily $family,
         Transport $transport,
         string $symbol,
-        string $wire,
+        array $wire,
         array $enabledLocales = [],
     ): string {
         $name = $family->name;
@@ -32,21 +35,16 @@ final class EndpointDefinition
         $endpoint = [
             'name' => $name,
             'method' => $verb,
-            'kind' => $transport->kind,
             'variables' => array_keys($variables),
             'localized' => $localized,
             'routes' => $definitions,
         ];
         $data = json_encode($endpoint, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $kindType = json_encode($transport->kind, JSON_THROW_ON_ERROR);
-        $methodType = json_encode($verb, JSON_THROW_ON_ERROR);
-        $localizedType = $localized ? 'true' : 'false';
-        $nameType = json_encode($name, JSON_THROW_ON_ERROR);
-        $signature = "$wire, $kindType, $methodType, $localizedType, $nameType";
+        $contract = ['method: ' . json_encode($verb, JSON_THROW_ON_ERROR), ...$wire];
         if ($localized) {
-            $signature .= ', ' . self::localeType($family, $enabledLocales);
+            $contract[] = 'locale: ' . self::localeType($family, $enabledLocales);
         }
-        return "const $symbol: Endpoint<$signature> = $data\n";
+        return "const $symbol = /* @__PURE__ */ endpoint<{ " . implode('; ', $contract) . " }>($data)\n";
     }
 
     /** @param list<string> $enabledLocales */

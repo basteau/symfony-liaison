@@ -54,12 +54,12 @@ final class EndpointEmitter
     /** @param non-empty-array<string, RouteFamily> $routes */
     private function methodSource(string $path, array $routes, TypeScript $types, string $location): string
     {
-        $module = new TypeModule($path, 'Endpoint');
+        $module = new TypeModule($path, 'endpoint');
         $single = count($routes) === 1;
         $parts = [];
         $entries = [];
         foreach ($routes as $name => $family) {
-            $symbol = $single ? 'endpoint' : 'endpoint' . count($entries);
+            $symbol = $single ? 'action' : 'action' . count($entries);
             $transport = Transport::forFamily($family);
             $doc = "{$family->class}::{$family->controller->name} ($name), $location";
             if (is_string($transport)) {
@@ -73,9 +73,11 @@ final class EndpointEmitter
             $parts[] = EndpointDefinition::render($family, $transport, $symbol, $wire, $this->enabledLocales);
             $entries[] = json_encode($name, JSON_THROW_ON_ERROR) . ": $symbol";
         }
-        $parts[] = $single ? 'export default endpoint' : 'export default { ' . implode(', ', $entries) . ' } as const';
+        $parts[] = $single ? 'export default action' : 'export default { ' . implode(', ', $entries) . ' } as const';
 
-        return "import type { Endpoint } from '#liaison-runtime'\n" . $module->imports() . implode("\n", $parts) . "\n";
+        $runtime = str_repeat('../', substr_count($path, '/')) . 'runtime/endpoint';
+
+        return "import { endpoint } from '$runtime'\n" . $module->imports() . implode("\n", $parts) . "\n";
     }
 
     private function location(ReflectionMethod $method): string

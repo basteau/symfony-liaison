@@ -12,6 +12,14 @@
         {% endblock %}
         {% block javascripts %}
             {% for href in assets.preload|default([]) %}<link rel="modulepreload" href="{{ href }}">{% endfor %}
+            {% for src in assets.refresh|default([]) %}
+                <script type="module">
+                    import { injectIntoGlobalHook } from {{ src|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_UNESCAPED_SLASHES'))|raw }};
+                    injectIntoGlobalHook(window);
+                    window.$RefreshReg$ = () => {};
+                    window.$RefreshSig$ = () => (type) => type;
+                </script>
+            {% endfor %}
             {% for src in assets.js|default([]) %}<script type="module" src="{{ src }}"></script>{% endfor %}
         {% endblock %}
     </head>

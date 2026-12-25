@@ -7,7 +7,7 @@ import type {
   RemoveIntlIcuSuffix,
 } from "@symfony/ux-translator";
 
-import { useContext } from "./context.js";
+import { getContext } from "./runtime/context.js";
 import { loadTranslations } from "./translations/loader.js";
 
 // UX supplies the schemas; generation validates that every locale agrees.
@@ -41,39 +41,25 @@ type Translate<D extends string> = <K extends KeysIn<D>>(
   >
 ) => string;
 
-// Locale is fixed to the lazily loaded data. Symfony underscore parents and
-// unknown-locale default fallback are handled by UX's loader (no hyphen rewrite).
+// Symfony underscore parents and unknown-locale default fallback are handled by
+// UX's loader (no hyphen rewrite). The document keeps one locale for its lifetime.
 export const createTrans = async (locale: string) => {
-  const catalog = await loadTranslations(locale);
   const { trans } = createTranslator({
-    ...catalog,
+    ...(await loadTranslations(locale)),
     locale,
   });
 
-  // Only the public bound callables escape, never UX's locale/domain overrides.
-  const bind = <D extends string>(domain: D): Translate<D> =>
-    ((id: string, parameters?: ParametersType) =>
-      trans(
-        id as keyof Catalog & string,
-        parameters as never,
-        domain as never
-      )) as Translate<D>;
-  const inDomain = <D extends Domain>(domain: D & Single<D>): Translate<D> =>
-    bind<D>(domain);
-
-  return Object.assign(bind("messages"), { inDomain });
+  return trans as (id: string, parameters?: Record<string, string | number | Date>, domain?: string) => string;
 };
 
-export function useTranslator(
-  ...args: "messages" extends Domain ? [] : never
-): { trans: Translate<"messages"> };
-export function useTranslator<D extends Domain>(
-  domain: D,
-  ...guard: true extends IsUnion<D> ? [never] : []
-): { trans: Translate<D> };
-export function useTranslator(domain?: Domain) {
-  const { trans } = useContext();
-  return {
-    trans: domain === undefined ? trans : trans.inDomain(domain as never),
-  };
-}
+// Never expose UX's own locale and domain overrides.
+const bind = <D extends string>(domain: D): Translate<D> =>
+  ((id: string, parameters?: ParametersType) =>
+    // Generation exports this module only with a configured translator.
+    getContext().trans!(id, parameters, domain)) as Translate<D>;
+
+/** Translate in the messages domain, or bind another exported domain with inDomain(). */
+export const trans = Object.assign(bind("messages"), {
+  inDomain: <D extends Domain>(domain: D & Single<D>): Translate<D> =>
+    bind<D>(domain),
+});

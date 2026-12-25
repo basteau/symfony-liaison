@@ -20,7 +20,10 @@ use Symfony\UX\Translator\MessageParameters\Extractor\MessageParametersExtractor
 use Symfony\UX\Translator\MessageParameters\Printer\TypeScriptMessageParametersPrinter;
 use Symfony\UX\Translator\TranslationsDumper;
 
-#[AsCommand(name: 'liaison:generate', description: 'Generate Vue types and bindings from Symfony routes and DTOs')]
+#[AsCommand(
+    name: 'liaison:generate',
+    description: 'Generate TypeScript types and bindings from Symfony routes and DTOs',
+)]
 final class GenerateCommand extends Command
 {
     /** @param list<string> $locales */

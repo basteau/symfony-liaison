@@ -1,5 +1,5 @@
 packages:
-  - frontend
+  - frontend/*
   - fixtures/app
 # Only setup should install workspace dependencies.
 verifyDepsBeforeRun: false

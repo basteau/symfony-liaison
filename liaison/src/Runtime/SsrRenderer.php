@@ -27,7 +27,7 @@ final readonly class SsrRenderer
     {
         $start = microtime(true);
         try {
-            return $this->request($page);
+            return $this->document($page);
         } catch (ExceptionInterface|UnexpectedValueException $error) {
             $this->logger?->warning('Liaison SSR failed. Rendering in the browser: {reason}', [
                 'reason' => $error->getMessage(),
@@ -39,22 +39,38 @@ final readonly class SsrRenderer
         }
     }
 
+    /** Check that the renderer answers and belongs to this client build. */
     public function probe(string $build): void
     {
-        $result = $this->request([
+        $this->request([
             'component' => '',
             'url' => '/',
             'props' => ['errors' => new \stdClass()],
             'version' => $build,
         ]);
-        if (!str_contains($result['body'], '<p>liaison-ready</p>')) {
-            throw new UnexpectedValueException('The renderer did not render the probe.');
-        }
     }
 
     /**
      * @param array<string, mixed> $page
      * @return array{head: string, body: string}
+     */
+    private function document(array $page): array
+    {
+        $rendered = $this->request($page);
+        $head = $rendered['head'] ?? null;
+        $tags = is_array($head) ? array_filter($head, is_string(...)) : [];
+        $body = $rendered['body'] ?? null;
+        // Inertia includes the bootstrap script in the rendered body.
+        if (!is_string($body) || !str_contains($body, 'data-page=') || $tags !== $head) {
+            throw new UnexpectedValueException('Expected an Inertia SSR response with head and body.');
+        }
+
+        return ['head' => implode("\n", $tags), 'body' => $body];
+    }
+
+    /**
+     * @param array<string, mixed> $page
+     * @return array<array-key, mixed>
      */
     private function request(array $page): array
     {
@@ -71,14 +87,7 @@ final readonly class SsrRenderer
         if (($rendered['build'] ?? null) !== explode(':', (string) $page['version'], 2)[0]) {
             throw new UnexpectedValueException('SSR build mismatch. Deploy the matching renderer and client assets.');
         }
-        $head = $rendered['head'] ?? null;
-        $tags = is_array($head) ? array_filter($head, is_string(...)) : [];
-        $body = $rendered['body'] ?? null;
-        // The Vue adapter includes the bootstrap script in the rendered body.
-        if (!is_string($body) || !str_contains($body, 'data-page=') || $tags !== $head) {
-            throw new UnexpectedValueException('Expected an Inertia SSR response with head and body.');
-        }
 
-        return ['head' => implode("\n", $tags), 'body' => $body];
+        return $rendered;
     }
 }

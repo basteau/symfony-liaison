@@ -1,36 +1,21 @@
 import type { Page } from "@inertiajs/core";
-import createServer from "@inertiajs/vue3/server";
-import { defineComponent, h } from "vue";
+import createServer from "@inertiajs/core/server";
 
-import type { LiaisonOptions } from "./app.js";
-import { renderPage } from "./render.js";
+import { createRenderer } from "./render.js";
 
 declare const __LIAISON_BUILD__: string;
 
-// Exercise the normal queue and Inertia adapter without application data or a public route.
-const probe: LiaisonOptions = {
-  pages: {
-    "": () =>
-      Promise.resolve(
-        defineComponent({ render: () => h("p", "liaison-ready") })
-      ),
-  },
-  createContext: () =>
-    Promise.resolve({
-      routing: {},
-      defaultLocale: "en",
-      trans: undefined,
-    }),
-};
+/** Serve an Inertia app with its framework's own render function. */
+export const serve = <R>(app: Promise<unknown>, render: R) => {
+  const renderPage = createRenderer(app, render);
 
-export const serve = (options: LiaisonOptions) =>
-  createServer(
+  return createServer(
     async ({ deadline, ...page }: Page & { deadline?: number }) => {
-      const rendered = await renderPage(
-        page.component === "" ? probe : options,
-        page,
-        deadline
-      );
+      // liaison:doctor sends no component. It only compares the builds.
+      const rendered =
+        page.component === ""
+          ? { head: [], body: "" }
+          : await renderPage(page, deadline);
 
       return { ...rendered, build: __LIAISON_BUILD__ };
     },
@@ -39,3 +24,4 @@ export const serve = (options: LiaisonOptions) =>
       port: Number(process.env.LIAISON_SSR_PORT ?? 13_714),
     }
   );
+};

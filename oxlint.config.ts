@@ -1,6 +1,7 @@
 import { defineConfig } from "oxlint";
 import antiSlop from "ultracite/oxlint/anti-slop";
 import core from "ultracite/oxlint/core";
+import react from "ultracite/oxlint/react";
 import vitest from "ultracite/oxlint/vitest";
 import vue from "ultracite/oxlint/vue";
 
@@ -9,8 +10,14 @@ export default defineConfig({
   extends: [core, vue, vitest, antiSlop],
   overrides: [
     {
-      files: ["**/*.vue"],
+      files: ["**/*.{vue,svelte}", "**/pages/**/*.tsx", "**/AppLayout.tsx"],
       rules: { "unicorn/filename-case": ["error", { case: "pascalCase" }] },
+    },
+    {
+      // React's rules misread Vue composables, which look like hooks.
+      files: ["**/react/**"],
+      plugins: [...(core.plugins ?? []), ...(react.plugins ?? [])],
+      rules: react.rules,
     },
     {
       files: ["**/frontend/pages/**/*.vue"],
@@ -24,7 +31,7 @@ export default defineConfig({
     "**/vendor/**",
     "**/var/**",
     "**/dist/**",
-    "**/frontend/generated/**",
-    "**/public/liaison/**",
+    "**/generated/**",
+    "**/public/{liaison,react,svelte}/**",
   ],
 });

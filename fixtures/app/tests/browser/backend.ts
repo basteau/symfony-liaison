@@ -90,10 +90,14 @@ const startServer = (
 
 /** Every test owns its servers, database, sessions, uploads and kernel cache. */
 export const startBackend = async (
-  onFinished: (cleanup: () => Promise<void>) => void
+  onFinished: (cleanup: () => Promise<void>) => void,
+  framework?: string
 ) => {
   const directory = await mkdtemp(path.join(tmpdir(), "liaison-browser-"));
-  const environment = path.basename(directory).replaceAll("-", "_");
+
+  const environment =
+    framework ?? path.basename(directory).replaceAll("-", "_");
+
   const servers: ReturnType<typeof startServer>[] = [];
   // Register before starting anything: startup and assertion failures both clean up.
   onFinished(async () => {
@@ -133,7 +137,7 @@ export const startBackend = async (
 
   const ssr = startServer(
     process.execPath,
-    ["var/ssr/ssr.js"],
+    [framework ? `var/${framework}-ssr/ssr.js` : "var/ssr/ssr.js"],
     env,
     "Inertia SSR server started."
   );

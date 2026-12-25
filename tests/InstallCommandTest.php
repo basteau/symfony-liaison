@@ -28,15 +28,14 @@ final class InstallCommandTest extends TestCase
     public function testScaffoldsStandaloneFrontendAndPreservesBytesAndMtimesOnRerun(): void
     {
         $command = new CommandTester(new InstallCommand($this->project, new ProjectLayout()));
-        self::assertSame(0, $command->execute([]));
+        self::assertSame(0, $command->execute(['framework' => 'vue']));
         $package = $this->json('frontend/package.json');
         self::assertIsArray($package['imports']);
         self::assertIsArray($package['scripts']);
         self::assertSame('./generated/liaison.ts', $package['imports']['#liaison']);
         self::assertSame('./generated/*.ts', $package['imports']['#liaison/*']);
-        self::assertSame('./generated/runtime/index.ts', $package['imports']['#liaison-runtime']);
         self::assertStringContainsString(
-            'import { mount } from "#liaison";',
+            'import { createInertiaApp } from "@inertiajs/vue3";',
             (new Filesystem())->readFile($this->project . '/frontend/app.ts'),
         );
         self::assertStringContainsString(
@@ -58,7 +57,7 @@ final class InstallCommandTest extends TestCase
             touch($file, 1_600_000_000);
             $before[$file] = file_get_contents($file);
         }
-        self::assertSame(0, $command->execute([]));
+        self::assertSame(0, $command->execute(['framework' => 'vue']));
         self::assertStringNotContainsString('Created', $command->getDisplay());
         self::assertStringNotContainsString('proposed replacement', $command->getDisplay());
         foreach ($before as $file => $contents) {
@@ -68,12 +67,60 @@ final class InstallCommandTest extends TestCase
         }
     }
 
+    public function testEveryFrameworkGetsItsOwnCompleteStarter(): void
+    {
+        $filesystem = new Filesystem();
+        foreach ([
+            'vue' => ['vue3', 'app.ts', 'vue', 'vue-tsc --noEmit'],
+            'react' => ['react', 'app.tsx', 'tsx', 'tsc --noEmit'],
+            'svelte' => ['svelte', 'app.ts', 'svelte', 'svelte-check --tsconfig ./tsconfig.json'],
+        ] as $framework => [$adapter, $app, $extension, $check]) {
+            $layout = new ProjectLayout("ui/$framework", pages: ["ui/$framework/pages", "modules/$framework"]);
+            $command = new CommandTester(new InstallCommand($this->project, $layout));
+            self::assertSame(0, $command->execute(['framework' => $framework]));
+            $package = $this->json("ui/$framework/package.json");
+            self::assertIsArray($package['dependencies']);
+            self::assertIsArray($package['scripts']);
+            $adapters = array_filter(
+                array_keys($package['dependencies']),
+                static fn(int|string $name): bool => str_starts_with((string) $name, '@inertiajs/'),
+            );
+            self::assertEqualsCanonicalizing(['@inertiajs/core', "@inertiajs/$adapter"], $adapters);
+            self::assertSame("node --run generate && $check", $package['scripts']['typecheck']);
+            $typescript = $this->json("ui/$framework/tsconfig.json");
+            self::assertIsArray($typescript['include']);
+            self::assertContains("../../modules/$framework/**/*.$extension", $typescript['include']);
+            self::assertStringContainsString(
+                "\"@inertiajs/$adapter\"",
+                $filesystem->readFile("$this->project/ui/$framework/$app"),
+            );
+            self::assertStringContainsString(
+                "new URL(\"$app\", import.meta.url)",
+                $filesystem->readFile("$this->project/ui/$framework/vite.config.mts"),
+            );
+            self::assertFileExists("$this->project/ui/$framework/ssr.ts");
+            self::assertFileExists("$this->project/ui/$framework/.gitignore");
+            self::assertFileExists("$this->project/ui/$framework/pages/About.$extension");
+        }
+    }
+
+    public function testAsksForTheFrameworkAndRejectsAnUnknownOne(): void
+    {
+        $command = new CommandTester(new InstallCommand($this->project, new ProjectLayout()));
+        self::assertSame(2, $command->execute(['framework' => 'angular']));
+        self::assertStringContainsString('vue, react, svelte', $command->getDisplay());
+        self::assertDirectoryDoesNotExist($this->project . '/frontend');
+        $command->setInputs(['svelte']);
+        self::assertSame(0, $command->execute([]));
+        self::assertFileExists($this->project . '/frontend/pages/About.svelte');
+    }
+
     public function testNestedPathsUseConfiguredPagesAndWatchCustomModulesAndDtos(): void
     {
         file_put_contents($this->project . '/vite.config.js', data: '// host');
         $layout = new ProjectLayout('ui/Customer Portal', ['packages/*/Dto'], ['views/screens', 'modules/*/UI/Pages']);
         $command = new CommandTester(new InstallCommand($this->project, $layout));
-        self::assertSame(0, $command->execute([]));
+        self::assertSame(0, $command->execute(['framework' => 'vue']));
         $package = $this->json('ui/Customer Portal/package.json');
         self::assertIsArray($package['scripts']);
         self::assertSame("php '../../bin/console' liaison:generate", $package['scripts']['generate']);
@@ -98,7 +145,7 @@ final class InstallCommandTest extends TestCase
         $command = new CommandTester(
             new InstallCommand($this->project, new ProjectLayout(pages: ['modules/*/UI/Pages'])),
         );
-        self::assertSame(0, $command->execute([]));
+        self::assertSame(0, $command->execute(['framework' => 'vue']));
         self::assertFileDoesNotExist($this->project . '/modules');
         self::assertFileDoesNotExist($this->project . '/frontend/pages');
     }
@@ -112,7 +159,7 @@ final class InstallCommandTest extends TestCase
             $relative = 'ui/web/vite.config.' . $extension;
             $path = $this->project . '/' . $relative;
             file_put_contents($path, data: '// host');
-            self::assertSame(1, $command->execute([]));
+            self::assertSame(1, $command->execute(['framework' => 'vue']));
             self::assertStringContainsString($relative, $command->getDisplay());
             self::assertStringContainsString('liaison.frontend_dir', $command->getDisplay());
             self::assertSame('// host', file_get_contents($path));
@@ -129,7 +176,7 @@ final class InstallCommandTest extends TestCase
         file_put_contents($this->project . '/frontend/vite.config.mts', "// host bundler\n");
         file_put_contents($this->project . '/frontend/pnpm-lock.yaml', 'host lock');
         $command = new CommandTester(new InstallCommand($this->project, new ProjectLayout()));
-        self::assertSame(0, $command->execute([]));
+        self::assertSame(0, $command->execute(['framework' => 'vue']));
         self::assertSame("{\"host\": true}\n", file_get_contents($this->project . '/frontend/package.json'));
         self::assertSame("// host bundler\n", file_get_contents($this->project . '/frontend/vite.config.mts'));
         self::assertSame('host lock', file_get_contents($this->project . '/frontend/pnpm-lock.yaml'));
@@ -144,7 +191,7 @@ final class InstallCommandTest extends TestCase
         mkdir($this->project . '/host');
         symlink($this->project . '/host', $this->project . '/frontend');
         $command = new CommandTester(new InstallCommand($this->project, new ProjectLayout()));
-        self::assertSame(0, $command->execute([]));
+        self::assertSame(0, $command->execute(['framework' => 'vue']));
         self::assertSame([], glob($this->project . '/host/*'));
         self::assertStringContainsString('symbolic link', $command->getDisplay());
     }

@@ -56,8 +56,8 @@ final class ModulesTest extends TestCase
         $routes->add('invoke', $this->route('__invoke'));
         $routes->add('hidden', $this->route()->setOption('expose', false));
         $files = $generator->generate($routes);
-        self::assertStringContainsString('"archive": endpoint0', $files[$this->module('show')]);
-        self::assertStringContainsString('"new_name": endpoint1', $files[$this->module('show')]);
+        self::assertStringContainsString('"archive": action0', $files[$this->module('show')]);
+        self::assertStringContainsString('"new_name": action1', $files[$this->module('show')]);
         self::assertStringNotContainsString('hidden', $files[$this->module('show')]);
         $exports = $files[str_replace('\\', '/', ModuleController::class) . '.ts'];
         self::assertStringContainsString("export { default } from './ModuleController/__invoke'", $exports);
@@ -67,9 +67,9 @@ final class ModulesTest extends TestCase
                 $exports,
             );
         }
-        self::assertStringNotContainsString('#liaison-runtime', $exports);
-        self::assertStringContainsString(
-            '"redirect", "delete", false, "item_delete">',
+        // A runtime import with side effects would keep unused endpoints in every bundle.
+        self::assertStringStartsWith(
+            "import { endpoint } from '../../../../../runtime/endpoint'\n",
             $files[$this->module('delete')],
         );
     }
@@ -85,10 +85,12 @@ final class ModulesTest extends TestCase
         }
         $files = (new ContractGenerator())->generate($routes);
         foreach (['binary', 'stream'] as $method) {
-            self::assertStringContainsString('"kind":"download"', $files[$this->module($method)]);
+            self::assertStringContainsString(
+                'endpoint<{ method: "get"; params: { id: string } }>',
+                $files[$this->module($method)],
+            );
         }
         $upload = $files[$this->module('upload')];
-        self::assertStringContainsString('"kind":"mutation"', $upload);
         self::assertStringContainsString('photo: File', $upload);
         self::assertStringContainsString('image: File', $files[$this->module('withPayload')]);
     }
@@ -119,13 +121,13 @@ final class ModulesTest extends TestCase
         $family = (new Discovery())->discover($routes)['item'];
         $transport = Transport::forFamily($family);
         self::assertInstanceOf(Transport::class, $transport);
-        $source = EndpointDefinition::render($family, $transport, 'endpoint', 'unknown', ['de', 'fr_CA']);
-        self::assertStringContainsString('true, "item", "fr" | "fr_CA">', $source);
+        $source = EndpointDefinition::render($family, $transport, 'action', ['result: unknown'], ['de', 'fr_CA']);
+        self::assertStringContainsString('result: unknown; locale: "fr" | "fr_CA" }>', $source);
 
         $routes = new RouteCollection();
         $routes->add('free', $this->route()->setPath('/{_locale}/items/{id}'));
         $source = (new ContractGenerator())->generate($routes, 'en', ['en', 'fr']);
-        self::assertStringContainsString('true, "free", string>', $source[$this->module('show')]);
+        self::assertStringContainsString('locale: string }>', $source[$this->module('show')]);
     }
 
     public function testServiceIdAndOptOutWithoutLeakingControllerDefaults(): void
@@ -177,12 +179,7 @@ final class ModulesTest extends TestCase
             $files["$base/SliceController/compare.ts"],
         );
         self::assertArrayHasKey("$base/Frontend/Blog/Feed.ts", $files);
-        self::assertStringContainsString(
-            "[/^\\.\\/features\\/([^\\/]+)\\/Views\\//, "
-            . "import.meta.glob<DefineComponent>('./features/*/Views/**/*.vue', {base: '../..', import: 'default'})]",
-            $files['context.ts'],
-        );
-        self::assertStringContainsString('const defaultLocale = "nl"', $files['context.ts']);
+        self::assertStringContainsString('defaultLocale: "nl"', $files['liaison.ts']);
         self::assertStringContainsString("import type { View } from './Billing/View'", $files["$base/Comparison.ts"]);
         self::assertStringContainsString(
             "import type { View as View_2 } from './Catalog/View'",

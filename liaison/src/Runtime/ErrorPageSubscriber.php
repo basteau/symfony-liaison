@@ -12,7 +12,7 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Throwable;
 
-/** @internal Show a Vue page when a page load fails. Registered outside debug mode only. */
+/** @internal Show an Inertia page when a page load fails. Registered outside debug mode only. */
 final readonly class ErrorPageSubscriber implements EventSubscriberInterface
 {
     public function __construct(

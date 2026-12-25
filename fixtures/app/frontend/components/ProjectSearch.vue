@@ -4,13 +4,10 @@ import { Link } from "@inertiajs/vue3";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { computed, ref, watch } from "vue";
 
-import { useRoutes } from "#liaison";
 import type { ResponseOf } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
-import { useTranslator } from "#liaison/translations";
+import { trans } from "#liaison/translations";
 
-const { route } = useRoutes();
-const { trans } = useTranslator();
 const term = ref("");
 const trimmed = computed(() => term.value.trim());
 
@@ -27,12 +24,12 @@ watch(trimmed, (value, _, cleanup) => {
 const { data, error, isFetching, refetch } = useQuery<
   ResponseOf<typeof Projects.search>
 >(() => {
-  const { method, url, locale } = route(Projects.search, {
+  const { method, url } = Projects.search({
     query: { q: trimmed.value },
   });
 
   return {
-    queryKey: ["projects", "search", locale, url],
+    queryKey: ["projects", "search", url],
     queryFn: async ({ signal }) => {
       const response = await http.getClient().request({
         method,
@@ -120,9 +117,7 @@ const submit = () => {
     </p>
     <ul v-else-if="data" class="results" :aria-busy="isLoading">
       <li v-for="item in data.items" :key="item.id">
-        <Link :href="route(Projects.show, { id: item.id })">{{
-          item.name
-        }}</Link>
+        <Link :href="Projects.show({ id: item.id })">{{ item.name }}</Link>
       </li>
     </ul>
   </section>

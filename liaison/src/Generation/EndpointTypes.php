@@ -11,14 +11,17 @@ use ReflectionParameter;
 /** @internal Emit wire types, recording references on the consuming module. */
 final class EndpointTypes
 {
-    /** @param list<string> $components */
+    /**
+     * @param list<string> $components
+     * @return list<string> Members of the endpoint contract. A missing member has no declaration.
+     */
     public static function render(
         RouteFamily $family,
         Transport $transport,
         TypeScript $types,
         TypeModule $module,
         array $components,
-    ): string {
+    ): array {
         $controller = $family->controller;
         $verb = $transport->verb;
         $query = $body = 'undefined';
@@ -56,7 +59,15 @@ final class EndpointTypes
         };
         $params = self::parameters($family, $types, $module);
 
-        return "$params, $query, $body, $result";
+        $members = [];
+        foreach (['params' => $params, 'query' => $query, 'body' => $body, 'result' => $result] as $name => $type) {
+            $optional = str_ends_with($type, ' | undefined');
+            if ($type !== 'undefined' && $type !== 'never') {
+                $members[] = TypeModule::field($name, $optional ? substr($type, 0, -12) : $type, $optional);
+            }
+        }
+
+        return $members;
     }
 
     /** @param non-empty-array<string, ReflectionParameter> $query */
@@ -104,17 +115,10 @@ final class EndpointTypes
     private static function parameters(RouteFamily $family, TypeScript $types, TypeModule $module): string
     {
         $parameters = [];
-        $parameterTypes = [];
-        $variables = RouteFamily::variables($family->route);
-        foreach ($family->controller->getParameters() as $parameter) {
-            if (!isset($variables[$parameter->name])) {
-                continue;
-            }
-            $type = self::scalar($parameter, $types, $module);
-            $parameterTypes[$parameter->name] = $type === 'boolean' ? 'string' : $type;
-        }
-        foreach ($variables as $variable => $optional) {
-            $parameters[] = TypeModule::field($variable, $parameterTypes[$variable] ?? 'string', $optional);
+        $arguments = array_column($family->controller->getParameters(), null, 'name');
+        foreach (RouteFamily::variables($family->route) as $variable => $optional) {
+            $type = isset($arguments[$variable]) ? self::scalar($arguments[$variable], $types, $module) : 'string';
+            $parameters[] = TypeModule::field($variable, $type === 'boolean' ? 'string' : $type, $optional);
         }
 
         return $parameters ? '{ ' . implode('; ', $parameters) . ' }' : 'undefined';

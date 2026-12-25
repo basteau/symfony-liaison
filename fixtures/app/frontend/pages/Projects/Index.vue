@@ -1,22 +1,19 @@
 <script setup lang="ts">
-import { Head, Link, useHttp, useProp } from "@inertiajs/vue3";
+import { Head, Link, useHttp, usePoll, useProp } from "@inertiajs/vue3";
 import { onMounted, ref } from "vue";
 
-import { usePoll, useRoutes } from "#liaison";
 import type { RequestOf, ResponseOf } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
 import type { Props } from "#liaison/pages/Projects/Index";
-import { useTranslator } from "#liaison/translations";
+import { trans } from "#liaison/translations";
 
 import ProjectSearch from "../../components/ProjectSearch.vue";
 
 const { projects, compact: initialCompact } = defineProps<Props>();
 const { loading } = useProp("projects");
 
-usePoll<Props>(30_000, { only: ["projects"] });
+usePoll(30_000, { only: ["projects"] satisfies (keyof Props)[] });
 
-const { route, absolute } = useRoutes();
-const { trans } = useTranslator();
 const compact = ref(initialCompact);
 const failure = ref("");
 const hydrated = ref(false);
@@ -37,7 +34,7 @@ const save = async () => {
   preferences.clearErrors();
 
   try {
-    await preferences.submit(route(Projects.updatePreferences), {
+    await preferences.submit(Projects.updatePreferences(), {
       onSuccess(data) {
         compact.value = data.compact;
         preferences.compact = data.compact;
@@ -56,7 +53,7 @@ const save = async () => {
 
 <template>
   <Head :title="trans('ui.projects')">
-    <link rel="canonical" :href="absolute(Projects.index)" />
+    <link rel="canonical" :href="Projects.index.absolute()" />
   </Head>
   <header>
     <h1>{{ trans("ui.projects") }}</h1>
@@ -66,7 +63,7 @@ const save = async () => {
   </header>
   <ul :aria-busy="loading" class="projects" :class="{ compact }">
     <li v-for="project in projects" :key="project.id">
-      <Link :href="route(Projects.show, { id: project.id })">
+      <Link :href="Projects.show({ id: project.id })">
         <span class="number">#{{ project.id }}</span>
         {{ project.name }}
         <span aria-hidden="true" class="arrow">↗</span>

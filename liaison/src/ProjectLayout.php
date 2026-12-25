@@ -26,6 +26,7 @@ final readonly class ProjectLayout
         array $pages = [],
         public ?array $translations = null,
         public array $analysis = ['src'],
+        public ?string $errorPage = null,
     ) {
         $this->generated = "$frontend/generated";
         $this->pages = $pages ?: ["$frontend/pages"];

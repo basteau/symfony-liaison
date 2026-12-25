@@ -8,7 +8,7 @@ Give Composer read access to the private repository locally and in CI. Keep cred
 
 ```sh
 composer config repositories.liaison vcs https://github.com/basteau/symfony-liaison
-composer require 'basteau/symfony-liaison:^0.9'
+composer require 'basteau/symfony-liaison:^0.10'
 composer require --dev 'phpstan/phpstan:^2.4.1'
 ```
 
@@ -26,14 +26,16 @@ Check that TwigBundle and Symfony's serializer, property info and validation are
 
 The defaults use `frontend/` for source and `public/liaison/` for assets. [Choose other roots](integration.md#project-layout) before installing if those paths are taken. To keep one existing root vite build, [integrate the plugin manually](integration.md#existing-vite-projects) instead of running the installer.
 
+Choose `vue`, `react` or `svelte`. The installer asks when you leave it out.
+
 ```sh
-php bin/console liaison:install
+php bin/console liaison:install vue
 pnpm --dir frontend install
 ```
 
-The installer creates missing files, including entrypoints, build configuration and an example `About.vue`. It preserves existing files and prints proposed differences. Review and merge them, especially `package.json` and the Vite config. It doesn't add routes or change Symfony configuration. In a pnpm workspace, include the frontend in the workspace before installing dependencies.
+The installer creates missing files, including entrypoints, build configuration and an example `About` page. It preserves existing files and prints proposed differences. Review and merge them, especially `package.json` and the Vite config. It doesn't add routes or change Symfony configuration. In a pnpm workspace, include the frontend in the workspace before installing dependencies.
 
-## Connect a route to Vue
+## Connect a route to a page
 
 Create `src/Controller/LiaisonDemoController.php`:
 
@@ -56,7 +58,7 @@ final class LiaisonDemoController
 }
 ```
 
-Replace `frontend/pages/About.vue` with:
+Replace the example page for your framework. In `frontend/pages/About.vue`:
 
 ```vue
 <script setup lang="ts">
@@ -72,12 +74,41 @@ defineProps<Props>()
 </template>
 ```
 
+In `frontend/pages/About.tsx`:
+
+```tsx
+import { Head } from '@inertiajs/react'
+import type { Props } from '#liaison/pages/About'
+
+export default function About({ name }: Props) {
+  return (
+    <>
+      <Head title="About" />
+      <h1>Hello, {name}!</h1>
+    </>
+  )
+}
+```
+
+In `frontend/pages/About.svelte`:
+
+```svelte
+<script lang="ts">
+  import type { Props } from '#liaison/pages/About'
+
+  const { name }: Props = $props()
+</script>
+
+<svelte:head><title>About</title></svelte:head>
+<h1>Hello, {name}!</h1>
+```
+
 ```sh
 pnpm --dir frontend run build
 php -S 127.0.0.1:8000 -t public
 ```
 
-Open [the Symfony URL](http://127.0.0.1:8000/liaison-demo). Expect **Hello, Ada!** The build runs `php bin/console liaison:generate`, then `vue-tsc --noEmit`, then Vite. The generated `pages/About.ts` describes the props, not the Vue component itself.
+Open [the Symfony URL](http://127.0.0.1:8000/liaison-demo). Expect **Hello, Ada!** The build runs `php bin/console liaison:generate`, then the type checker for your framework (`vue-tsc`, `tsc` or `svelte-check`), then Vite. The type check also compares each page component with what Symfony renders. If a page expects a prop that `render()` never sends, the error appears in `generated/pages.check.ts` on the line of that page.
 
 ## Daily workflow
 

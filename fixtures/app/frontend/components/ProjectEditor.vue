@@ -3,15 +3,12 @@ import type { HttpExceptionResponse } from "@inertiajs/core";
 import { Form } from "@inertiajs/vue3";
 import { onMounted, ref } from "vue";
 
-import { useRoutes } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
 import type { Props } from "#liaison/pages/Projects/Show";
-import { useTranslator } from "#liaison/translations";
+import { trans } from "#liaison/translations";
 
 const { project } = defineProps<{ project: Props["project"] }>();
-const { route } = useRoutes();
-const { trans } = useTranslator();
-const target = route(Projects.rename, { id: project.id });
+const target = Projects.rename({ id: project.id });
 const failure = ref("");
 
 const failed = (response?: HttpExceptionResponse) => {
