@@ -10,6 +10,8 @@ use Symfony\Component\HttpFoundation\Request;
 final class PendingErrors
 {
     private const KEY = '_liaison.errors';
+    private const MAX_PENDING = 32;
+    private const LIFETIME = 300;
 
     /** @param array<string, string> $messages */
     public static function store(Request $request, string $url, array $messages, ?string $bag = null): void
@@ -20,55 +22,52 @@ final class PendingErrors
             $selection['bag'] = null;
         }
         $session = $request->getSession();
-        /** @var array<string, array<string, array>> $pending */
+        /** @var array<string, array> $pending */
         $pending = $session->get(self::KEY, []);
-        // Replace only this form's errors, not another form's pending redirect.
-        unset($pending[$url][$selection['bag'] ?? '']);
-        $pending[$url][$selection['bag'] ?? ''] = [
+        // Interrupted redirects never pull their bag. Bound retention across all pages.
+        $key = $url . "\0" . $selection['bag'];
+        unset($pending[$key]);
+        $pending[$key] = [
+            'expires' => time() + self::LIFETIME,
             'selection' => $selection,
             'messages' => $messages,
         ];
-        $session->set(self::KEY, $pending);
+        $session->set(self::KEY, array_slice($pending, -self::MAX_PENDING, preserve_keys: true));
     }
 
     /** @return array<string, string|array<string, string>>|null */
     public static function pull(Request $request, string $url, bool $partial): ?array
     {
+        if ($request->headers->get('X-Inertia') !== 'true' || !$request->isMethod('GET')) {
+            return null;
+        }
         $session = $request->getSession();
         /**
-         * @var array<string, array<string, array{
+         * @var array<string, array{
+         *     expires: int,
          *     selection: array{component: ?string, only: ?string, except: ?string, bag: ?string},
          *     messages: array<string, string>
-         * }>> $pending
+         * }> $pending
          */
         $pending = $session->get(self::KEY, []);
-        foreach (array_reverse($pending[$url] ?? [], true) as $key => $entry) {
-            // A poll may race the redirect. Document reloads have no Inertia headers.
-            if ($request->headers->get('X-Inertia') === 'true') {
-                $selection = self::selection($request);
-                $matches = $partial
-                    ? $entry['selection'] === $selection
-                    : $entry['selection']['bag'] === $selection['bag'];
-                if (!$matches) {
-                    continue;
-                }
-            }
-
-            unset($pending[$url][$key]);
-            if (!$pending[$url]) {
-                unset($pending[$url]);
-            }
-            if ($pending) {
-                $session->set(self::KEY, $pending);
-            } else {
-                $session->remove(self::KEY);
-            }
-            $bag = $entry['selection']['bag'];
-
-            return $bag !== null ? [$bag => $entry['messages']] : $entry['messages'];
+        $selection = self::selection($request);
+        $bag = $selection['bag'];
+        $key = $url . "\0" . $bag;
+        $entry = $pending[$key] ?? null;
+        if ($entry === null || $partial && $entry['selection'] !== $selection) {
+            return null;
+        }
+        unset($pending[$key]);
+        if ($pending) {
+            $session->set(self::KEY, $pending);
+        } else {
+            $session->remove(self::KEY);
+        }
+        if ($entry['expires'] <= time()) {
+            return null;
         }
 
-        return null;
+        return $bag !== null ? [$bag => $entry['messages']] : $entry['messages'];
     }
 
     /** @return array{component: ?string, only: ?string, except: ?string, bag: ?string} */

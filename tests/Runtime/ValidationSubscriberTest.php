@@ -100,6 +100,7 @@ final class ValidationSubscriberTest extends TestCase
         ): void {});
         self::assertSame(303, $response->getStatusCode());
         self::assertSame('/edit', $response->headers->get('Location'));
+        $request->setMethod('GET');
         self::assertSame(['photo' => 'Rejected'], PendingErrors::pull($request, '/edit', false));
     }
 

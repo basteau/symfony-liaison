@@ -41,6 +41,17 @@ final class PendingErrorsTest extends TestCase
         self::assertFalse($request->getSession()->has('_liaison.errors'));
     }
 
+    public function testInterruptedVisitsEvictTheOldestBagAcrossPages(): void
+    {
+        $request = self::request();
+        for ($i = 0; $i <= 32; ++$i) {
+            PendingErrors::store($request, "/projects/$i", ['name' => "Error $i"]);
+        }
+        self::assertNull(PendingErrors::pull($request, '/projects/0', false));
+        self::assertSame(['name' => 'Error 1'], PendingErrors::pull($request, '/projects/1', false));
+        self::assertSame(['name' => 'Error 32'], PendingErrors::pull($request, '/projects/32', false));
+    }
+
     public function testExplicitBagOverridesTheHeaderAndWrapsExactlyOnce(): void
     {
         $request = self::request();
@@ -86,7 +97,7 @@ final class PendingErrorsTest extends TestCase
         self::assertSame(['rename' => ['name' => 'Required']], PendingErrors::pull($request, '/projects/1', true));
     }
 
-    public function testFullRedirectMayDropPartialSelectionAndDocumentReloadMayDropHeaders(): void
+    public function testFullRedirectMayDropPartialSelectionButDocumentsCannotConsumeBags(): void
     {
         $request = self::request();
         $request->headers->set('X-Inertia-Partial-Component', 'Projects/Show');
@@ -98,6 +109,9 @@ final class PendingErrorsTest extends TestCase
         PendingErrors::store($request, '/projects/1', ['name' => 'Required'], 'rename');
         $request->headers->remove('X-Inertia');
         self::assertNull(PendingErrors::pull($request, '/unrelated', false));
+        self::assertNull(PendingErrors::pull($request, '/projects/1', false));
+        $request->headers->set('X-Inertia', 'true');
+        $request->headers->set('X-Inertia-Error-Bag', 'rename');
         self::assertSame(['rename' => ['name' => 'Required']], PendingErrors::pull($request, '/projects/1', false));
     }
 
