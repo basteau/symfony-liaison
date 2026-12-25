@@ -1,7 +1,7 @@
 {
     "name": "basteau/symfony-liaison",
     "type": "symfony-bundle",
-    "description": "Typed Inertia pages, forms and routes for Symfony and Vue",
+    "description": "Typed Inertia pages, forms and routes for Symfony with Vue, React or Svelte",
     "license": "MIT",
     "authors": [
         { "name": "basteau" }

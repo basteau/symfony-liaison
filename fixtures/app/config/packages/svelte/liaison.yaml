@@ -1,0 +1,3 @@
+liaison:
+  frontend_dir: svelte
+  entrypoints_file: "%kernel.project_dir%/public/svelte/entrypoints.json"

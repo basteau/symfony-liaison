@@ -52,6 +52,7 @@ export const liaison = ({
   projectDir = "..",
   watch = [
     "src",
+    "frontend/pages",
     "config",
     "templates",
     "translations",
@@ -79,19 +80,21 @@ export const liaison = ({
         resolve: {
           alias: [
             {
-              find: "#liaison-runtime",
-              replacement: `${generated}/runtime/index.ts`,
-            },
-            {
               find: /^#liaison\/(?<module>.+)$/u,
               replacement: `${generated}/$1.ts`,
             },
             { find: "#liaison", replacement: `${generated}/liaison.ts` },
           ],
+          // Pages outside the frontend package share its framework and Inertia adapter.
           dedupe: [
             "vue",
+            "react",
+            "react-dom",
+            "svelte",
             "@inertiajs/core",
             "@inertiajs/vue3",
+            "@inertiajs/react",
+            "@inertiajs/svelte",
             "@symfony/ux-router",
             "@symfony/ux-translator",
           ],

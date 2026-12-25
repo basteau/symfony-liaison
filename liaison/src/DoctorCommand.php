@@ -12,7 +12,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
-#[AsCommand(name: 'liaison:doctor', description: 'Check the client manifest and render a probe when SSR is enabled')]
+#[AsCommand(name: 'liaison:doctor', description: 'Check the client manifest and, when SSR is enabled, the renderer')]
 final class DoctorCommand extends Command
 {
     public function __construct(
@@ -40,7 +40,7 @@ final class DoctorCommand extends Command
             return self::SUCCESS;
         }
         $this->renderer->probe($this->assets->current());
-        $output->writeln('SSR rendered the probe with the matching client build.');
+        $output->writeln('The SSR server runs the matching client build.');
 
         return self::SUCCESS;
     }

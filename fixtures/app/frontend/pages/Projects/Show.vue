@@ -1,21 +1,18 @@
 <script setup lang="ts">
 import { Deferred, Head, Link, router } from "@inertiajs/vue3";
 
-import { useRoutes } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
 import type { Props } from "#liaison/pages/Projects/Show";
-import { useTranslator } from "#liaison/translations";
+import { trans } from "#liaison/translations";
 
 import ProjectEditor from "../../components/ProjectEditor.vue";
 
 const { project, cover, activity } = defineProps<Props>();
-const { route } = useRoutes();
-const { trans } = useTranslator();
 </script>
 
 <template>
   <Head :title="project.name" />
-  <Link :href="route(Projects.index)" class="back"
+  <Link :href="Projects.index()" class="back"
     >← {{ trans("ui.projects") }}</Link
   >
   <header>

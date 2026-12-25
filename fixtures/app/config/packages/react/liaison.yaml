@@ -1,0 +1,3 @@
+liaison:
+  frontend_dir: react
+  entrypoints_file: "%kernel.project_dir%/public/react/entrypoints.json"

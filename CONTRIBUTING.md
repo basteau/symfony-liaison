@@ -1,6 +1,6 @@
 # Contributing
 
-`liaison/` contains the Symfony bundle, PHPStan collectors and templates. `frontend/` holds the installer scaffold and runtime sources. Edit those sources, not generated output in the consumer fixture (`fixtures/app/`).
+`liaison/` contains the Symfony bundle, PHPStan collectors and templates. `frontend/runtime/` holds the runtime sources, which must not import a UI framework. `frontend/vue/`, `frontend/react/` and `frontend/svelte/` are the installer starters. Edit those sources, not generated output in the consumer fixture (`fixtures/app/`). The fixture serves one Symfony app with three frontends: the default environment uses Vue in `frontend/`, and `APP_ENV=react` and `APP_ENV=svelte` use `react/` and `svelte/`.
 
 ## Commit messages
 
@@ -20,20 +20,20 @@ Open [the demo login](http://127.0.0.1:8000/login) and check that the projects p
 
 ## Check changes
 
-Run `pnpm run lint` while editing and `pnpm run check` before pushing. The full check runs formatting and static checks first, builds once, then runs the PHP and Vue suites in parallel. Use `pnpm run fix` to apply formatting and frontend fixes.
+Run `pnpm run lint` while editing and `pnpm run check` before pushing. The full check runs formatting and static checks first, builds all three frontends once, then runs the PHP and frontend suites in parallel. Use `pnpm run fix` to apply formatting and frontend fixes.
 
 For a shorter loop, run just the affected tests. Omit the filter or filename to run the whole suite.
 
 ```sh
 pnpm run test:php --filter WireTypesTest
 pnpm run test:http --filter CsrfTest
-pnpm run test:vue translations.test.ts
+pnpm run test:frontend translations.test.ts
 ```
 
-PHPUnit runs previous failures first and rejects filters that match no tests. To stop at the first failure, append `--stop-on-failure` for PHP or `--bail=1` for Vitest. Vue tests use the current generated files: run `pnpm run generate` after changing contracts or runtime sources, or use `pnpm run check:vue` to rebuild and typecheck. `pnpm run check:php` needs no frontend build. For detailed diagnostics run `vendor/bin/mago lint` or `vendor/bin/mago analyze` directly.
+PHPUnit runs previous failures first and rejects filters that match no tests. To stop at the first failure, append `--stop-on-failure` for PHP or `--bail=1` for Vitest. Frontend tests use the current generated files: use `pnpm run check:frontend` to rebuild and typecheck all three frontends after changing contracts or runtime sources. `pnpm run check:php` needs no frontend build. For detailed diagnostics run `vendor/bin/mago lint` or `vendor/bin/mago analyze` directly.
 
 For browser journeys, install Chromium once with `pnpm --dir fixtures/app exec playwright install --only-shell chromium`, then run `pnpm run test:browser`. Use disposable fixture data, never a shared application database.
 
-Before release, run `pnpm run release:check` for the workspace, browser journeys and fresh Symfony 7.4 and 8.2 consumers. Then run the [generation benchmark](scripts/benchmark.md) on an idle Linux machine.
+Before release, run `pnpm run release:check` for the workspace, browser journeys and fresh Symfony 7.4 and 8.2 consumers in all three frameworks. `pnpm run test:copy 8.2 web react` runs one of them. Then run the [generation benchmark](scripts/benchmark.md) on an idle Linux machine.
 
-For generator changes, test actual emitted imports and Vue components, including examples that should fail type checking. For installer changes, check a fresh consumer and an existing frontend, including a second install. Keep the [setup steps](docs/getting-started.md) and [changelog](CHANGELOG.md) current.
+For generator changes, test actual emitted imports and page components in each framework, including examples that should fail type checking. For installer changes, check a fresh consumer and an existing frontend, including a second install. Keep the [setup steps](docs/getting-started.md) and [changelog](CHANGELOG.md) current.

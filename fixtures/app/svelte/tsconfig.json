@@ -1,0 +1,13 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["node", "vite/client", "svelte"],
+    "paths": {
+      "#liaison": ["./generated/liaison.ts"],
+      "#liaison/*": ["./generated/*.ts"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", "**/*.svelte"],
+  "exclude": ["vite.config.ts"]
+}

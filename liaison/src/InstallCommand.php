@@ -6,8 +6,10 @@ namespace Basteau\Liaison;
 
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Filesystem\Path;
 
@@ -17,6 +19,9 @@ use Symfony\Component\Filesystem\Path;
 )]
 final class InstallCommand extends Command
 {
+    /** Each name is a complete starter in the package's frontend directory. */
+    private const FRAMEWORKS = ['vue', 'react', 'svelte'];
+
     public function __construct(
         private readonly string $projectDir,
         private readonly ProjectLayout $layout,
@@ -24,8 +29,35 @@ final class InstallCommand extends Command
         parent::__construct();
     }
 
+    protected function configure(): void
+    {
+        $this->addArgument(
+            'framework',
+            InputArgument::REQUIRED,
+            'Frontend framework: ' . implode(', ', self::FRAMEWORKS),
+            suggestedValues: self::FRAMEWORKS,
+        );
+    }
+
+    protected function interact(InputInterface $input, OutputInterface $output): void
+    {
+        if ($input->getArgument('framework') === null) {
+            $input->setArgument('framework', (new SymfonyStyle($input, $output))->choice(
+                'Which frontend framework do you use?',
+                self::FRAMEWORKS,
+            ));
+        }
+    }
+
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $framework = $input->getArgument('framework');
+        if (!is_string($framework) || !in_array($framework, self::FRAMEWORKS, true)) {
+            $output->writeln('Choose one framework: ' . implode(', ', self::FRAMEWORKS) . '.');
+
+            return self::INVALID;
+        }
+
         foreach (['js', 'mjs', 'ts', 'cjs', 'cts'] as $extension) {
             $relative = $this->layout->frontend . '/vite.config.' . $extension;
             $path = $this->projectDir . '/' . $relative;
@@ -40,7 +72,7 @@ final class InstallCommand extends Command
         }
 
         $conflicts = 0;
-        foreach ($this->scaffold() as $relative => $contents) {
+        foreach ($this->scaffold($framework) as $relative => $contents) {
             $path = $this->projectDir . '/' . $relative;
             if ($this->hasSymlink($path) || is_dir($path)) {
                 $output->writeln("Preserved {$relative} (directory or symbolic link).", OutputInterface::OUTPUT_RAW);
@@ -94,23 +126,27 @@ final class InstallCommand extends Command
     }
 
     /** @return array<string, string> */
-    private function scaffold(): array
+    private function scaffold(string $framework): array
     {
         $filesystem = new Filesystem();
         $source = dirname(__DIR__, 2) . '/frontend';
+        $starter = "$source/$framework";
+        /** @var non-empty-list<string> $about Every starter ships one example page. */
+        $about = glob("$starter/pages/About.*");
+        $page = basename($about[0]);
         $frontend = $this->projectDir . '/' . $this->layout->frontend;
         $relativeRoot = Path::makeRelative($this->projectDir, $frontend);
         /** @var array{scripts: array<string, string>} $manifest Package-owned scaffold. */
-        $manifest = json_decode($filesystem->readFile($source . '/package.json'), true, flags: JSON_THROW_ON_ERROR);
+        $manifest = json_decode($filesystem->readFile($starter . '/package.json'), true, flags: JSON_THROW_ON_ERROR);
         // Quote the console path for nested frontend names containing spaces.
         $manifest['scripts']['generate'] =
             'php ' . escapeshellarg($relativeRoot . '/bin/console') . ' liaison:generate';
 
         /** @var array{include: list<string>} $typescript Package-owned scaffold. */
-        $typescript = json_decode($filesystem->readFile($source . '/tsconfig.json'), true, flags: JSON_THROW_ON_ERROR);
+        $typescript = json_decode($filesystem->readFile($starter . '/tsconfig.json'), true, flags: JSON_THROW_ON_ERROR);
         foreach ($this->layout->pages as $dir) {
             $relative = Path::makeRelative($this->projectDir . '/' . $dir, $frontend);
-            $typescript['include'][] = $relative . '/**/*.vue';
+            $typescript['include'][] = $relative . '/**/*.' . pathinfo($page, PATHINFO_EXTENSION);
         }
         $typescript['include'] = array_values(array_unique($typescript['include']));
 
@@ -143,7 +179,7 @@ final class InstallCommand extends Command
                 'new URL(' . $this->json($relativeRoot . '/public/liaison/') . ', import.meta.url)',
                 'liaison({ projectDir, watch: ' . $this->json($watch) . ' })',
             ],
-            $filesystem->readFile($source . '/vite.config.mts'),
+            $filesystem->readFile($starter . '/vite.config.mts'),
         );
 
         $files = [
@@ -151,17 +187,13 @@ final class InstallCommand extends Command
             $this->layout->frontend . '/tsconfig.json' => $this->json($typescript) . "\n",
             $this->layout->frontend . '/vite.config.mts' => $vite,
         ];
-        foreach (['app.ts', 'liaison.ts', 'ssr.ts', '.gitignore'] as $file) {
-            $files[$this->layout->frontend . '/' . $file] = $filesystem->readFile($source . '/' . $file);
+        foreach ([...(glob("$starter/*.ts*") ?: []), "$starter/.gitignore"] as $file) {
+            $files[$this->layout->frontend . '/' . basename($file)] ??= $filesystem->readFile($file);
         }
         // Never invent a module name for a wildcard page root.
-        foreach ($this->layout->pages as $dir) {
-            if (str_contains($dir, '*')) {
-                continue;
-            }
-
-            $files[$dir . '/About.vue'] = $filesystem->readFile($source . '/pages/About.vue');
-            break;
+        $roots = array_filter($this->layout->pages, static fn(string $dir): bool => !str_contains($dir, '*'));
+        if ($roots !== []) {
+            $files[reset($roots) . "/$page"] = $filesystem->readFile($about[0]);
         }
 
         return $files;

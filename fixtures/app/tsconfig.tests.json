@@ -3,5 +3,5 @@
   "compilerOptions": {
     "lib": ["ES2024", "DOM", "DOM.Iterable"]
   },
-  "include": ["../../tests/vue/*.test.ts"]
+  "include": ["../../tests/frontend/*.test.ts"]
 }

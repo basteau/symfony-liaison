@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pnpm run test:copy [8.2 web] — exercise a consumer outside the workspace.
+# pnpm run test:copy [8.2 web react] — exercise a consumer outside the workspace.
 set -Eeuo pipefail
 trap 'printf "Quickstart failed at line %s: %s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 branch=${1:-7.4}
@@ -8,6 +8,13 @@ case ${2:-frontend} in
     frontend) ;;
     web) ui=ui/web ;;
     *) echo 'Expected frontend or web' >&2; exit 2 ;;
+esac
+framework=${3:-vue}
+case $framework in
+    vue) page=Show.vue; entry=app.ts; plugin="import plugin from '@vitejs/plugin-vue';" ;;
+    react) page=Show.tsx; entry=app.tsx; plugin="import plugin from '@vitejs/plugin-react';" ;;
+    svelte) page=Show.svelte; entry=app.ts; plugin="import { svelte as plugin } from '@sveltejs/vite-plugin-svelte';" ;;
+    *) echo 'Expected vue, react or svelte' >&2; exit 2 ;;
 esac
 root=$(git rev-parse --show-toplevel)
 work=$(mktemp -d)
@@ -79,21 +86,16 @@ echo 'console.log("existing host entry")' > host.ts
 echo 'export default {}' > vite.config.js
 if [[ $ui == frontend ]]; then
     # A host-owned root build alongside the standalone frontend. Use the shipped dependency versions.
-    node --input-type=commonjs <<'JS'
-const { dependencies, devDependencies } = require('./vendor/basteau/symfony-liaison/frontend/package.json');
+    FRAMEWORK=$framework node --input-type=commonjs <<'JS'
+const { dependencies, devDependencies } = require(`./vendor/basteau/symfony-liaison/frontend/${process.env.FRAMEWORK}/package.json`);
 require('node:fs').writeFileSync('package.json', JSON.stringify({
     ...require('./package.json'), type: 'module', dependencies, devDependencies,
     scripts: { generate: 'php bin/console liaison:generate', build: 'node --run generate && vite build' },
 }));
 JS
-    cat > app.ts <<'TS'
-import { mount } from '#liaison';
-import liaison from './frontend/liaison';
-await mount(liaison);
-TS
-    cat > vite.config.js <<'JS'
+    cat > vite.config.js <<JS
 import symfony from '@symfony/reprise/vite';
-import vue from '@vitejs/plugin-vue';
+$plugin
 import { liaison } from './vendor/basteau/symfony-liaison/frontend/runtime/vite.ts';
 
 export default {
@@ -101,10 +103,10 @@ export default {
     build: { assetsDir: '.', emptyOutDir: false },
     plugins: [
         symfony({ outputPath: 'public/shared', publicPath: '/shared/' }),
-        vue(),
+        plugin(),
         liaison({ projectDir: '.', generatedDir: 'frontend/generated' }),
     ],
-    input: { host: './host.ts', liaison: './app.ts' },
+    input: { host: './host.ts', liaison: './frontend/$entry' },
 };
 JS
 fi
@@ -118,16 +120,35 @@ if [[ $ui == ui/web ]]; then
 fi
 # Vue resolves defineProps imports from the nearest tsconfig to the external SFC.
 printf '{"extends":"../%s/tsconfig.json"}\n' "$ui" > modules/tsconfig.json
-cat > modules/Catalog/UI/Pages/Show.vue <<'VUE'
+case $framework in
+    vue) cat > "modules/Catalog/UI/Pages/$page" <<'VUE'
 <script setup lang="ts">
-import { useRoutes } from '#liaison';
 import * as Projects from '#liaison/App/Controller/ProjectsController';
 import type { Props } from '#liaison/pages/Catalog/Show';
 const { id } = defineProps<Props>();
-const { route } = useRoutes();
 </script>
-<template><a :href="route(Projects.show, { id }).url">Catalog module: {{ name }}</a></template>
+<template><a :href="Projects.show({ id }).url">Catalog module: {{ name }}</a></template>
 VUE
+    ;;
+    react) cat > "modules/Catalog/UI/Pages/$page" <<'TSX'
+import * as Projects from '#liaison/App/Controller/ProjectsController';
+import type { Props } from '#liaison/pages/Catalog/Show';
+
+export default function Show({ id, name }: Props) {
+  return <a href={Projects.show({ id }).url}>{`Catalog module: ${name}`}</a>;
+}
+TSX
+    ;;
+    svelte) cat > "modules/Catalog/UI/Pages/$page" <<'SVELTE'
+<script lang="ts">
+import * as Projects from '#liaison/App/Controller/ProjectsController';
+import type { Props } from '#liaison/pages/Catalog/Show';
+const { id, name }: Props = $props();
+</script>
+<a href={Projects.show({ id }).url}>Catalog module: {name}</a>
+SVELTE
+    ;;
+esac
 cat > src/Controller/ProjectsController.php <<'PHP'
 <?php
 namespace App\Controller;
@@ -173,18 +194,15 @@ final readonly class Draft
 PHP
 sha256sum composer.{json,lock} config/{bundles.php,routes.yaml,packages/liaison.yaml} templates/base.html.twig \
     package.json tsconfig.json host.ts vite.config.js public/build/main.js public/liaison/host.js \
-    modules/tsconfig.json modules/Catalog/UI/Pages/Show.vue src/Controller/ProjectsController.php > ../host
-if [[ $ui == frontend ]]; then
-    sha256sum app.ts >> ../host
-fi
+    modules/tsconfig.json "modules/Catalog/UI/Pages/$page" src/Controller/ProjectsController.php > ../host
 rm -rf var/cache/dev
-php bin/console liaison:install
-php bin/console liaison:install > ../rerun
+php bin/console liaison:install "$framework"
+php bin/console liaison:install "$framework" > ../rerun
 if grep -E 'Created |Preserved ' ../rerun; then exit 1; fi
-echo '// host customization' >> "$ui/liaison.ts"
-sha256sum "$ui/liaison.ts" >> ../host
-php bin/console liaison:install > ../conflict
-grep -Fq "+++ $ui/liaison.ts" ../conflict
+echo '// host customization' >> "$ui/$entry"
+sha256sum "$ui/$entry" >> ../host
+php bin/console liaison:install "$framework" > ../conflict
+grep -Fq "+++ $ui/$entry" ../conflict
 sha256sum --check ../host
 
 export APP_ENV=prod APP_DEBUG=0

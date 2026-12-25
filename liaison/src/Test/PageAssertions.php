@@ -7,7 +7,7 @@ namespace Basteau\Liaison\Test;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Response;
 
-/** Check which Vue page a controller rendered, in a PHPUnit test case. */
+/** Check which page a controller rendered, in a PHPUnit test case. */
 trait PageAssertions
 {
     /** @param array<string, mixed> $props Expected values by prop name or path, such as 'project.name'. */

@@ -20,8 +20,34 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { symfony: "7.4", php: "8.4", node: "24.15.0", folder: frontend }
-          - { symfony: "8.2", php: "8.5", node: "26", folder: web }
+          - {
+              symfony: "7.4",
+              php: "8.4",
+              node: "24.15.0",
+              folder: frontend,
+              framework: vue,
+            }
+          - {
+              symfony: "8.2",
+              php: "8.5",
+              node: "26",
+              folder: web,
+              framework: vue,
+            }
+          - {
+              symfony: "8.2",
+              php: "8.5",
+              node: "26",
+              folder: frontend,
+              framework: react,
+            }
+          - {
+              symfony: "8.2",
+              php: "8.5",
+              node: "26",
+              folder: web,
+              framework: svelte,
+            }
     steps:
       - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
@@ -33,7 +59,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - uses: pnpm/action-setup@v6
-      - run: pnpm run test:copy ${{ matrix.symfony }} ${{ matrix.folder }}
+      - run: pnpm run test:copy ${{ matrix.symfony }} ${{ matrix.folder }} ${{ matrix.framework }}
 
   # Resolve development tools compatible with the minimum PHP branch.
   oldest-php:
@@ -74,8 +100,8 @@ jobs:
         with:
           cache: true
       - run: pnpm run setup
-      - name: Lint, build once and test PHP and Vue in parallel
+      - name: Lint, build once and test PHP and the frontend in parallel
         run: pnpm run check
       - run: pnpm --dir fixtures/app exec playwright install --with-deps --only-shell chromium
-      # Reuse the client built by pnpm run check. The fixture builds the SSR bundle.
+      # Reuse the clients built by pnpm run check. The fixture builds the SSR bundles.
       - run: pnpm --dir fixtures/app run test:browser

@@ -5,13 +5,10 @@ import { Link, router, useHttp, usePage } from "@inertiajs/vue3";
 import { useQueryClient } from "@tanstack/vue-query";
 import { onMounted, onUnmounted, ref } from "vue";
 
-import { useRoutes } from "#liaison";
 import type { ResponseOf } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
-import { useTranslator } from "#liaison/translations";
+import { trans } from "#liaison/translations";
 
-const { route, absolute } = useRoutes();
-const { trans } = useTranslator();
 const page = usePage();
 
 const session = useHttp<
@@ -20,7 +17,7 @@ const session = useHttp<
 >();
 
 const queries = useQueryClient();
-const login = new URL("login", absolute(Projects.signOut)).pathname;
+const login = new URL("login", Projects.signOut.absolute()).pathname;
 const hydrated = ref(false);
 let leaving = false;
 const expanded = ref(true);
@@ -42,7 +39,7 @@ const logout = async () => {
   notice.value = "";
 
   try {
-    await session.submit(route(Projects.signOut), {
+    await session.submit(Projects.signOut(), {
       onSuccess(data, response) {
         if (response.status === 204 && data === null) {
           leave();
@@ -114,7 +111,7 @@ onUnmounted(() => {
 <template>
   <div class="shell">
     <aside>
-      <Link :href="route(Projects.index)" class="brand">
+      <Link :href="Projects.index()" class="brand">
         <span aria-hidden="true">L</span> Liaison
       </Link>
       <p v-if="page.props.viewer">
@@ -132,7 +129,7 @@ onUnmounted(() => {
       </button>
       <nav id="sections" v-show="expanded">
         <Link
-          :href="route(Projects.index)"
+          :href="Projects.index()"
           :aria-current="
             page.component.startsWith('Projects/') ? 'page' : undefined
           "
@@ -140,7 +137,7 @@ onUnmounted(() => {
           {{ trans("ui.projects") }}
         </Link>
         <Link
-          :href="route(Projects.about)"
+          :href="Projects.about()"
           :aria-current="page.component === 'About' ? 'page' : undefined"
         >
           {{ trans("ui.about") }}

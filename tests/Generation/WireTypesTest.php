@@ -72,7 +72,7 @@ final class WireTypesTest extends TestCase
     public function testRouteParametersAcceptTheValuesOfAnEnum(): void
     {
         $files = $this->generate('byState', 'GET', '/posts/{state}');
-        self::assertStringContainsString('Endpoint<{ state: State }', $files[$this->path('Gallery/byState')]);
+        self::assertStringContainsString('params: { state: State }', $files[$this->path('Gallery/byState')]);
         self::assertStringContainsString('import type { State }', $files[$this->path('Gallery/byState')]);
     }
 
@@ -87,14 +87,8 @@ final class WireTypesTest extends TestCase
 
     public function testJsonResultsCanBeListsOrEmpty(): void
     {
-        self::assertStringContainsString(
-            'undefined, Post[], "query"',
-            $this->generate('posts')[$this->path('Gallery/posts')],
-        );
-        self::assertStringContainsString(
-            'undefined, null, "query"',
-            $this->generate('nothing')[$this->path('Gallery/nothing')],
-        );
+        self::assertStringContainsString('result: Post[] }>', $this->generate('posts')[$this->path('Gallery/posts')]);
+        self::assertStringContainsString('result: null }>', $this->generate('nothing')[$this->path('Gallery/nothing')]);
     }
 
     public function testReportsEveryUnsupportedTypeAtOnce(): void

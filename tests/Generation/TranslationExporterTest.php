@@ -48,14 +48,13 @@ final class TranslationExporterTest extends TestCase
         $disabled = (new ContractGenerator())->generate($routes);
         self::assertArrayNotHasKey('translations.ts', $disabled);
         self::assertArrayNotHasKey('translator.ts', $disabled);
-        self::assertStringNotContainsString('createTrans', $disabled['context.ts']);
+        self::assertStringNotContainsString('createTrans', $disabled['liaison.ts']);
 
         $layout = new ProjectLayout(translations: ['domains' => ['validators'], 'keys_patterns' => ['ui.*']]);
         $enabled = (new ContractGenerator($layout))->generate($routes);
-        self::assertStringNotContainsString('useTranslator', $enabled['liaison.ts']);
-        self::assertSame("export { useTranslator } from './translator'\n", $enabled['translations.ts']);
+        self::assertSame("export { trans } from './translator'\n", $enabled['translations.ts']);
         self::assertStringContainsString('./translations/loader.js', $enabled['translator.ts']);
-        self::assertStringContainsString('await createTrans(locale)', $enabled['context.ts']);
+        self::assertStringContainsString(', createTrans }', $enabled['liaison.ts']);
     }
 
     /** @return iterable<string, array{string, string, string, string, string}> */

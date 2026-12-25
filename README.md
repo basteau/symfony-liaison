@@ -1,6 +1,6 @@
 # Symfony Liaison
 
-Build Vue 3 pages alongside Twig pages in a Symfony app. Symfony handles routes, authorization and validation. [Inertia](https://inertiajs.com) handles navigation, so a page doesn't need a separate API.
+Build Vue, React or Svelte pages alongside Twig pages in a Symfony app. Symfony handles routes, authorization and validation. [Inertia](https://inertiajs.com) handles navigation, so a page doesn't need a separate API.
 
 ```php
 return $liaison->render('About', ['name' => 'Ada']);
@@ -17,15 +17,23 @@ defineProps<Props>()
 <template><h1>Hello, {{ name }}!</h1></template>
 ```
 
-The `basteau/symfony-liaison` Composer package supplies the bundle, generator and frontend runtime. You own the Vue app. Generated controllers export typed endpoints. In Vue setup, resolve an endpoint to a destination for an Inertia link, a redirect form or a JSON request:
+Or in `frontend/pages/About.tsx`:
+
+```tsx
+import type { Props } from '#liaison/pages/About'
+
+export default function About({ name }: Props) {
+  return <h1>Hello, {name}!</h1>
+}
+```
+
+The `basteau/symfony-liaison` Composer package supplies the bundle, generator and frontend runtime. You own the frontend app and use Inertia's own adapter for your framework. Each controller method becomes a typed function that returns the URL and method, ready for an Inertia link, a redirect form or a JSON request:
 
 ```ts
-import { useRoutes } from '#liaison'
 import * as Projects from '#liaison/App/Controller/Projects/ProjectsController'
 
-const { route, absolute } = useRoutes()
-const project = route(Projects.show, { id: '42' }) // <Link :href="project" />
-const shareUrl = absolute(Projects.show, { id: '42' })
+const project = Projects.show({ id: '42' }) // <Link href={project}> or <Link :href="project">
+const shareUrl = Projects.show.absolute({ id: '42' })
 ```
 
 **[Install and render your first page](docs/getting-started.md)** · [Forms and requests](docs/guide.md) · [Authentication](docs/authentication.md) · [Configuration and deployment](docs/integration.md) · [API and limitations](docs/reference.md)

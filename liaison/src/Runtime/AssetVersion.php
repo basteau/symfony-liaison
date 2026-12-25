@@ -23,10 +23,36 @@ final readonly class AssetVersion
         if ($this->entrypoints === '') {
             return [];
         }
+        $manifest = $this->manifest();
+        $server = $manifest['devServer'] ?? [];
+        $entry = $manifest['entryPoints']['liaison'] ?? [];
+        if (!($entry['js'] ?? [])) {
+            throw new \RuntimeException("Missing Vite entry 'liaison' in {$this->entrypoints}.");
+        }
+        $files = [];
+        foreach ([
+            'js' => [...array_values(array_filter([$server['client'] ?? null])), ...$entry['js']],
+            'css' => $entry['css'] ?? [],
+            'preload' => $entry['preload'] ?? [],
+            // @vitejs/plugin-react cannot add its preamble when Symfony renders the document.
+            'refresh' => array_values(array_filter([$server['reactRefresh'] ?? null])),
+        ] as $kind => $urls) {
+            $files[$kind] = array_map(static fn(string $url): string => str_starts_with($url, '/')
+                || str_contains($url, '://')
+                    ? $url
+                    : "$base/$url", $urls);
+        }
+
+        return $files;
+    }
+
+    /** @return array{entryPoints:array<string,array<string,list<string>>>, devServer?:array{client?:string,reactRefresh?:string|null}|null} */
+    private function manifest(): array
+    {
         if (!is_file($this->entrypoints)) {
             throw new \RuntimeException("Missing {$this->entrypoints}. Run the frontend build or start Vite.");
         }
-        /** @var array{entryPoints:array<string,array<string,list<string>>>, devServer?:array{client?:string}|null} $manifest */
+        /** @var array{entryPoints:array<string,array<string,list<string>>>, devServer?:array{client?:string,reactRefresh?:string|null}|null} $manifest */
         $manifest = json_decode(
             (string) file_get_contents($this->entrypoints),
             associative: true,
@@ -37,22 +63,7 @@ final readonly class AssetVersion
                 "{$this->entrypoints} points to a Vite development server. Deploy the production frontend build.",
             );
         }
-        $files = $manifest['entryPoints']['liaison'] ?? [];
-        if (!($files['js'] ?? [])) {
-            throw new \RuntimeException("Missing Vite entry 'liaison' in {$this->entrypoints}.");
-        }
-        $client = $manifest['devServer']['client'] ?? null;
-        if ($client !== null) {
-            array_unshift($files['js'], $client);
-        }
-        $files = array_intersect_key($files, array_flip(['js', 'css', 'preload']));
-        foreach ($files as $kind => $urls) {
-            foreach ($urls as $key => $url) {
-                if (!str_starts_with($url, '/') && !str_contains($url, '://')) {
-                    $files[$kind][$key] = $base . '/' . $url;
-                }
-            }
-        }
-        return $files;
+
+        return $manifest;
     }
 }
