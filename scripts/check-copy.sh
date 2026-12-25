@@ -87,11 +87,11 @@ fi
 printf '{"extends":"../%s/tsconfig.json"}\n' "$ui" > modules/tsconfig.json
 cat > modules/Catalog/UI/Pages/Show.vue <<'VUE'
 <script setup lang="ts">
-import { useRouter } from '#liaison';
+import { useRoutes } from '#liaison';
 import * as Projects from '#liaison/App/Controller/ProjectsController';
 import type { Props } from '#liaison/pages/Catalog/Show';
 const { id } = defineProps<Props>();
-const { route } = useRouter();
+const { route } = useRoutes();
 </script>
 <template><a :href="route(Projects.show, { id }).url">Catalog module: {{ name }}</a></template>
 VUE
@@ -193,10 +193,10 @@ php -S "127.0.0.1:$http_port" -t public > ../http.log 2>&1 &
 web=$!
 printf 'image' > ../cover.txt
 for expected in null '"image"'; do
-    parts=()
-    if [[ $expected != null ]]; then parts=(-F 'photo=@../cover.txt'); fi
+    parts=(--json '{"active":false,"count":0}')
+    if [[ $expected != null ]]; then parts=(-F active=0 -F count=0 -F 'photo=@../cover.txt'); fi
     curl -fsS --retry 5 --retry-connrefused -H "Origin: $origin" -H 'X-CSRF-Token: liaison-csrf' \
-        --form-string '_payload={"active":false,"count":0}' "${parts[@]}" "$origin/upload/42?notify=1" | \
+        "${parts[@]}" "$origin/upload/42?notify=1" | \
         php -r 'if (json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR) !== ["active" => false, "count" => 0, "contents" => json_decode($argv[1])]) exit(1);' "$expected"
 done
 php <<'PHP'

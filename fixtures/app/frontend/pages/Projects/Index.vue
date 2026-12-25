@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Head, Link, useProp } from "@inertiajs/vue3";
+import { Head, Link, useHttp, useProp } from "@inertiajs/vue3";
 import { onMounted, ref } from "vue";
 
-import { useForm, usePoll, useRouter } from "#liaison";
+import { usePoll, useRoutes } from "#liaison";
+import type { RequestOf, ResponseOf } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
 import type { Props } from "#liaison/pages/Projects/Index";
 import { useTranslator } from "#liaison/translations";
@@ -14,29 +15,41 @@ const { loading } = useProp("projects");
 
 usePoll<Props>(30_000, { only: ["projects"] });
 
-const { route, absolute } = useRouter();
+const { route, absolute } = useRoutes();
 const { trans } = useTranslator();
 const compact = ref(initialCompact);
-const saved = ref(false);
+const failure = ref("");
 const hydrated = ref(false);
 
 onMounted(() => {
   hydrated.value = true;
 });
 
-const form = useForm(route(Projects.updatePreferences), {
+const preferences = useHttp<
+  RequestOf<typeof Projects.updatePreferences>,
+  ResponseOf<typeof Projects.updatePreferences>
+>({
   compact: initialCompact,
 });
 
 const save = async () => {
-  saved.value = false;
-  const result = await form.submit();
+  failure.value = "";
+  preferences.clearErrors();
 
-  if (result.kind === "success") {
-    compact.value = result.data.compact;
-    form.fields.compact = result.data.compact;
-    form.defaults();
-    saved.value = true;
+  try {
+    await preferences.submit(route(Projects.updatePreferences), {
+      onSuccess(data) {
+        compact.value = data.compact;
+        preferences.compact = data.compact;
+      },
+      onError(errors) {
+        if (!errors.compact) {
+          failure.value = errors._form ?? trans("ui.save_failed");
+        }
+      },
+    });
+  } catch {
+    failure.value = trans("ui.save_failed");
   }
 };
 </script>
@@ -63,30 +76,35 @@ const save = async () => {
   <ProjectSearch />
   <section>
     <h2>{{ trans("ui.preferences") }}</h2>
-    <form :aria-busy="form.processing" @submit.prevent="save">
+    <form :aria-busy="preferences.processing" @submit.prevent="save">
       <div class="row">
         <label class="check">
           <input
-            v-model="form.fields.compact"
+            v-model="preferences.compact"
             type="checkbox"
-            :disabled="!hydrated || form.processing"
-            :aria-invalid="!!form.errors.compact"
+            :disabled="!hydrated || preferences.processing"
+            :aria-invalid="!!preferences.errors.compact"
             aria-describedby="compact-error"
           />
           {{ trans("ui.compact") }}
         </label>
         <button
           type="submit"
-          :disabled="!hydrated || form.processing || !form.isDirty"
+          :disabled="
+            !hydrated || preferences.processing || !preferences.isDirty
+          "
         >
-          {{ form.processing ? trans("ui.saving") : trans("ui.save") }}
+          {{ preferences.processing ? trans("ui.saving") : trans("ui.save") }}
         </button>
       </div>
       <p id="compact-error" role="alert">
-        {{ form.errors.compact || form.errors._form }}
+        {{ preferences.errors.compact }}
       </p>
-      <p v-if="form.failure" role="alert">{{ trans("ui.save_failed") }}</p>
-      <p v-else-if="saved && !form.isDirty" role="status">
+      <p v-if="failure" role="alert">{{ failure }}</p>
+      <p
+        v-else-if="preferences.wasSuccessful && !preferences.isDirty"
+        role="status"
+      >
         {{ trans("ui.updated") }}
       </p>
     </form>

@@ -18,7 +18,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
 /** @internal */
 final class ValidationErrors
 {
-    /** @return array<string, string> */
+    /** @return array<string, non-empty-list<string>> */
     public static function messages(
         ValidationFailedException $failure,
         ?NameConverterInterface $names,
@@ -38,11 +38,12 @@ final class ValidationErrors
                     break;
                 }
             }
-            $field = self::field($path, $value, $names, $type);
+            // A missing file has no File instance. Its path is already the public upload alias.
+            $field = $value === null && isset($input->files[$path]) ? $path : self::field($path, $value, $names, $type);
             if ($input?->key !== null && $field !== '_form') {
                 $field = $input->key . '.' . $field;
             }
-            $messages[$field] ??= (string) $violation->getMessage();
+            $messages[$field][] = (string) $violation->getMessage();
         }
 
         return $messages;

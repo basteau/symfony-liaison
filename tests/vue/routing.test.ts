@@ -4,8 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import type { Endpoint } from "../../frontend/runtime/endpoint.js";
-import { query, queryPrefix } from "../../frontend/runtime/query.js";
-import { createRouter } from "../../frontend/runtime/routing.js";
+import { createRoutes } from "../../frontend/runtime/routing.js";
 
 const context = {
   defaultLocale: "en",
@@ -37,7 +36,7 @@ describe("Symfony routing parity", () => {
   it.each(cases)(
     "matches Symfony for $endpoint.name: $path",
     ({ endpoint, params, options, path, url }) => {
-      const { route, absolute } = createRouter(() => context);
+      const { route, absolute } = createRoutes(() => context);
 
       const target = route(
         endpoint,
@@ -51,9 +50,9 @@ describe("Symfony routing parity", () => {
   );
 
   it("captures independent request origins", () => {
-    const first = createRouter(() => context);
+    const first = createRoutes(() => context);
 
-    const second = createRouter(() => ({
+    const second = createRoutes(() => ({
       ...context,
       routing: { ...context.routing, host: "second.test", httpPort: 9000 },
     }));
@@ -83,7 +82,7 @@ describe("Symfony routing parity", () => {
       "fr" | "fr_CA"
     >;
 
-    const { route, absolute } = createRouter(() => context);
+    const { route, absolute } = createRoutes(() => context);
 
     const check = (page: Page<"one">, union: Page<"one"> | Page<"two">) => {
       route(page, { locale: "fr_CA" });
@@ -100,7 +99,7 @@ describe("Symfony routing parity", () => {
     expect(check).toBeTypeOf("function");
   });
 
-  it("keys a fallback URL by requested locale and reads the context on each call", () => {
+  it("returns a fallback URL by requested locale and reads the context on each call", () => {
     const endpoint: Endpoint<
       { id: string },
       undefined,
@@ -123,7 +122,7 @@ describe("Symfony routing parity", () => {
 
     let locale = "en";
 
-    const { route } = createRouter(() => ({
+    const { route } = createRoutes(() => ({
       ...context,
       routing: { ...context.routing, parameters: { _locale: locale } },
     }));
@@ -138,16 +137,8 @@ describe("Symfony routing parity", () => {
       fragment: "top",
     });
 
-    expect(queryPrefix(endpoint)).toStrictEqual(["liaison", "localized"]);
-    expect(query(french).key).toStrictEqual([
-      ...queryPrefix(endpoint),
-      "fr",
-      french.url,
-    ]);
-    expect(query(canadian).key).toStrictEqual([
-      ...queryPrefix(endpoint),
-      "fr_CA",
-      french.url,
-    ]);
+    expect(french.locale).toBe("fr");
+    expect(canadian.locale).toBe("fr_CA");
+    expect(canadian.url).toBe(`${french.url}#top`);
   });
 });

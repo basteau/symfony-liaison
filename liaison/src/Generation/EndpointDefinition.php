@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Basteau\Liaison\Generation;
 
-use Basteau\Liaison\Runtime\MappingAttribute;
 use Symfony\UX\Router\RouteNormalizer;
 
 /** @internal Render a single endpoint without retaining sibling methods. */
@@ -38,15 +37,6 @@ final class EndpointDefinition
             'localized' => $localized,
             'routes' => $definitions,
         ];
-        $input = $transport->input;
-        if ($input?->files) {
-            if ($input->dto === null) {
-                $endpoint['filesOnly'] = true;
-            }
-            $endpoint['uploads'] = array_map(MappingAttribute::multiple(...), $input->files);
-        } elseif ($verb !== 'get' && $input?->dto === null) {
-            $endpoint['bodyless'] = true;
-        }
         $data = json_encode($endpoint, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $kindType = json_encode($transport->kind, JSON_THROW_ON_ERROR);
         $methodType = json_encode($verb, JSON_THROW_ON_ERROR);

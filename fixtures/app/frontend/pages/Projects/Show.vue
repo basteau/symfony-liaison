@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Deferred, Head, Link, router } from "@inertiajs/vue3";
 
-import { useRouter } from "#liaison";
+import { useRoutes } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
 import type { Props } from "#liaison/pages/Projects/Show";
 import { useTranslator } from "#liaison/translations";
@@ -9,7 +9,7 @@ import { useTranslator } from "#liaison/translations";
 import ProjectEditor from "../../components/ProjectEditor.vue";
 
 const { project, cover, activity } = defineProps<Props>();
-const { route } = useRouter();
+const { route } = useRoutes();
 const { trans } = useTranslator();
 </script>
 

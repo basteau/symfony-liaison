@@ -6,61 +6,65 @@ namespace Basteau\Liaison\Runtime;
 
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
-use Symfony\Component\Serializer\Exception\NotEncodableValueException;
+use Symfony\Component\Serializer\Exception\ExtraAttributesException;
 use Symfony\Component\Serializer\Exception\UnexpectedPropertyException;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
+use Symfony\Component\Serializer\Normalizer\DenormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
-use Symfony\Component\Serializer\SerializerAwareInterface;
-use Symfony\Component\Serializer\SerializerInterface;
 
-/** @internal Keep Symfony's argument validation, but deserialize only the JSON part as the DTO. */
-final class MultipartPayload implements DenormalizerInterface, SerializerAwareInterface
+/** @internal Keep Symfony's argument validation, but map uploads separately from DTO fields. */
+final class MultipartPayload implements DenormalizerInterface, DenormalizerAwareInterface
 {
-    private SerializerInterface $serializer;
+    use DenormalizerAwareTrait;
 
-    public function setSerializer(SerializerInterface $serializer): void
-    {
-        $this->serializer = $serializer;
-    }
-
-    public static function mapping(Request $request, MappedInput $input, MapRequestPayload $map): MapRequestPayload
-    {
+    public static function mapping(
+        Request $request,
+        MappedInput $input,
+        MapRequestPayload $map,
+    ): MapRequestPayload|MapQueryString {
         $media = explode(';', (string) $request->headers->get('Content-Type'), limit: 2)[0];
-        if (strtolower(trim($media)) !== 'multipart/form-data') {
-            throw new UnsupportedMediaTypeHttpException('Expected multipart/form-data.');
+        $multipart = strtolower(trim($media)) === 'multipart/form-data';
+        if (!$multipart && ($request->getContentTypeFormat() !== 'json' || $request->files->count())) {
+            throw new UnsupportedMediaTypeHttpException('Expected JSON or multipart/form-data.');
         }
 
-        $fields = $request->request->all();
-        $json = $fields['_payload'] ?? null;
-        if (count($fields) !== 1 || !is_string($json) || !str_starts_with(ltrim($json), '{') || !json_validate($json)) {
-            throw new BadRequestHttpException('Expected a single _payload field containing a JSON object.');
+        // Symfony may merge files into the data before denormalization. Keep the original
+        // text fields on this invocation's marker, never on the cached attribute or request.
+        $fields = $multipart ? $request->request->all() : null;
+        $options = [
+            'serializationContext' =>
+                [self::class => ['input' => $input, 'fields' => $fields]] + $map->serializationContext,
+            'validationGroups' => $map->validationGroups,
+            'validationFailedStatusCode' => $map->validationFailedStatusCode,
+        ];
+        // A files-only multipart body has no text bag. Symfony 7.4 rejects it before
+        // denormalization, so use its array mapper; the marker below ignores query data.
+        $supportsEmpty = property_exists($map, 'mapWhenEmpty');
+        if ($supportsEmpty) {
+            $options['mapWhenEmpty'] = $fields === [] || $map->mapWhenEmpty;
         }
-        self::checkFiles($request, $input);
-
-        // The resolver's marker can be cached. Scope the context to this invocation only.
-        $copy = new MapRequestPayload(
-            acceptFormat: $map->acceptFormat,
-            serializationContext: [self::class => $map] + $map->serializationContext,
-            validationGroups: $map->validationGroups,
-            validationFailedStatusCode: $map->validationFailedStatusCode,
-            type: $map->type,
-        );
-        if (property_exists($map, 'mapWhenEmpty')) {
-            $copy->mapWhenEmpty = $map->mapWhenEmpty;
-        }
+        $copy = $fields === [] && !$supportsEmpty
+            ? new MapQueryString(...$options)
+            : new MapRequestPayload(...$options, acceptFormat: $map->acceptFormat, type: $map->type);
         $copy->metadata = $map->metadata;
 
         return $copy;
     }
 
-    private static function checkFiles(Request $request, MappedInput $input): void
+    public static function checkFiles(Request $request, MappedInput $input): void
     {
         foreach ($request->files->all() as $name => $file) {
             $parameter = $input->files[$name] ?? null;
             if ($parameter === null) {
                 throw new BadRequestHttpException('Unknown upload field.');
+            }
+            // FileBag converts PHP's UPLOAD_ERR_NO_FILE to null.
+            if ($file === null) {
+                continue;
             }
             $many = MappingAttribute::multiple($parameter);
             if ($many ? !is_array($file) || !array_is_list($file) : !$file instanceof UploadedFile) {
@@ -83,23 +87,32 @@ final class MultipartPayload implements DenormalizerInterface, SerializerAwareIn
         ?string $format = null,
         array $context = [],
     ): bool {
-        return ($context[self::class] ?? null) instanceof MapRequestPayload;
+        return ($context[self::class]['input']->dto ?? null) === $type;
     }
 
     public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): mixed
     {
-        /** @var array{_payload: string} $data */
-        /** @var MapRequestPayload $map */
-        $map = $context[self::class];
-        // Drop the resolver's form-only boolean coercion, not an explicit serializer option.
-        if (!array_key_exists('filter_bool', $map->serializationContext)) {
-            unset($context['filter_bool']);
-        }
+        /** @var array{input: MappedInput, fields: ?array} $marker */
+        $marker = $context[self::class];
         unset($context[self::class]);
+        $data = $marker['fields'] ?? $data;
+        if (!is_array($data) || $data !== [] && array_is_list($data)) {
+            throw new BadRequestHttpException('Expected an object payload.');
+        }
+        $files = $marker['input']->files;
+        // Inertia sends an unselected file as null in JSON and an empty string in FormData.
+        $unselected = $marker['fields'] === null ? null : '';
+        foreach (array_intersect_key($data, $files) as $name => $value) {
+            $empty = MappingAttribute::multiple($files[$name]) ? [] : $unselected;
+            if ($value !== $empty) {
+                throw new BadRequestHttpException('Unexpected text in an upload field.');
+            }
+            unset($data[$name]);
+        }
         try {
-            return $this->serializer->deserialize($data['_payload'], $type, 'json', $context);
-        } catch (NotEncodableValueException|UnexpectedPropertyException $exception) {
-            throw new BadRequestHttpException('Invalid JSON payload.', $exception);
+            return $this->denormalizer->denormalize($data, $type, $format, $context);
+        } catch (ExtraAttributesException|UnexpectedPropertyException $exception) {
+            throw new BadRequestHttpException('Unexpected payload field.', $exception);
         }
     }
 }

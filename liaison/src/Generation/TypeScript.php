@@ -140,7 +140,7 @@ final class TypeScript
                 continue;
             }
             $wire = $this->names->normalize($name, $class->name, 'json');
-            if ($input && in_array($wire, ['_form', '_payload'], true)) {
+            if ($input && $wire === '_form') {
                 $this->problems[] = "$file: {$class->name} reserves $wire for liaison. Rename that field.";
             }
             if (isset($fields[$wire])) {

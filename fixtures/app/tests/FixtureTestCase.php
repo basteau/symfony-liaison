@@ -70,7 +70,7 @@ abstract class FixtureTestCase extends WebTestCase
         $client->request(
             'POST',
             $url,
-            ['_payload' => json_encode($payload, JSON_THROW_ON_ERROR)],
+            $payload,
             $files,
             $headers + ['CONTENT_TYPE' => 'multipart/form-data; boundary=test'],
         );

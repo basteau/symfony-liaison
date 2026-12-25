@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0 (2026-12-25)
+
+This release changes the frontend API. Import forms, navigation and HTTP state directly from `@inertiajs/vue3`.
+
+- Resolve typed destinations with `useRoutes()` or `createRoutes(getContext)`. Use `RequestOf` and `ResponseOf` with inertia's `useForm` and `useHttp`.
+- Submit named file inputs through `Form`. Symfony maps ordinary JSON and multipart POST bodies without a custom envelope.
+- Receive the first translated validation message per field after redirects and all messages in JSON 422 responses. Interrupted redirects no longer interfere with retries.
+- Applications own cached reads and invalidation. Liaison no longer ships request, submission or query adapters.
+
 ## 0.8.0 (2026-12-25)
 
 This pre-1.0 release changes the generated imports, routing and form APIs. It is intended for testing in real applications.

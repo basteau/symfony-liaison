@@ -207,8 +207,33 @@ describe("Mixed Symfony application", () => {
     const compact = page.getByLabel("Compact view");
     await expect(compact.isChecked()).resolves.toBeFalsy();
     await compact.click();
+    // Exercise Symfony's DTO validation with a value the typed checkbox cannot emit.
+    await page.route(
+      "**/data/preferences",
+      (route) =>
+        route.continue({
+          postData: JSON.stringify({ compact: "invalid" }),
+        }),
+      { times: 1 }
+    );
+    const rejected = page.waitForResponse("**/data/preferences");
+    await page.getByRole("button", { name: "Save" }).click();
+    const invalid = await rejected;
+    expect(invalid.status()).toBe(422);
+    const problem: { errors: { compact: string[] } } = await invalid.json();
+    await page
+      .locator("#compact-error")
+      .filter({ hasText: problem.errors.compact[0] })
+      .waitFor();
+    await expect(compact.isChecked()).resolves.toBeTruthy();
+    await expect(
+      page.getByText("Saved", { exact: true }).count()
+    ).resolves.toBe(0);
     await page.getByRole("button", { name: "Save" }).click();
     await page.getByText("Saved", { exact: true }).waitFor();
+    await expect(page.locator("#compact-error").textContent()).resolves.toBe(
+      ""
+    );
     await page.reload();
     await expect(compact.isChecked()).resolves.toBeTruthy();
     const html = await page.goto("/projects/42");
@@ -278,11 +303,13 @@ describe("Mixed Symfony application", () => {
     const invalidRequest = await invalid;
     expect(invalidRequest.method()).toBe("POST");
     expect(invalidRequest.headers()["content-type"]).toContain(
-      "multipart/form-data; boundary="
+      "application/json"
     );
-    expect(invalidRequest.postData()).toContain(
-      'name="_payload"\r\n\r\n{"name":""}'
-    );
+    expect(invalidRequest.postDataJSON()).toStrictEqual({ name: "" });
+    const submission = invalidRequest.headers()["x-liaison-submission"];
+    expect(submission).toBeTruthy();
+    const redirect = await invalidRequest.response();
+    expect(redirect?.status()).toBe(303);
     await page.getByText("Enter a project name.", { exact: true }).waitFor();
     await expect(name.getAttribute("aria-invalid")).resolves.toBe("true");
     await expect(name.inputValue()).resolves.toBe("");
@@ -298,6 +325,9 @@ describe("Mixed Symfony application", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const correctedRequest = await corrected;
     expect(correctedRequest.method()).toBe("POST");
+    expect(correctedRequest.headers()["x-liaison-submission"]).not.toBe(
+      submission
+    );
     await page.getByRole("heading", { name: "Corrected Grove" }).waitFor();
     await expect(name.getAttribute("aria-invalid")).resolves.toBe("false");
     await expect(page.locator("#name-error").textContent()).resolves.toBe("");

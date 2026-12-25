@@ -63,18 +63,18 @@ public function rename(
 }
 ```
 
-In `frontend/pages/Projects/Show.vue`, key the editor by record. `route()` resolves a static endpoint to a target with the current URL and method. `useForm` takes that snapshot, not a getter. Switching projects must create a new target and draft together:
+In `frontend/pages/Projects/Show.vue`, key the editor by record. `route()` resolves a static endpoint to a target with the current URL and method. Switching projects must create a new target and draft together:
 
 ```vue
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
-import { useRouter } from '#liaison'
+import { useRoutes } from '#liaison'
 import * as Projects from '#liaison/App/Controller/Projects/ProjectsController'
 import type { Props } from '#liaison/pages/Projects/Show'
 import ProjectEditor from '../../components/ProjectEditor.vue'
 
 defineProps<Props>()
-const { route } = useRouter()
+const { route } = useRoutes()
 </script>
 
 <template>
@@ -87,199 +87,108 @@ In `frontend/components/ProjectEditor.vue`:
 
 ```vue
 <script setup lang="ts">
+import { Form } from '@inertiajs/vue3'
 import { onMounted, ref } from 'vue'
-import { useForm, useRouter } from '#liaison'
+import { useRoutes } from '#liaison'
 import * as Projects from '#liaison/App/Controller/Projects/ProjectsController'
 import type { Props } from '#liaison/pages/Projects/Show'
 
-const props = defineProps<{ project: Props['project'] }>()
-const { route } = useRouter()
-const target = route(Projects.rename, { id: props.project.id })
-const form = useForm(target, { name: props.project.name })
+const { project } = defineProps<{ project: Props['project'] }>()
+const { route } = useRoutes()
 const ready = ref(false)
 onMounted(() => { ready.value = true })
 </script>
 
 <template>
-  <form :action="target.url" :method="target.method" enctype="multipart/form-data"
-    :aria-busy="form.processing" @submit.prevent="form.submit()" @reset.prevent="form.reset()">
-    <fieldset :disabled="!ready">
-      <label for="name">Project name</label>
-      <input id="name" v-model="form.fields.name" :aria-invalid="!!form.errors.name"
-        aria-describedby="name-error" />
-      <p id="name-error" role="alert">{{ form.errors.name }}</p>
-      <label for="cover">Cover image</label>
-      <input id="cover" v-bind="form.file('cover')" accept="image/*" aria-describedby="cover-error" />
-      <p id="cover-error" role="alert">{{ form.errors.cover }}</p>
-      <progress v-if="form.progress !== null" :value="form.progress" max="100" />
-      <p role="alert">{{ form.errors._form }}</p>
-      <p v-if="form.failure" role="alert">Could not confirm the save.</p>
-      <button type="submit" :disabled="form.processing">Save</button>
-      <button type="reset" :disabled="form.processing">Reset</button>
-    </fieldset>
-  </form>
+  <Form :action="route(Projects.rename, { id: project.id })"
+        :reset-on-success="['cover']" disable-while-processing
+        v-slot="{ errors, processing }">
+    <p v-if="errors._form" role="alert">{{ errors._form }}</p>
+    <label>Name <input name="name" :value.attr="project.name" :disabled="!ready" /></label>
+    <p role="alert">{{ errors.name }}</p>
+    <label>Cover <input type="file" name="cover" accept="image/*" :disabled="!ready" /></label>
+    <p role="alert">{{ errors.cover }}</p>
+    <button :disabled="!ready || processing">Save</button>
+  </Form>
 </template>
 ```
 
-The fieldset stays disabled until vue attaches the submit handler. JavaScript sends a snapshot of `form.fields`, not named DOM controls. For writes without JavaScript, use a symfony form rendered by twig.
+The target supplies the method and URL. `:value.attr` sets the input's initial value without overwriting an edit when validation rerenders the form. Wait for hydration before allowing submission so the request includes the CSRF marker. See the [working editor](../fixtures/app/frontend/components/ProjectEditor.vue) for accessible field associations and HTTP failures.
 
-On success, `form.reset()` will restore the submitted values. Changes made during the save stay dirty. To make the current non-file fields the reset values, call `form.defaults()`.
-
-Await `form.submit()` in a submit handler if you need to [act on the result](reference.md#vue-helpers). Check [HTTP failures](authentication.md#choose-the-response-by-request-type) separately from validation errors.
-
-Mapped validation errors redirect back to the participating GET page through the session. Each form gets its own error bag. Errors use serialized paths such as `members.0.email`, with the first message per path and `_form` for global errors. A failed request is different from invalid input. Cancellation doesn't undo a write; don't automatically retry it.
+Symfony translates constraint messages. A failed session-backed inertia write redirects back with 303. Inertia reads the first message per field from `props.errors` and calls `onError`. Use `errors['members.0.email']` for nested violations, the serialized name for an alias, and `_form` for a violation without a path. For a cross-field constraint, use `atPath('name')` when one field can fix it. Use `error-bag="rename"` on `Form` or `errorBag: 'rename'` in visit options to explicitly scope errors. No manual session handling is needed.
 
 ### Upload files
 
-Use POST for both redirects and JSON results. Omit file fields from the initial values. `form.file('cover')` supplies the native input's type, name, multiple flag and selection handling. `form.fields.cover` starts at `null`; multiple uploads start at `[]`. Reset clears the selection, and defaults never store files. Success clears only selections that still match the submitted files. Validate size and content on the server.
+Use a POST action. Inertia reads named controls, sends JSON when no file is selected, and builds multipart data when a file is present. Don't set the boundary or attach a change handler. For multiple files use `<input type="file" name="pages[]" multiple>` with `#[MapUploadedFile] array $pages`. For a required single file, use a non-nullable `UploadedFile` and `required` on the input. Use `?UploadedFile` for an optional file. A mixed DTO and file action must accept both `json` and `form` if you restrict `acceptFormat`.
 
-Liaison automatically builds multipart data from the same flat object for forms, submissions and JSON requests. With a DTO and uploads, `_payload` contains a JSON string of the non-file fields, even when no file is selected. Files-only actions send no `_payload`. Don't construct `FormData` or set a boundary yourself.
+HTML numbers arrive as strings and unchecked checkboxes may be absent. Multipart cannot distinguish null from an empty string or an empty array from omission. Design defaults accordingly. Use an explicit inertia transform when a JSON DTO needs typed values from HTML controls. If those distinctions must survive an upload, model the structured data explicitly in the application.
 
-For a JSON editor, declare a POST route with `format: 'json'`, return `ProjectView` and keep the same DTO and upload arguments. Add `#[MapQueryParameter] bool $notify` to put a required flag in the URL. The form still binds `cover` the same way:
+### Reactive drafts
 
-```ts
-const target = route(Projects.update, { id: props.project.id }, { query: { notify: true } })
-const form = useForm(target, { name: props.project.name })
-const save = async () => {
-  const result = await form.submit()
-  if (result.kind === 'success') console.log(result.data.name)
-}
-```
-
-## Use Formisch instead of Liaison field state
-
-For client validation or a different editable shape, install `pnpm --dir frontend add @formisch/vue valibot`. Keep `props`, `Projects` and `route` from the editor above. For a name-only editor, replace the Liaison form and its controls with a Formisch draft:
+Use inertia's `useForm` when javascript owns the draft. Initialize every editable key, including optional fields. In a reactive draft an existing picker or dropzone must assign the selected `File` to `form.cover`.
 
 ```ts
-import { handleSubmit, setErrors, useForm as useDraft } from '@formisch/vue'
-import * as v from 'valibot'
-import { useSubmission } from '#liaison'
+import { useForm } from '@inertiajs/vue3'
+import type { RequestOf } from '#liaison'
 
-const schema = v.pipe(
-  v.object({ displayName: v.pipe(v.string(), v.trim(), v.nonEmpty()) }),
-  v.transform(({ displayName }) => ({ name: displayName })),
-)
-const draft = useDraft({ schema, initialInput: { displayName: props.project.name } })
-const submission = useSubmission(() => route(Projects.rename, { id: props.project.id }))
-const save = handleSubmit(draft, async payload => {
-  const result = await submission.send(payload)
-  if (result.kind !== 'invalid') return
-  const root: string[] = []
-  for (const [path, message] of Object.entries(result.errors)) {
-    if (!message) continue
-    if (path === 'name') {
-      setErrors(draft, { path: ['displayName'], errors: [message] })
-    } else {
-      root.push(message)
-    }
-  }
-  if (root.length) setErrors(draft, { errors: [root[0]!, ...root.slice(1)] })
-})
+const rename = route(Projects.rename, { id: project.id })
+const form = useForm<RequestOf<typeof rename>>({ name: project.name, cover: null })
+const save = () => form.submit(rename, { preserveScroll: true })
 ```
 
-Use `save` as the form's submit handler. Render Formisch's field and root errors plus `submission.failure`. Disable submission while `draft.isSubmitting || submission.processing`. Only Formisch owns fields and validation; Liaison receives the parsed `{ name }`. Map renamed and indexed paths explicitly and keep hidden errors at the root. A later client validation may replace server errors.
+Bind `v-model="form.name"` and read `form.errors.name`. Disable edits while saving. To type the declarative form's slot errors, use `createForm<RequestOf<typeof Projects.rename>>()` from `@inertiajs/vue3`. Generics check the data, not HTML names or the destination of a later submit. Typed errors can omit `_form` and optional array paths. Render unhandled messages in a summary with `Object.entries(form.errors)`. For an external draft, [the Formisch example](../fixtures/app/tests/browser/formisch.ts) maps parsed data and errors using `router.visit()`.
 
 ## JSON without navigation
 
-Keep initial data in page props. For independent data, set `format: 'json'` on an enrolled route. For example, let `search` accept `#[MapQueryString] SearchProjects $query` and return `SearchResults`. Let `updatePreferences` accept `#[MapRequestPayload] UpdatePreferences $input` and return `Preferences`. Symfony maps and validates the input. Liaison infers both sides of the request.
+For a `format: 'json'` action returning a typed DTO, name the `useHttp` instance after the resource. This example uses the [fixture's preferences action](../fixtures/app/src/Controller/Projects/ProjectsController.php).
 
 ```ts
-import { request, isValidationError, useRouter } from '#liaison'
+import { useHttp } from '@inertiajs/vue3'
+import { useRoutes, type RequestOf, type ResponseOf } from '#liaison'
 import * as Projects from '#liaison/App/Controller/Projects/ProjectsController'
-import { ref } from 'vue'
 
-const { route } = useRouter()
-const message = ref<string>()
-async function find(q: string, signal?: AbortSignal) {
-  message.value = undefined
-  const target = route(Projects.search, { query: { q } })
-  try {
-    const results = await request(target, { signal })
-    return results.items
-  } catch (error) {
-    if (!isValidationError(error, target)) throw error
-    message.value = error.errors.q ?? error.errors._form
-    return []
-  }
+const { route } = useRoutes()
+const update = route(Projects.updatePreferences)
+const preferences = useHttp<RequestOf<typeof update>, ResponseOf<typeof update>>({ compact: false })
+
+function save() {
+  return preferences.submit(update, {
+    onSuccess(data) { preferences.compact = data.compact },
+  })
 }
-const save = () => request(route(Projects.updatePreferences), { compact: true })
 ```
 
-`request()` runs in the browser and shares Inertia's HTTP client and same-origin CSRF handling. It has no cache. Call it without a second argument for a bodyless command. Independent writes can run concurrently. A 204 resolves to `null`. Return 401 rather than a login page for unauthenticated requests.
-
-For an editor, use `const form = useForm(route(Projects.updatePreferences), { compact: false })` and `v-model="form.fields.compact"`. Await `form.submit()` in the submit handler. On `result.kind === 'success'`, `result.data.compact` is the saved value. Forms block duplicate submissions; neither form helper invalidates a cache.
-
-For a command without editable fields, use `useSubmission(route(Projects.signOut))` and call `send()` from the logout handler. For a mapped body, call `send(body)` instead, including `send(items)` for a JSON list. A getter can track changing parameters of the same endpoint; changing the destination cancels an active send. Only redirect submissions accept visit options, for example `submission.send(payload, { preserveScroll: false })` in the rename editor.
+Read `preferences.processing` and `preferences.errors.compact`. A mapped validation failure returns 422 with message arrays. Inertia shows the first message by default. `preferences.withAllErrors()` retains the arrays at runtime. Use `onSuccess` to confirm a save: a validation failure can resolve the promise without a result. Handle rejected requests separately, as in the [preferences editor](../fixtures/app/frontend/pages/Projects/Index.vue). Don't retry writes automatically.
 
 ## Share cached reads across components
 
-Install **one** plugin in your frontend directory. Register it in `defineLiaison({ setup(app) { /* install here */ } })` in `liaison.ts`. Create a fresh cache per app, including each SSR render.
-
-| Library | Install | Setup |
-| --- | --- | --- |
-| [TanStack Query](https://tanstack.com/query/latest/docs/framework/vue/overview) | `pnpm add @tanstack/vue-query` | Import `VueQueryPlugin` from `@tanstack/vue-query`, then `app.use(VueQueryPlugin)` |
-| [Pinia Colada](https://pinia-colada.esm.dev/quick-start.html) | `pnpm add pinia @pinia/colada` | Import `createPinia` from `pinia` and `PiniaColada` from `@pinia/colada`, then `app.use(createPinia()).use(PiniaColada)` |
-
-In your component, use the matching imports. Both libraries infer the same data and variables:
+Let your query library own state and cancellation. Capture one target per options evaluation, include its locale and URL without the fragment in the key, and pass the library's signal to inertia. The [search example](../fixtures/app/frontend/components/ProjectSearch.vue) handles debouncing and 422 feedback.
 
 ```ts
-import { useQuery, useMutation } from '@tanstack/vue-query'
-import { query, mutation } from '#liaison/tanstack'
-// For Colada import the same names from '@pinia/colada' and '#liaison/colada'.
-import { ref } from 'vue'
-import { useRouter } from '#liaison'
-import * as Projects from '#liaison/App/Controller/Projects/ProjectsController'
+import { http } from '@inertiajs/core'
+import { useQuery } from '@tanstack/vue-query'
 
-const { route } = useRouter()
-const term = ref('')
-const search = useQuery(() => ({
-  ...query(route(Projects.search, { query: { q: term.value } }), {
-    enabled: term.value.length >= 2,
-  }),
-  staleTime: 30_000,
-}))
-const preferences = useMutation(mutation(route(Projects.updatePreferences)))
-const save = () => preferences.mutateAsync({ compact: true })
-```
-
-The getter builds one target for the key and callback. Debounce the input before building it. Pass `enabled` to `query()` so the SSR guard stays in effect. The library owns freshness, refetching, retries and optimistic updates. For a mutation whose row ID changes, pass the ID and body together to a native mutation callback and call `request()` inside it.
-
-After a successful write, invalidate the reads it affects. Import `queryPrefix` from the same Liaison adapter as `query`. Pass the endpoint, not a resolved target, to match every search term and locale.
-
-| Library | Capture in setup | Run on success |
-| --- | --- | --- |
-| TanStack | `const client = useQueryClient()` | `client.invalidateQueries({ queryKey: queryPrefix(Projects.search) })` |
-| Colada | `const cache = useQueryCache()` | `cache.invalidateQueries({ key: queryPrefix(Projects.search) })` |
-
-Clear or replace the cache when the user, impersonation or tenant changes. Never put credentials in URLs or keys. See [authentication and account changes](authentication.md) for session expiry, logout and history.
-
-## Test a page
-
-For a component test, generate the contracts once. In a vitest browser project with the vue plugin, pass a typed fixture to a presentational component. For example, `ProjectTitle.vue` accepts the `project` prop and renders its name in a heading:
-
-```ts
-import { expect, test } from 'vitest'
-import { page } from 'vitest/browser'
-import { createApp } from 'vue'
-import type { Props } from '#liaison/pages/Projects/Show'
-import ProjectTitle from './ProjectTitle.vue'
-
-test('shows the project name before activity loads', async ({ onTestFinished }) => {
-  const props = { project: { id: '42', name: 'Orchard' } } satisfies Props
-  const root = document.body.appendChild(document.createElement('div'))
-  const app = createApp(ProjectTitle, { project: props.project })
-  app.mount(root)
-  onTestFinished(() => {
-    app.unmount()
-    root.remove()
-  })
-  await expect.element(page.getByRole('heading', { name: 'Orchard' })).toBeVisible()
+const search = useQuery<ResponseOf<typeof Projects.search>>(() => {
+  const { method, url, locale } = route(Projects.search, { query: { q: term.value } })
+  return {
+    queryKey: ['projects', 'search', locale, url],
+    enabled: !import.meta.env.SSR && !!term.value,
+    retry: false,
+    async queryFn({ signal }) {
+      const response = await http.getClient().request({
+        method, url, signal, headers: { Accept: 'application/json' },
+      })
+      return JSON.parse(response.data)
+    },
+  }
 })
 ```
 
-Run the typecheck as well as vitest. Include every required prop from your own controller. Deferred props can be absent. No running backend is needed here. Use msw only for independent HTTP calls. For a whole page with inertia navigation, session state or form redirects, run playwright against a disposable symfony app.
+Use a per-app cache and clear it on [account changes](authentication.md). For root JSON lists use the low-level client with the list as `data` and `Content-Type: application/json` rather than a reactive object draft.
 
-Build the client first. In a Symfony `WebTestCase` with a signed-in viewer and seeded project:
+## Test a page
+
+Use `satisfies Props` to type-check component fixtures. Deferred props can be absent. To check the actual page response, build the client and use `PageAssertions` in a symfony `WebTestCase`:
 
 ```php
 use \Basteau\Liaison\Test\PageAssertions;

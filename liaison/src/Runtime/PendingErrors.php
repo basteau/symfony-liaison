@@ -25,7 +25,7 @@ final class PendingErrors
         /** @var array<string, array> $pending */
         $pending = $session->get(self::KEY, []);
         // Interrupted redirects never pull their bag. Bound retention across all pages.
-        $key = $url . "\0" . $selection['bag'];
+        $key = self::key($request, $url, $selection['bag']);
         unset($pending[$key]);
         $pending[$key] = [
             'expires' => time() + self::LIFETIME,
@@ -52,7 +52,7 @@ final class PendingErrors
         $pending = $session->get(self::KEY, []);
         $selection = self::selection($request);
         $bag = $selection['bag'];
-        $key = $url . "\0" . $bag;
+        $key = self::key($request, $url, $bag);
         $entry = $pending[$key] ?? null;
         if ($entry === null || $partial && $entry['selection'] !== $selection) {
             return null;
@@ -68,6 +68,11 @@ final class PendingErrors
         }
 
         return $bag !== null ? [$bag => $entry['messages']] : $entry['messages'];
+    }
+
+    private static function key(Request $request, string $url, ?string $bag): string
+    {
+        return implode("\0", [$url, $bag ?? '', $request->headers->get('X-Liaison-Submission') ?? '']);
     }
 
     /** @return array{component: ?string, only: ?string, except: ?string, bag: ?string} */

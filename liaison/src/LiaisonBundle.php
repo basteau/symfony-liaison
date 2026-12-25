@@ -184,6 +184,7 @@ final class LiaisonBundle extends AbstractBundle
                 $csrf,
                 service('serializer'),
                 $csrfId,
+                service('validator'),
             ])
             ->tag('kernel.event_subscriber');
         $services->set(MultipartPayload::class)->tag('serializer.normalizer', ['priority' => 1000]);

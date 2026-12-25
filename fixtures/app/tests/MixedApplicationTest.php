@@ -125,12 +125,12 @@ final class MixedApplicationTest extends FixtureTestCase
         self::assertSelectorExists('html[lang="fr"]');
     }
 
-    public function testRenameRejectsJsonEvenWithoutACover(): void
+    public function testRenameAcceptsJsonWithoutACover(): void
     {
         $client = self::signIn();
         $client->jsonRequest('POST', self::RENAME, ['name' => 'Maple'], self::writeHeaders($client) + self::VISIT);
-        self::assertResponseStatusCodeSame(415);
-        self::assertSame('Orchard', self::projects()->visibleProject('42')->name);
+        self::assertResponseRedirects(self::DETAIL);
+        self::assertSame('Maple', self::projects()->visibleProject('42')->name);
     }
 
     public function testPartialFormRedirectReceivesItsOwnErrorsAfterAnActivityRefresh(): void

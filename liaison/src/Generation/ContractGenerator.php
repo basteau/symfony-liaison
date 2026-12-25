@@ -91,18 +91,15 @@ final class ContractGenerator
                     : '',
                 '/*__LIAISON_TRANS__*/' => $this->layout->translations ? 'await createTrans(locale)' : 'undefined',
             ]),
-            'tanstack.ts' => "export * from './runtime/tanstack'\n",
-            'colada.ts' => "export * from './runtime/colada'\n",
             'server.ts' => "export { serve } from './runtime/server'\n",
             'liaison.ts' => <<<'TS'
                 export { defineLiaison } from './context'
                 export {
-                  mount, useRouter, createRouter, request, RequestError, isValidationError,
-                  useSubmission, useForm, usePoll,
+                  mount, useRoutes, createRoutes, usePoll,
                 } from '#liaison-runtime'
                 export type {
                   LiaisonOptions, RoutingContext, Endpoint, Target, ParamsOf, QueryOf,
-                  RequestOf, ResponseOf, Validation, Failure, SubmissionResult, VisitOptions,
+                  RequestOf, ResponseOf,
                 } from '#liaison-runtime'
 
                 TS,

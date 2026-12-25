@@ -18,15 +18,7 @@ The fixture's [entry point](../fixtures/app/src/Security/LoginEntryPoint.php) us
 
 The two custom headers are application conventions, not Liaison requirements. Never display server exception bodies or parse error text to classify a denial. For other `403` responses, show a generic failure. Do not automatically retry failed writes, including after login, a timeout or a CSRF refresh. A lost response does not prove that nothing changed. Reconcile with the server first and let the user decide whether to submit again. Disable automatic retries of authentication failures in your query library.
 
-For a form or submission, check the failure category before reading HTTP headers. For example, the fixture's editor can recognize a permission denial without treating every `403` as one:
-
-```ts
-const { failure } = form
-if (failure?.category === 'http' && failure.status === 403 &&
-    failure.headers.get('X-Project-Denial') === 'permission') {
-  // Explain the denial and keep the draft.
-}
-```
+Use inertia's `onHttpException` callback for an unexpected HTTP response. The [editor](../fixtures/app/frontend/components/ProjectEditor.vue) checks both the status and the application header before showing a permission denial. Field validation follows the normal `errors` path instead.
 
 ## Invalidate history before leaving
 
@@ -44,8 +36,8 @@ The fixture posts a CSRF-protected JSON command to `/sign-out`. Symfony logs out
 
 ## State your app owns
 
-- `request()` does not cache. Query clients, Pinia stores, remembered drafts, optimistic updates and offline queues belong to the app. Stop polling, cancel pending reads, ignore late results from the old identity and clear private state before leaving. Cancellation is not rollback. Do not carry queued mutations into another account.
-- Generated query keys describe the request, not the signed-in user. Use a separate cache per identity or partition by user and tenant. Stop persistence before purging stored snapshots and queued writes; otherwise an old client can write them back. Include service workers, IndexedDB and browser storage in that policy. A full reload alone does not clear them.
+- Query clients, Pinia stores, remembered drafts, optimistic updates and offline queues belong to the app. Stop polling, cancel pending reads, ignore late results from the old identity and clear private state before leaving. Cancellation is not rollback. Do not carry queued mutations into another account.
+- A URL alone cannot identify the signed-in user. Use a separate cache per identity or partition by user and tenant. Stop persistence before purging stored snapshots and queued writes; otherwise an old client can write them back. Include service workers, IndexedDB and browser storage in that policy. A full reload alone does not clear them.
 - Create stores and query clients per app in `setup`, including each SSR render. Never keep user data, a login redirect guard or a query client in server module scope. Keep personalized responses out of shared caches.
 - The browser's back/forward cache (BFCache) can restore an entire document without requesting it again. `private, no-store` and encrypted history are not a guarantee against a stale screen. For sensitive pages, conceal private content before suspension and revalidate on a persisted `pageshow` before revealing it.
 - Cookies can change across tabs while memory and history keys remain tab-local. Clearing one tab cannot erase another tab's state. If needed, notify other tabs of identity changes, clear each tab separately and recheck the server on resume. Never rely on broadcasts for authorization.

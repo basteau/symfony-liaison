@@ -30,9 +30,9 @@ Enroll routes with `defaults: { _liaison: true }`. `options: { expose: false }` 
 | Method | Route format | Declared return | Use |
 | --- | --- | --- | --- |
 | GET | page | `Response` | Inertia `<Link :href="target">` |
-| Write | page | `RedirectResponse` | `useForm` or `useSubmission` |
-| GET | `json` | DTO, list or scalar | `request(target, { signal }?)` or `query(target)` |
-| Write | `json` | DTO, list, scalar or `void` | `request`, `mutation` or `useSubmission`; `useForm` for object bodies |
+| Write | page | `RedirectResponse` | Inertia `Form` or `useForm` |
+| GET | `json` | DTO, list or scalar | Inertia `useHttp` or `http.getClient()` |
+| Write | `json` | DTO, list, scalar or `void` | Inertia `useHttp` for objects or `http.getClient()` |
 
 - **Query:** GET accepts one `#[MapQueryString]` DTO (`key: 'filter'` nests it under `query.filter`) or separate `#[MapQueryParameter]` scalars and backed enums. Writes support `#[MapQueryParameter]` alongside the body, not `#[MapQueryString]`. Pass mapped query fields in the router's `query` option. Endpoints without a query mapping take no `query` option.
 - **Body:** Omit the mapping for a bodyless command. Otherwise declare one required, non-nullable `#[MapRequestPayload]` DTO. Make individual properties optional, not the payload argument. JSON writes also accept `#[MapRequestPayload(type: Item::class)] array $items` for a root list. Pass the list itself, even when empty.
@@ -41,11 +41,11 @@ Enroll routes with `defaults: { _liaison: true }`. `options: { expose: false }` 
 Generation fails for mixed query mappings, custom filters or resolvers, incompatible formats, multiple verbs and opaque JSON responses such as `JsonResponse`. Fix the reported declaration or use `options: { expose: false }` for a route that needs no generated import. For a GET returning `BinaryFileResponse`, let the browser download it with `<a :href="route(Reports.download, { id }).url">Download</a>`.
 
 ```ts
-import { useRouter } from '#liaison'
+import { useRoutes } from '#liaison'
 import type { ParamsOf, QueryOf, RequestOf, ResponseOf } from '#liaison'
 import * as Projects from '#liaison/App/Controller/Projects/ProjectsController'
 
-const { route, absolute } = useRouter()
+const { route, absolute } = useRoutes()
 const rename = route(Projects.rename, { id: '42' })
 const shareUrl = absolute(Projects.show, { id: '42' }, { fragment: 'activity' })
 type Params = ParamsOf<typeof Projects.show>
@@ -54,7 +54,7 @@ type Body = RequestOf<typeof rename>
 type Saved = ResponseOf<typeof Projects.updatePreferences>
 ```
 
-- Call `useRouter()` in setup. Outside Vue, import `createRouter` from `#liaison` and use `const { route, absolute } = createRouter(() => ({ routing, defaultLocale }))` with request-local context. `route` returns a snapshot with `endpoint`, `method`, `url` and `locale`. `absolute` takes the same arguments and returns a URL string.
+- Call `useRoutes()` in setup. Outside Vue, import `createRoutes` from `#liaison` and use `const { route, absolute } = createRoutes(() => ({ routing, defaultLocale }))` with request-local context. `route` returns a snapshot with `endpoint`, `method`, `url` and `locale`. `absolute` takes the same arguments and returns a URL string.
 - Import the controller module by its full PHP namespace. Named exports correspond to methods; `__invoke` is the default export. For multiple routes on one method, select a single endpoint by route name, e.g. `route(Projects.show['project_show'], { id })`.
 - Pass route parameters after the endpoint, then options (`query`, `fragment`, and `locale` on localized routes). Without route variables, options come immediately after the endpoint. The target records the requested locale, falling back to the current request locale and then the default. Use router options rather than Inertia's broad `Link.data`.
 - The type helpers accept an endpoint or a resolved target. `RequestOf` describes GET query fields or the write body; `QueryOf` gives the query independently of the verb.
@@ -80,34 +80,16 @@ Import from `#liaison`. Call composables during setup.
 | Helper | Interface |
 | --- | --- |
 | `defineLiaison(options)` | App configuration: `layout`, `title`, `progress`, `setup` |
-| `useForm(target, initial)` | Object body only. Edit `form.fields`, bind uploads with `form.file(key)` and call `form.submit()`. Takes a target snapshot, not a getter. |
-| `useSubmission(targetOrGetter)` | No field state. Use `send()` for bodyless writes or `send(body)` for objects and JSON lists. A getter must keep the same endpoint. |
-| `request(target)` | JSON GET (optionally pass `{ signal }` as a second argument) or a bodyless JSON write |
-| `request(target, body)` | JSON write with a required object or list body. Returns a promise of the declared result. |
-| `isValidationError(error, target)` | Narrows `error.errors` to mapped paths for this route |
 | `usePoll(interval, reload, options)` | `polling`, `start()` and `stop()` |
 
 Import `useTranslator(domain?)` from `#liaison/translations` when [translations](integration.md#translations) are configured. Import `serve` from `#liaison/server` only in the [SSR entry](integration.md#server-rendering).
 
-`request()` rejects with `RequestError` for `validation` (mapped 422), `http`, `network`, `protocol` or `cancelled`. `status` is `null` without an HTTP response. A scalar conversion failure or a real 404 stays an HTTP error. Unexpected client errors propagate.
+Import `Form`, `createForm`, `useForm`, `useHttp`, `Link` and `router` directly from `@inertiajs/vue3`. See [forms and requests](guide.md#submit-a-redirect-form).
 
-`#liaison/tanstack` and `#liaison/colada` export `query(target, { enabled }?)`, `mutation(target)` and `queryPrefix(endpoint)`. The key contains the route prefix, requested locale and resolved URL including base path and query, excluding fragments. For typed cache reads, pass the options through the library's `queryOptions(options).queryKey` or `defineQueryOptions(options).key`. See [cached reads](guide.md#share-cached-reads-across-components).
-
-Both write helpers expose `processing`, `progress` (percentage or `null`), `failure` and `cancel()`. Only redirects accept visit options: `submit(options)`, `send(options)` for a bodyless redirect or `send(body, options)` otherwise. Options are `preserveScroll`, `preserveState`, `replace` and `invalidateCacheTags`. Await `submit()` or `send()` and switch on `result.kind`:
-
-| Kind | Meaning |
-| --- | --- |
-| `success` | Successful visit or JSON response. Only JSON success has `data`. |
-| `invalid` | `errors` keyed by wire path or `_form` |
-| `failure` | `failure.category` is `http`, `network`, `protocol` or `preparation`. Only `http` guarantees a numeric `status` and exposes `headers.get(name)`. |
-| `cancelled` | Includes duplicate sends while busy, cancellation, target changes and disposal |
-
-`form.reset()` restores the initial draft or the last successful submission and clears file selections. Edits made while saving stay dirty; success clears only unchanged selections. `form.defaults()` records the current fields except files as the new reset values. `form.isDirty` compares the draft to those defaults. Clear validation errors separately with `form.clearErrors()` or pass paths such as `_form` or `rows.0.email`, including optional fields absent from the draft.
-
-For mapped DTO and upload violations, liaison recognizes the attribute's `validationFailedStatusCode` and returns JSON 422 or redirects an eligible inertia write with 303 and one-shot field errors. An invalid page query without a form, an ordinary HTTP exception or a controller error retains symfony's behavior.
+For mapped DTO and upload violations, liaison recognizes the attribute's `validationFailedStatusCode` and returns JSON 422 with all messages per path or redirects an eligible inertia write with 303 and one-shot field errors. An invalid page query without a form, an ordinary HTTP exception or a controller error retains symfony's behavior.
 
 ## Limitations
 
 - Use static page names and statically known named props. `errors` and `liaison` are reserved. Inference combines render sites for a page: differing values form unions; absent, conditional and deferred fields are optional. A required nullable field can be `null` but isn't absent. `Props` describes a mounted page, not a partial response.
 - Give collections precise PHPDoc types, such as `list<ProjectView>` or `array<string, int>`. Backed enums become value unions; dates travel as strings. DTOs follow serializer metadata such as `#[SerializedName]` and `#[Ignore]`. Use a dedicated DTO instead of `#[SerializedPath]` or a mapping context that selects serialization groups or omits fields. Validation groups are independent. Test the actual JSON when using custom normalizers or global serializer options: the generator cannot infer arbitrary transformations.
-- TypeScript doesn't validate server JSON, compile Symfony constraints into schemas or guarantee DOM values. Even `v-model.number` can yield an empty string. Forms require JavaScript. Use [Formisch](guide.md#use-formisch-instead-of-liaison-field-state) for a separate editable shape.
+- TypeScript doesn't validate server JSON, compile Symfony constraints into schemas or guarantee DOM values. Even `v-model.number` can yield an empty string. Forms require JavaScript. Use [Formisch](guide.md#reactive-drafts) for a separate editable shape.

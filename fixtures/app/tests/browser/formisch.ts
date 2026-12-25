@@ -1,12 +1,15 @@
 import { getErrors, handleSubmit, setErrors, useForm } from "@formisch/vue";
+import { router } from "@inertiajs/vue3";
 import * as v from "valibot";
+import { ref } from "vue";
 
-import { createRouter, useSubmission } from "#liaison-runtime";
+import { useRoutes } from "#liaison";
+import type { RequestOf } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
 
 /** Application-owned draft: the schema transforms its editable name into the wire name. */
-export const useRenameDraft = () => {
-  const { route } = createRouter(() => ({ routing: {}, defaultLocale: "en" }));
+export const useRenameDraft = (id: string) => {
+  const { route } = useRoutes();
 
   const schema = v.pipe(
     v.object({ displayName: v.pipe(v.string(), v.trim(), v.nonEmpty()) }),
@@ -14,34 +17,36 @@ export const useRenameDraft = () => {
   );
 
   const draft = useForm({ schema, initialInput: { displayName: "  Oak  " } });
-  const submission = useSubmission(route(Projects.rename, { id: "42" }));
+  const target = route(Projects.rename, { id });
+  const processing = ref(false);
 
-  const save = handleSubmit(draft, async (payload) => {
-    const result = await submission.send(payload);
+  const save = handleSubmit(draft, (payload) => {
+    router.visit(target, {
+      data: payload satisfies RequestOf<typeof target>,
+      preserveState: true,
+      onStart() {
+        processing.value = true;
+      },
+      onFinish() {
+        processing.value = false;
+      },
+      onError({ name, ...other }) {
+        if (name) {
+          setErrors(draft, { path: ["displayName"], errors: [name] });
+        }
 
-    if (result.kind !== "invalid") {
-      return;
-    }
+        const [first, ...rest] = Object.values(other);
 
-    const root: string[] = [];
-
-    for (const [path, message] of Object.entries(result.errors)) {
-      if (message && path === "name") {
-        setErrors(draft, { path: ["displayName"], errors: [message] });
-      } else if (message) {
-        root.push(message);
-      }
-    }
-
-    const [first, ...rest] = root;
-
-    if (first) {
-      setErrors(draft, { errors: [first, ...rest] });
-    }
+        if (first) {
+          setErrors(draft, { errors: [first, ...rest] });
+        }
+      },
+    });
   });
 
   return {
     save,
+    processing,
     draft,
     field: () => getErrors(draft, { path: ["displayName"] }),
     root: () => getErrors(draft),

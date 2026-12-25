@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { Head, Link } from "@inertiajs/vue3";
 
-import { useRouter } from "#liaison";
+import { useRoutes } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
 import { useTranslator } from "#liaison/translations";
 
-const { route } = useRouter();
+const { route } = useRoutes();
 const { trans } = useTranslator();
 </script>
 

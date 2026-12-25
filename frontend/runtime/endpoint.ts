@@ -15,9 +15,6 @@ export interface Endpoint<
   readonly name: Name;
   readonly method: Method;
   readonly kind: Kind;
-  readonly uploads?: Readonly<Record<string, boolean>>;
-  readonly filesOnly?: boolean;
-  readonly bodyless?: boolean;
   readonly variables: readonly string[];
   readonly localized: Localized;
   readonly routes: Routes;
@@ -38,18 +35,6 @@ export type Narrow<E, Whole = E> = E extends unknown
     ? unknown
     : never
   : never;
-
-export type QueryEndpoint = Endpoint & {
-  readonly kind: "query";
-  readonly method: "get";
-};
-
-export type WriteEndpoint<Kind extends "redirect" | "mutation"> = Endpoint & {
-  readonly kind: Kind;
-  readonly method: "post" | "put" | "patch" | "delete";
-};
-
-export type MutationEndpoint = WriteEndpoint<"mutation">;
 
 /** Inertia consumes url/method. The endpoint keeps transport and wire types correlated. */
 export interface Target<E extends Endpoint = Endpoint> {

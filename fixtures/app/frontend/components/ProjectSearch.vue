@@ -1,14 +1,15 @@
 <script setup lang="ts">
+import { http, HttpResponseError } from "@inertiajs/core";
 import { Link } from "@inertiajs/vue3";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { computed, ref, watch } from "vue";
 
-import { isValidationError, useRouter } from "#liaison";
+import { useRoutes } from "#liaison";
+import type { ResponseOf } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
-import { query } from "#liaison/tanstack";
 import { useTranslator } from "#liaison/translations";
 
-const { route } = useRouter();
+const { route } = useRoutes();
 const { trans } = useTranslator();
 const term = ref("");
 const trimmed = computed(() => term.value.trim());
@@ -23,21 +24,57 @@ watch(trimmed, (value, _, cleanup) => {
   cleanup(() => clearTimeout(timer));
 });
 
-const target = computed(() =>
-  route(Projects.search, { query: { q: trimmed.value } })
-);
+const { data, error, isFetching, refetch } = useQuery<
+  ResponseOf<typeof Projects.search>
+>(() => {
+  const { method, url, locale } = route(Projects.search, {
+    query: { q: trimmed.value },
+  });
 
-const { data, error, isFetching, refetch } = useQuery(() => ({
-  ...query(target.value, {
-    enabled: !!trimmed.value && ready.value === trimmed.value,
-  }),
-  placeholderData: trimmed.value ? keepPreviousData : undefined,
-  retry: false,
-}));
+  return {
+    queryKey: ["projects", "search", locale, url],
+    queryFn: async ({ signal }) => {
+      const response = await http.getClient().request({
+        method,
+        url,
+        signal,
+        headers: { Accept: "application/json" },
+      });
 
-const errors = computed(() =>
-  isValidationError(error.value, target.value) ? error.value.errors : undefined
-);
+      return JSON.parse(response.data);
+    },
+    enabled:
+      !import.meta.env.SSR && !!trimmed.value && ready.value === trimmed.value,
+    placeholderData: trimmed.value ? keepPreviousData : undefined,
+    retry: false,
+  };
+});
+
+const errors = computed(() => {
+  if (
+    !(error.value instanceof HttpResponseError) ||
+    error.value.response.status !== 422
+  ) {
+    return null;
+  }
+
+  try {
+    const payload: { errors?: { q?: string[]; _form?: string[] } } = JSON.parse(
+      error.value.response.data
+    );
+
+    const { q, _form } = payload.errors ?? {};
+
+    if (Array.isArray(q) && q[0]) {
+      return { q: q[0] };
+    }
+
+    return Array.isArray(_form) && _form[0] ? { _form: _form[0] } : null;
+  } catch {
+    // A malformed 422 is a request failure, not a field error.
+    return null;
+  }
+});
 
 const failure = computed(() => error.value && !errors.value);
 

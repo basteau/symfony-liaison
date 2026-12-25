@@ -33,7 +33,7 @@ export interface RoutingContext {
   defaultLocale: string;
 }
 
-export const createRouter = (getContext: () => RoutingContext) => {
+export const createRoutes = (getContext: () => RoutingContext) => {
   const resolve = (absolute: boolean, endpoint: Endpoint, args: unknown[]) => {
     const { routing, defaultLocale } = getContext();
 
@@ -112,8 +112,8 @@ export const createRouter = (getContext: () => RoutingContext) => {
 };
 
 /** Capture injection once, before event handlers and async work leave setup. */
-export const useRouter = () => {
+export const useRoutes = () => {
   const context = readContext<RoutingContext>();
 
-  return createRouter(() => context);
+  return createRoutes(() => context);
 };

@@ -72,7 +72,6 @@ final class ModulesTest extends TestCase
             '"redirect", "delete", false, "item_delete">',
             $files[$this->module('delete')],
         );
-        self::assertStringContainsString('"bodyless":true', $files[$this->module('delete')]);
     }
 
     public function testDownloadAndUploadMetadata(): void
@@ -90,13 +89,8 @@ final class ModulesTest extends TestCase
         }
         $upload = $files[$this->module('upload')];
         self::assertStringContainsString('"kind":"mutation"', $upload);
-        self::assertStringContainsString('"uploads":{"photo":false,"images":true,"others":true}', $upload);
-        self::assertStringContainsString('"filesOnly":true', $upload);
-        self::assertStringNotContainsString('bodyless', $upload);
-        $combined = $files[$this->module('withPayload')];
-        self::assertStringContainsString('"uploads":{"image":false}', $combined);
-        self::assertStringNotContainsString('filesOnly', $combined);
-        self::assertStringNotContainsString('bodyless', $combined);
+        self::assertStringContainsString('photo: File', $upload);
+        self::assertStringContainsString('image: File', $files[$this->module('withPayload')]);
     }
 
     public function testUploadsRequireAParameterThatCanReceiveFiles(): void
@@ -215,7 +209,8 @@ final class ModulesTest extends TestCase
             foreach (['get_body', 'write_both', 'opaque', 'two_verbs'] as $name) {
                 self::assertStringContainsString("($name), tests/Generation/ModulesTest.php:", $error->getMessage());
             }
-            self::assertStringContainsString('RedirectResponse for useForm', $error->getMessage());
+            self::assertStringContainsString('[POST /items/{id}]: Declare RedirectResponse', $error->getMessage());
+            self::assertStringNotContainsString('request()', $error->getMessage());
         }
     }
 

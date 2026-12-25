@@ -23,7 +23,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 final class ValidationErrorsTest extends TestCase
 {
-    public function testUsesFirstTranslatedMessagePerPublicPathIncludingFormErrors(): void
+    public function testCollectsTranslatedMessagesPerPublicPathIncludingFormErrors(): void
     {
         $dto = (object) [
             'members' => [
@@ -42,8 +42,8 @@ final class ValidationErrorsTest extends TestCase
 
         self::assertSame(
             [
-                'members.0.email' => 'Required',
-                '_form' => 'Invalid team',
+                'members.0.email' => ['Required', 'Invalid'],
+                '_form' => ['Invalid team'],
             ],
             ValidationErrors::messages($failure, $names),
         );
@@ -54,8 +54,8 @@ final class ValidationErrorsTest extends TestCase
         self::assertInstanceOf(MappedInput::class, $input);
         self::assertSame(
             [
-                'filter.members.0.email' => 'Required',
-                '_form' => 'Invalid team',
+                'filter.members.0.email' => ['Required', 'Invalid'],
+                '_form' => ['Invalid team'],
             ],
             ValidationErrors::messages($failure, $names, $input),
         );
@@ -75,7 +75,7 @@ final class ValidationErrorsTest extends TestCase
             $failure = new ValidationFailedException($dto, new ConstraintViolationList([
                 new ConstraintViolation('Required', null, [], $dto, $path, null),
             ]));
-            self::assertSame([$expected => 'Required'], ValidationErrors::messages($failure, $names));
+            self::assertSame([$expected => ['Required']], ValidationErrors::messages($failure, $names));
         }
     }
 
@@ -92,7 +92,7 @@ final class ValidationErrorsTest extends TestCase
             new ConstraintViolation('Again', null, [], null, 'members[1].emailAddress', null),
         ]));
         self::assertSame(
-            ['team_members.1.email' => 'Required'],
+            ['team_members.1.email' => ['Required', 'Again']],
             ValidationErrors::messages($failure, $names, input: $input),
         );
     }
@@ -108,7 +108,7 @@ final class ValidationErrorsTest extends TestCase
             new ConstraintViolation('Required', null, [], null, '[2].emailAddress', null),
         ]));
         $names = new MetadataAwareNameConverter(new ClassMetadataFactory(new AttributeLoader()));
-        self::assertSame(['2.email' => 'Required'], ValidationErrors::messages($failure, $names, input: $input));
+        self::assertSame(['2.email' => ['Required']], ValidationErrors::messages($failure, $names, input: $input));
     }
 
     public function testFallbackNameConverterDoesNotRenameCollectionKeys(): void
@@ -118,10 +118,10 @@ final class ValidationErrorsTest extends TestCase
             new ConstraintViolation('Required', null, [], $dto, 'roles[teamLead].emailAddress', null),
         ]));
         self::assertSame(
-            ['roles.teamLead.email_address' => 'Required'],
+            ['roles.teamLead.email_address' => ['Required']],
             ValidationErrors::messages($failure, new CamelCaseToSnakeCaseNameConverter()),
         );
-        self::assertSame(['roles.teamLead.emailAddress' => 'Required'], ValidationErrors::messages($failure, null));
+        self::assertSame(['roles.teamLead.emailAddress' => ['Required']], ValidationErrors::messages($failure, null));
     }
 
     public function testUploadParameterUsesTheConfiguredFormFieldWithoutDtoNames(): void
@@ -138,11 +138,18 @@ final class ValidationErrorsTest extends TestCase
         ]);
         $failure = new ValidationFailedException(new UploadedFile(__FILE__, 'file', test: true), $errors);
         self::assertSame(
-            ['profilePhoto' => 'Required'],
+            ['profilePhoto' => ['Required']],
             ValidationErrors::messages($failure, new CamelCaseToSnakeCaseNameConverter(), input: $input),
         );
+        $missing = new ValidationFailedException(null, new ConstraintViolationList([
+            new ConstraintViolation('Required', null, [], null, 'profilePhoto', null),
+        ]));
         self::assertSame(
-            ['leader' => 'Required'],
+            ['profilePhoto' => ['Required']],
+            ValidationErrors::messages($missing, new CamelCaseToSnakeCaseNameConverter(), input: $input),
+        );
+        self::assertSame(
+            ['leader' => ['Required']],
             ValidationErrors::messages(new ValidationFailedException(new ValidationTeam(), $errors), null, $input),
         );
     }

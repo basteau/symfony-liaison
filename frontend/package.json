@@ -19,7 +19,6 @@
     "@inertiajs/vue3": "^3.11.0",
     "@symfony/ux-router": "^3.9.1",
     "@symfony/ux-translator": "^3.9.1",
-    "es-toolkit": "^1.54.0",
     "intl-messageformat": "^10.5.11",
     "vue": "^3.5.0"
   },

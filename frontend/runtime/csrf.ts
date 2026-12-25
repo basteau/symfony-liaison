@@ -1,4 +1,5 @@
 import { http } from "@inertiajs/core";
+import type { HttpRequestHeaders } from "@inertiajs/core";
 
 const safe = new Set(["get", "head", "options", "query"]);
 
@@ -20,13 +21,19 @@ export const signWrites = () => {
       return config;
     }
 
-    return {
-      ...config,
-      headers: {
-        "X-CSRF-Token": marker.content,
-        "X-Liaison-Page": location.pathname + location.search,
-        ...config.headers,
-      },
+    const headers: HttpRequestHeaders = {
+      "X-CSRF-Token": marker.content,
+      "X-Liaison-Page": location.pathname + location.search,
+      ...config.headers,
     };
+
+    // The browser carries this through a same-origin 303, but not a later retry.
+    if (headers["X-Inertia"]) {
+      headers["X-Liaison-Submission"] = crypto
+        .getRandomValues(new Uint32Array(4))
+        .join("-");
+    }
+
+    return { ...config, headers };
   });
 };

@@ -47,8 +47,8 @@ final readonly class Transport
             RouteKind::Redirect => new self($verb, 'redirect', $input),
             RouteKind::Json => new self($verb, $verb === 'get' ? 'query' : 'mutation', $input),
             null => $verb === 'get'
-                ? 'Declare Response for a page, or a DTO with format: json for request().'
-                : 'Declare RedirectResponse for useForm, or a DTO or void with format: json for request().',
+                ? 'Declare Response for a page, or a DTO with format: json.'
+                : 'Declare RedirectResponse for a form, or a DTO or void with format: json.',
         };
     }
 

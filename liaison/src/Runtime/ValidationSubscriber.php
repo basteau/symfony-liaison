@@ -64,8 +64,7 @@ final readonly class ValidationSubscriber implements EventSubscriberInterface
 
         $messages = ValidationErrors::messages($failure, $this->names, $input);
         if ($request->getRequestFormat() === 'json') {
-            $errors = array_map(static fn(string $message): array => [$message], $messages);
-            $event->setResponse(new JsonResponse(['errors' => (object) $errors], 422));
+            $event->setResponse(new JsonResponse(['errors' => (object) $messages], 422));
 
             return;
         }
@@ -82,7 +81,7 @@ final readonly class ValidationSubscriber implements EventSubscriberInterface
 
         $url = PageUrl::referrer($request, $this->router);
         if ($url !== null) {
-            PendingErrors::store($request, $url, $messages);
+            PendingErrors::store($request, $url, array_map(static fn(array $errors): string => $errors[0], $messages));
             $event->setResponse(new RedirectResponse($url, Response::HTTP_SEE_OTHER));
         }
     }

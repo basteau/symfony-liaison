@@ -41,6 +41,22 @@ final class PendingErrorsTest extends TestCase
         self::assertFalse($request->getSession()->has('_liaison.errors'));
     }
 
+    public function testInterruptedRedirectCannotLeakIntoARetryOrAnotherTab(): void
+    {
+        $request = self::request();
+        foreach (['', 'rename'] as $bag) {
+            $request->headers->set('X-Inertia-Error-Bag', $bag);
+            $request->headers->set('X-Liaison-Submission', 'first');
+            PendingErrors::store($request, '/edit', ['name' => 'Required']);
+            $request->headers->remove('X-Liaison-Submission');
+            self::assertNull(PendingErrors::pull($request, '/edit', false));
+            $request->headers->set('X-Liaison-Submission', 'retry');
+            self::assertNull(PendingErrors::pull($request, '/edit', false));
+            $request->headers->set('X-Liaison-Submission', 'first');
+            self::assertNotNull(PendingErrors::pull($request, '/edit', false));
+        }
+    }
+
     public function testInterruptedVisitsEvictTheOldestBagAcrossPages(): void
     {
         $request = self::request();

@@ -80,7 +80,7 @@ final class MappingAttribute
 
     public static function fieldProblem(?string $key): ?string
     {
-        if (in_array($key, ['_payload', '_form'], true)) {
+        if ($key === '_form') {
             return 'Rename the reserved input field.';
         }
         // PHP rewrites spaces and dots, and interprets brackets as array syntax.

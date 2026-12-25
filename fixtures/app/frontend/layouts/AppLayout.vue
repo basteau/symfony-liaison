@@ -1,18 +1,24 @@
 <script setup lang="ts">
 import { http, HttpResponseError } from "@inertiajs/core";
 import type { GlobalEvent } from "@inertiajs/core";
-import { Link, router, usePage } from "@inertiajs/vue3";
+import { Link, router, useHttp, usePage } from "@inertiajs/vue3";
 import { useQueryClient } from "@tanstack/vue-query";
 import { onMounted, onUnmounted, ref } from "vue";
 
-import { useRouter, useSubmission } from "#liaison";
+import { useRoutes } from "#liaison";
+import type { ResponseOf } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
 import { useTranslator } from "#liaison/translations";
 
-const { route, absolute } = useRouter();
+const { route, absolute } = useRoutes();
 const { trans } = useTranslator();
 const page = usePage();
-const session = useSubmission(route(Projects.signOut));
+
+const session = useHttp<
+  Record<never, never>,
+  ResponseOf<typeof Projects.signOut>
+>();
+
 const queries = useQueryClient();
 const login = new URL("login", absolute(Projects.signOut)).pathname;
 const hydrated = ref(false);
@@ -33,11 +39,23 @@ const leave = () => {
 };
 
 const logout = async () => {
-  const result = await session.send();
+  notice.value = "";
 
-  if (result.kind === "success" && result.data === null) {
-    leave();
-  } else if (result.kind === "failure") {
+  try {
+    await session.submit(route(Projects.signOut), {
+      onSuccess(data, response) {
+        if (response.status === 204 && data === null) {
+          leave();
+        }
+      },
+    });
+  } catch {
+    notice.value = trans("ui.request_failed");
+
+    return;
+  }
+
+  if (!leaving) {
     notice.value = trans("ui.request_failed");
   }
 };

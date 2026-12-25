@@ -110,9 +110,11 @@ final readonly class MappedInput
             if (MappingAttribute::optional($parameter)) {
                 return "\$$parameter->name: Require the payload argument and make individual properties optional.";
             }
-            $format = $files ? 'form' : 'json';
-            if ($map->acceptFormat && !in_array($format, (array) $map->acceptFormat, true)) {
-                return "\$$parameter->name: MapRequestPayload must accept '$format'.";
+            $formats = $files ? ['form', 'json'] : ['json'];
+            foreach ($formats as $format) {
+                if ($map->acceptFormat && !in_array($format, (array) $map->acceptFormat, true)) {
+                    return "\$$parameter->name: MapRequestPayload must accept '$format'.";
+                }
             }
             if ($list !== ($map->type !== null)) {
                 return "\$$parameter->name: Use MapRequestPayload(type: Item::class) with an array.";

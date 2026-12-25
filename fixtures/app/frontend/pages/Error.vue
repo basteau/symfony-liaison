@@ -2,13 +2,13 @@
 import { Head, Link } from "@inertiajs/vue3";
 import { computed } from "vue";
 
-import { useRouter } from "#liaison";
+import { useRoutes } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
 import { useTranslator } from "#liaison/translations";
 
 const { status } = defineProps<{ status: number }>();
 
-const { route } = useRouter();
+const { route } = useRoutes();
 const { trans } = useTranslator();
 
 const message = computed(() => {

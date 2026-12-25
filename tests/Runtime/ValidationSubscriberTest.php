@@ -38,6 +38,7 @@ use Symfony\Component\Serializer\Normalizer\ObjectNormalizer;
 use Symfony\Component\Serializer\Serializer;
 use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Constraints\IsNull;
+use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
@@ -54,7 +55,7 @@ final class ValidationSubscriberTest extends TestCase
         ): void {});
         self::assertSame(422, $query->getStatusCode());
         self::assertJsonStringEqualsJsonString(
-            '{"errors":{"filter.display":["Required"]}}',
+            '{"errors":{"filter.display":["Required","Too short"]}}',
             (string) $query->getContent(),
         );
 
@@ -69,7 +70,10 @@ final class ValidationSubscriberTest extends TestCase
             Submission $body,
         ): void {});
         self::assertSame(422, $payload->getStatusCode());
-        self::assertJsonStringEqualsJsonString('{"errors":{"display":["Required"]}}', (string) $payload->getContent());
+        self::assertJsonStringEqualsJsonString(
+            '{"errors":{"display":["Required","Too short"]}}',
+            (string) $payload->getContent(),
+        );
     }
 
     public function testRootListViolationsRemainAnObjectEvenForContiguousRows(): void
@@ -120,13 +124,17 @@ final class ValidationSubscriberTest extends TestCase
         $this->handle(Request::create('/?page=bad'), static function (#[MapQueryParameter] int $page): void {});
     }
 
-    public function testMissingUploadWithoutViolationsIsNotMapped(): void
+    public function testMissingRequiredUploadUsesThePublicFieldName(): void
     {
-        $this->expectException(NotFoundHttpException::class);
-        $this->handle(Request::create('/', 'POST'), static function (
-            #[MapUploadedFile(validationFailedStatusCode: 404)]
+        $response = $this->handle(Request::create('/', 'POST'), static function (
+            #[MapUploadedFile(name: 'photo', validationFailedStatusCode: 404)]
             UploadedFile $file,
         ): void {});
+        self::assertSame(422, $response->getStatusCode());
+        self::assertJsonStringEqualsJsonString(
+            '{"errors":{"photo":["This value should not be null."]}}',
+            (string) $response->getContent(),
+        );
     }
 
     public function testInvalidCsrfIsNotMapped(): void
@@ -156,7 +164,7 @@ final class ValidationSubscriberTest extends TestCase
         $router->method('getContext')->willReturn(new RequestContext());
         $router->method('match')->willReturn(['_liaison' => true]);
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber(new LiaisonSubscriber($csrf, $serializer, 'submit'));
+        $dispatcher->addSubscriber(new LiaisonSubscriber($csrf, $serializer, 'submit', $validator));
         $dispatcher->addSubscriber(new ValidationSubscriber($router, $names));
         $dispatcher->addSubscriber($resolver);
         $arguments = new ArgumentResolver(argumentValueResolvers: [$resolver, new QueryParameterValueResolver()]);
@@ -177,6 +185,7 @@ final class InvalidRow
 final class Submission
 {
     #[NotBlank(message: 'Required')]
+    #[Length(min: 2, minMessage: 'Too short')]
     #[SerializedName('display')]
     public string $name;
 }
