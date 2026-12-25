@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.9.2 (2026-12-25)
 
 - Keep existing twig layouts intact during installation. The vite plugin still builds liaison assets without requiring the PHP reprise bundle.
+- Install contributor dependencies with `pnpm run setup`. Serving the demo and generating contracts no longer install dependencies implicitly.
 
 ## 0.9.0 (2026-12-25)
 
