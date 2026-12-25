@@ -611,6 +611,27 @@ describe("headless form submission using real Inertia", () => {
     expect(requests).toHaveLength(0);
   });
 
+  it("settles a rejected success callback as a failure and permits another send", async () => {
+    const submission = useSubmission(target());
+
+    const pending = submission.send(
+      { name: "draft" },
+      {
+        onSuccess: () => Promise.reject(new Error("callback failed")),
+      }
+    );
+
+    await expect(pending).resolves.toStrictEqual({
+      kind: "failure",
+      failure: { category: "preparation", status: null },
+    });
+    expect(submission.processing).toBeFalsy();
+    await expect(submission.send({ name: "next" })).resolves.toStrictEqual({
+      kind: "success",
+    });
+    expect(submission.failure).toBeUndefined();
+  });
+
   it("infers payload, options and result from the write target", () => {
     const check = async () => {
       const submission = useSubmission(target());

@@ -11,7 +11,13 @@ import { useForm } from "../../frontend/runtime/form.js";
 const endpoint: Endpoint<
   undefined,
   undefined,
-  { name: string; note?: string; cover?: File | null; files?: File[] },
+  {
+    name: string;
+    note?: string;
+    cover?: File | null;
+    files?: File[];
+    rows?: { email: string }[];
+  },
   undefined,
   "form",
   "patch",
@@ -280,6 +286,18 @@ describe("target-bound model form", () => {
     expect(form.name).toBe("canonical");
   });
 
+  it("clears unseeded validation paths without adding fields to the draft", () => {
+    const form = useForm(target, { name: "draft" });
+    form.setError({ name: "Taken", "rows.0.email": "Invalid", _form: "Check" });
+    expect(form.errors["rows.0.email"]).toBe("Invalid");
+    form.clearErrors("rows.0.email", "_form");
+    expect(form.errors).toStrictEqual({ name: "Taken" });
+    expect(form.hasErrors).toBeTruthy();
+    form.clearErrors();
+    expect(form.hasErrors).toBeFalsy();
+    expect(form.data()).toStrictEqual({ name: "draft" });
+  });
+
   it("retains draft and typed wire/root errors separately from failures", async () => {
     const visits = controlled();
     const form = create();
@@ -310,6 +328,22 @@ describe("target-bound model form", () => {
     expect(form.failure).toStrictEqual({ status: 403, category: "http" });
     expect(form.name).toBe("draft");
     expect(form.errors.name).toBe("Taken");
+  });
+
+  it("ignores late success and finish after resubmitting to the same target", async () => {
+    const visits = controlled();
+    const form = create();
+    const first = form.submit();
+    form.cancel();
+    await expect(first).resolves.toStrictEqual({ kind: "cancelled" });
+    form.setError({ name: "Current" });
+    const second = form.submit();
+    await success(visits[0]);
+    expect(form.processing).toBeTruthy();
+    expect(form.wasSuccessful).toBeFalsy();
+    expect(form.errors.name).toBe("Current");
+    await success(visits[1]);
+    await expect(second).resolves.toStrictEqual({ kind: "success" });
   });
 
   it("cancels reactive target work, suppresses late errors and never resets the draft", async () => {
@@ -395,6 +429,16 @@ describe("target-bound model form", () => {
       form.transform(() => ({ name: 123 }));
       // @ts-expect-error Missing field errors are rejected.
       form.setError({ typo: "wrong" });
+      // @ts-expect-error Row fields must match the endpoint body.
+      form.clearErrors("rows.0.typo");
+      // @ts-expect-error Array paths require a numeric index.
+      form.clearErrors("rows.email");
+      // @ts-expect-error Only seeded fields can be reset.
+      form.reset("rows");
+      // @ts-expect-error Combined reset and clear still requires seeded fields.
+      form.resetAndClearErrors("rows");
+      // @ts-expect-error Defaults cannot add an unseeded array.
+      form.defaults("rows", []);
       // @ts-expect-error Reset keys are typed.
       form.reset("typo");
       // @ts-expect-error Defaults values are typed.

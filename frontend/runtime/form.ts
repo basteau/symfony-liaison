@@ -43,7 +43,7 @@ type State<T extends object, Input> = Pick<
 > & {
   readonly processing: boolean;
   reset: (...fields: FormDataKeys<T>[]) => void;
-  clearErrors: (...fields: (FormDataKeys<T> | "_form")[]) => void;
+  clearErrors: (...fields: (keyof Validation<Input>)[]) => void;
   resetAndClearErrors: (...fields: FormDataKeys<T>[]) => void;
   setError: (errors: Validation<Input>) => void;
   /** Without arguments, the current values become the defaults. */

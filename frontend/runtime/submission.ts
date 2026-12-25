@@ -147,24 +147,21 @@ export const createSubmission = <E extends FormEndpoint>(
     const startedAt = identity();
     let token: CancelToken | undefined;
     let outcome: SubmissionResult<E> | undefined;
-    let settled = false;
-    const current = () => !settled && !disposed && startedAt === identity();
+
+    const current = () =>
+      active === request && !disposed && startedAt === identity();
 
     const finish = (result: SubmissionResult<E>) => {
-      if (settled) {
+      if (active !== request) {
         return;
       }
 
       const accepted = current() ? result : { kind: "cancelled" as const };
-      settled = true;
+      active = undefined;
+      processing.value = false;
 
-      if (active === request) {
-        active = undefined;
-        processing.value = false;
-
-        if (accepted.kind === "failure") {
-          failure.value = accepted.failure;
-        }
+      if (accepted.kind === "failure") {
+        failure.value = accepted.failure;
       }
 
       settle(accepted);
@@ -181,8 +178,7 @@ export const createSubmission = <E extends FormEndpoint>(
       category: SubmissionFailure["category"],
       status: number | null = null
     ) => {
-      outcome = { kind: "failure", failure: { status, category } };
-      finish(outcome);
+      finish({ kind: "failure", failure: { status, category } });
       token?.cancel();
     };
 
