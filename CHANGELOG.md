@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0 (unreleased)
+## 0.5.0 (2026-12-25)
 
 - Reject untypable exports before writing generated files. The console and vite report the failing route and correction.
 - Match mapped validation failures to symfony's configured statuses and use the submitted field name for upload errors. Clear optional and indexed errors without changing form defaults.
