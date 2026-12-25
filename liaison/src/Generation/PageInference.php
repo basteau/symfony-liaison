@@ -52,7 +52,8 @@ final class PageInference
                 '--error-format=liaison',
                 '--no-progress',
                 '--no-ansi',
-                '--memory-limit=512M',
+                // PHPStan's own advice to raise php.ini cannot reach this child process.
+                '--memory-limit=-1',
             ],
             $root,
         );
@@ -97,7 +98,8 @@ final class PageInference
             str_replace('%', '%%', $value),
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES,
         );
-        $config = "parameters:\n    level: 0\n    parallel:\n        maximumNumberOfProcesses: 1\n    paths:\n";
+        // Collect types without running rules: the app's own PHPStan setup judges the rest of its code.
+        $config = "parameters:\n    customRulesetUsed: true\n    reportUnmatchedIgnoredErrors: false\n    parallel:\n        maximumNumberOfProcesses: 1\n    paths:\n";
         foreach ($paths as $path) {
             $config .= '        - ' . $quote($path) . "\n";
         }

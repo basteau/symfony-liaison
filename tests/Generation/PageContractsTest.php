@@ -175,9 +175,9 @@ final class PageContractsTest extends TestCase
             'public function show(Liaison $liaison): void { $liaison->render("Show", ["nested" => ["lazy" => fn(): int => 1]]); }',
             'unsupported or unknown',
         ];
-        yield 'analysis error' => [
+        yield 'undefined method' => [
             'public function show(Liaison $liaison): void { $liaison->render("Show", ["broken" => $this->missing()]); }',
-            'undefined method',
+            'unsupported or unknown',
         ];
     }
 
@@ -192,6 +192,27 @@ final class PageContractsTest extends TestCase
             self::assertStringContainsString('src/Controller.php:', $error->getMessage());
             self::assertStringContainsString($message, $error->getMessage());
         }
+    }
+
+    public function testLeavesUnrelatedFindingsToTheApplication(): void
+    {
+        $this->source(<<<'PHP'
+            class Unrelated
+            {
+                public static function create(): static { return new static(); }
+                /** @phpstan-ignore property.unused */
+                private int $kept = 1;
+                public function broken(): void { $this->missing(); }
+            }
+            final class Controller
+            {
+                public function show(Liaison $liaison): void { $liaison->render('About', ['name' => 'Ada']); }
+            }
+            PHP);
+        self::assertSame(
+            "export type Props = { name: \"Ada\" }\n",
+            (new PageContracts())->generate($this->root, [], $this->types())['pages/About.ts'],
+        );
     }
 
     public function testSharedPageAndProviderCollisionsAreRejected(): void
