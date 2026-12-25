@@ -1,38 +1,35 @@
-/* oxlint-disable promise/avoid-new, promise/prefer-await-to-callbacks, node/callback-return, anti-slop/no-runtime-typeof, anti-slop/no-chained-type-assertions -- This module adapts Inertia's callback lifecycle to a promise; the target/getter union and disabled optimistic sentinel are deliberate boundaries. */
+/* oxlint-disable anti-slop/no-runtime-typeof, promise/prefer-await-to-callbacks -- Adapt inertia visit callbacks and getter destinations. */
 import { HttpNetworkError, router } from "@inertiajs/core";
 import type {
   CancelToken,
+  HttpProgressEvent,
   RequestPayload,
-  VisitOptions,
 } from "@inertiajs/core";
 import { getCurrentScope, onScopeDispose, shallowRef, watch } from "vue";
 
-import type { Endpoint, Target, Wire, WriteEndpoint } from "./endpoint.js";
-import { executeJson, RequestError } from "./json.js";
+import type { Narrow, Target, Wire, WriteEndpoint } from "./endpoint.js";
+import {
+  assertOrigin,
+  encodeBody,
+  executeJson,
+  RequestError,
+  responseHeaders,
+} from "./json.js";
 import type { Validation } from "./json.js";
 
-export type FormEndpoint = WriteEndpoint<"form" | "mutation">;
+export type FormEndpoint = WriteEndpoint<"redirect" | "mutation">;
 
-/** A bodyless redirect can bind an empty form; a JSON command has no model. */
-export type FormBody<E extends Endpoint> = Wire<E>["body"] extends undefined
-  ? E["capability"] extends "form"
-    ? Record<string, never>
-    : never
-  : NonNullable<Wire<E>["body"]>;
-
-type Destination<E extends FormEndpoint> = Target<E> | (() => Target<E>);
-
-/** Root lists belong to request(); forms edit named fields. */
-export type FormTarget<E extends FormEndpoint> = Destination<E> &
-  (Wire<E>["body"] extends object | undefined ? unknown : never) &
-  (Extract<Wire<E>["body"], readonly unknown[]> extends never
-    ? unknown
-    : never);
-
-export interface SubmissionFailure {
-  status: number | null;
-  category: "http" | "network" | "protocol" | "preparation";
+export interface VisitOptions {
+  preserveScroll?: boolean;
+  preserveState?: boolean;
+  replace?: boolean;
+  invalidateCacheTags?: string | string[];
 }
+
+export type Failure =
+  | { category: "http"; status: number; headers: Pick<Headers, "get"> }
+  | { category: "protocol"; status: number | null }
+  | { category: "preparation" | "network"; status: null };
 
 type Success<E extends FormEndpoint> =
   E extends WriteEndpoint<"mutation">
@@ -41,348 +38,233 @@ type Success<E extends FormEndpoint> =
 
 export type SubmissionResult<E extends FormEndpoint> =
   | Success<E>
-  | { kind: "invalid"; errors: Validation<FormBody<E>> }
-  | { kind: "failure"; failure: SubmissionFailure }
+  | { kind: "invalid"; errors: Validation<Wire<E>["body"]> }
+  | { kind: "failure"; failure: Failure }
   | { kind: "cancelled" };
 
-/** Only ordinary redirecting visits; destinations and payloads come from the target. */
-export type SubmissionOptions<T> = Omit<
-  VisitOptions,
-  | "method"
-  | "url"
-  | "data"
-  | "onError"
-  | "component"
-  | "pageProps"
-  | "optimistic"
-  | "prefetch"
-  | "cached"
-  | "errorBag"
-> & {
-  onError?: (errors: Validation<T>) => void | Promise<void>;
-};
-
-let nextBag = 0;
-
-export type SubmitArgs<E extends FormEndpoint> = E["capability"] extends "form"
-  ? [options?: SubmissionOptions<FormBody<E>>]
-  : [];
-
-type SendArgs<E extends FormEndpoint> = E["capability"] extends "form"
-  ? [payload: FormBody<E>, options?: SubmissionOptions<FormBody<E>>]
-  : Wire<E>["body"] extends undefined
-    ? []
-    : undefined extends Wire<E>["body"]
-      ? [payload?: FormBody<E>]
-      : [payload: FormBody<E>];
+type SendArgs<E extends FormEndpoint> = [
+  ...([Wire<E>["body"]] extends [undefined] ? [] : [body: Wire<E>["body"]]),
+  ...(E["kind"] extends "redirect" ? [options?: VisitOptions] : []),
+];
 
 export const useSubmission = <E extends FormEndpoint>(
-  target: FormTarget<E>
-): {
-  readonly processing: boolean;
-  readonly failure: SubmissionFailure | undefined;
-  cancel: () => void;
-  send: (...args: SendArgs<E>) => Promise<SubmissionResult<E>>;
-} => createSubmission<E>(target);
-
-/** Both transports share the same active request and optional model store. */
-export const createSubmission = <E extends FormEndpoint>(
-  target: Destination<E>,
-  model?: {
-    success: () => void;
-    invalid: (errors: Validation<FormBody<E>>) => void;
-  }
+  target: (Target<E> | (() => Target<E>)) & Narrow<E>
 ) => {
   const read = () => (typeof target === "function" ? target() : target);
   const action = read().endpoint;
-  nextBag += 1;
-  const errorBag = `liaison-${nextBag}`;
   const processing = shallowRef(false);
-  const failure = shallowRef<SubmissionFailure>();
+  const failure = shallowRef<Failure>();
+  const progress = shallowRef<number | null>(null);
   let disposed = false;
-  let active: { cancel: () => void } | undefined;
-
-  // Compare values, not target object identity: generated getters return fresh objects.
-  const identity = () => {
-    try {
-      const value = read();
-
-      return JSON.stringify([
-        value.endpoint.name,
-        value.endpoint.capability,
-        value.method,
-        value.url,
-        value.locale,
-      ]);
-    } catch {
-      return null;
-    }
-  };
-
-  const cancel = () => active?.cancel();
-  const stop = watch(identity, cancel, { flush: "sync" });
+  let active: (() => void) | undefined;
+  const cancel = () => active?.();
 
   if (getCurrentScope()) {
     onScopeDispose(() => {
       disposed = true;
       cancel();
-      stop();
     });
   }
 
-  const send = (
-    body?: FormBody<E> | (() => FormBody<E>),
-    options: SubmissionOptions<FormBody<E>> = {}
-  ): Promise<SubmissionResult<E>> => {
+  const send = (...args: SendArgs<E>): Promise<SubmissionResult<E>> => {
     if (disposed || active) {
       return Promise.resolve({ kind: "cancelled" });
     }
 
     let settle!: (result: SubmissionResult<E>) => void;
 
+    // oxlint-disable-next-line promise/avoid-new -- Bridge inertia's callback-based visit on ES2023.
     const promise = new Promise<SubmissionResult<E>>((resolve) => {
       settle = resolve;
     });
 
-    const startedAt = identity();
     let token: CancelToken | undefined;
-    let outcome: SubmissionResult<E> | undefined;
-
-    const current = () =>
-      active === request && !disposed && startedAt === identity();
+    let stop: (() => void) | undefined;
 
     const finish = (result: SubmissionResult<E>) => {
-      if (active !== request) {
+      if (active !== abort) {
         return;
       }
 
-      const accepted = current() ? result : { kind: "cancelled" as const };
+      stop?.();
       active = undefined;
+      progress.value = null;
+      failure.value = result.kind === "failure" ? result.failure : undefined;
       processing.value = false;
-
-      if (accepted.kind === "failure") {
-        failure.value = accepted.failure;
-      }
-
-      settle(accepted);
+      settle(result);
     };
 
-    const request = {
-      cancel() {
-        token?.cancel();
-        finish({ kind: "cancelled" });
-      },
-    };
-
-    const failed = (
-      category: SubmissionFailure["category"],
-      status: number | null = null
-    ) => {
-      finish({ kind: "failure", failure: { status, category } });
+    const abort = () => {
+      finish({ kind: "cancelled" });
       token?.cancel();
     };
 
-    // Callback failures must not escape Inertia's asynchronous request preparation.
-    const invoke = <T>(callback: () => T): T | undefined => {
-      try {
-        return callback();
-      } catch {
-        failed("preparation");
-
-        return undefined;
+    const onProgress = (event?: HttpProgressEvent) => {
+      if (active === abort && event) {
+        progress.value =
+          event.percentage ??
+          (event.total ? Math.round((100 * event.loaded) / event.total) : null);
       }
     };
 
-    const invokeAsync = async (callback: () => void | Promise<void>) => {
-      try {
-        await callback();
-      } catch {
-        failed("preparation");
+    // oxlint-disable-next-line anti-slop/no-unknown-parameters -- HTTP clients and user getters can throw arbitrary values.
+    const failed = (error: unknown) => {
+      if (error instanceof RequestError) {
+        const { category, status, headers } = error;
+
+        if (category === "cancelled") {
+          return finish({ kind: "cancelled" });
+        }
+
+        if (category === "validation") {
+          // SAFETY: executeJson parsed this endpoint's error map before rejection.
+          return finish({
+            kind: "invalid",
+            errors: error.errors as Validation<Wire<E>["body"]>,
+          });
+        }
+
+        if (category === "http" && status !== null) {
+          return finish({
+            kind: "failure",
+            failure: { category, status, headers },
+          });
+        }
+
+        if (category === "protocol") {
+          return finish({ kind: "failure", failure: { category, status } });
+        }
       }
+
+      const network =
+        error instanceof HttpNetworkError ||
+        (error instanceof RequestError && error.category === "network");
+
+      finish({
+        kind: "failure",
+        failure: {
+          category: network ? "network" : "preparation",
+          status: null,
+        },
+      });
     };
 
-    active = request;
-    processing.value = true;
+    active = abort;
     failure.value = undefined;
+    processing.value = true;
 
     try {
       const destination = read();
 
       if (
         destination.endpoint.name !== action.name ||
-        destination.endpoint.capability !== action.capability ||
-        destination.method !== action.method
+        destination.method !== action.method ||
+        destination.endpoint.kind !== action.kind
       ) {
-        throw new Error("A form target getter must keep the same action.");
+        throw new TypeError("A submission getter must keep the same endpoint.");
       }
 
-      const payload = typeof body === "function" ? body() : body;
+      if (typeof target === "function") {
+        stop = watch(
+          () => {
+            try {
+              const { endpoint, method, url, locale } = read();
 
-      if (!current()) {
-        finish({ kind: "cancelled" });
-
-        return promise;
+              return JSON.stringify([
+                endpoint.name,
+                endpoint.kind,
+                method,
+                url,
+                locale,
+              ]);
+            } catch {
+              return null;
+            }
+          },
+          abort,
+          { flush: "sync" }
+        );
       }
 
-      if (action.capability === "mutation") {
+      const body = action.bodyless ? undefined : args[0];
+
+      if (action.kind === "mutation") {
         const controller = new AbortController();
         token = { cancel: () => controller.abort() };
-
-        const submitJson = async () => {
-          try {
-            const data = await executeJson(
-              destination,
-              payload,
-              controller.signal
-            );
-
-            if (current()) {
-              model?.success();
-            }
-
-            // SAFETY: Only JSON mutations return the endpoint's result.
-            finish({ kind: "success", data } as Success<E>);
-          } catch (error) {
-            if (!(error instanceof RequestError)) {
-              failed("preparation");
-            } else if (error.category === "cancelled") {
-              finish({ kind: "cancelled" });
-            } else if (error.category === "validation") {
-              // SAFETY: executeJson validated this request's wire errors; catch erases the generic.
-              const errors = error.errors as Validation<FormBody<E>>;
-
-              if (current()) {
-                invoke(() => model?.invalid(errors));
-              }
-
-              finish({ kind: "invalid", errors });
-            } else {
-              failed(error.category, error.status);
-            }
-          }
-        };
-
-        void submitJson();
+        void executeJson(destination, body, controller.signal, onProgress)
+          .then((data) =>
+            // SAFETY: Only mutations carry a result.
+            finish({ kind: "success", data } as Success<E>)
+          )
+          .catch(failed);
 
         return promise;
       }
 
-      router.visit(destination.url, {
-        preserveState: true,
-        preserveScroll: true,
-        ...options,
-        method: destination.method,
-        // SAFETY: Generated form DTOs contain Inertia-compatible wire values.
-        data: payload as RequestPayload,
-        errorBag,
-        component: null,
-        pageProps: null,
-        prefetch: false,
-        cached: false,
-        // SAFETY: Inertia 3.11 tests this value by truthiness and ??; false also blocks inherited router.optimistic().
-        optimistic: false as unknown as NonNullable<VisitOptions["optimistic"]>,
-        onBefore(visit) {
-          const allowed = invoke(() => options.onBefore?.(visit));
+      assertOrigin(destination.url);
+      // SAFETY: Generated metadata chooses the options position, never the DTO's keys.
+      const options = args[action.bodyless ? 0 : 1] as VisitOptions | undefined;
+      let outcome: SubmissionResult<E> = { kind: "cancelled" };
+      const abortVisit = () => finish({ kind: "cancelled" });
 
-          return current() && allowed !== false;
-        },
+      router.visit(destination.url, {
+        method: destination.method,
+        // SAFETY: Generated inputs are JSON request values or browser FormData.
+        data: encodeBody(action, body) as RequestPayload,
+        preserveState: options?.preserveState ?? true,
+        preserveScroll: options?.preserveScroll ?? true,
+        replace: options?.replace ?? false,
+        invalidateCacheTags: options?.invalidateCacheTags ?? [],
+        errorBag: `liaison-${crypto.getRandomValues(new Uint32Array(4)).join("-")}`,
         onCancelToken(value) {
           token = value;
 
-          if (!current()) {
+          if (active !== abort) {
             value.cancel();
-
-            return;
-          }
-
-          invoke(() => options.onCancelToken?.(value));
-        },
-        onStart(visit) {
-          if (current()) {
-            invoke(() => options.onStart?.(visit));
           }
         },
-        onProgress(progress) {
-          if (current()) {
-            invoke(() => options.onProgress?.(progress));
-          }
+        onProgress,
+        onSuccess() {
+          // SAFETY: Redirecting visits have no JSON result.
+          outcome = { kind: "success" } as Success<E>;
         },
-        async onSuccess(page) {
-          if (current()) {
-            // SAFETY: A redirect visit has no JSON result.
-            outcome = { kind: "success" } as Success<E>;
-            await invokeAsync(() => {
-              model?.success();
-
-              return options.onSuccess?.(page);
-            });
-          }
+        onError(errors) {
+          // SAFETY: Inertia selected this attempt's bag.
+          outcome = {
+            kind: "invalid",
+            errors: errors as Validation<Wire<E>["body"]>,
+          };
         },
-        async onError(errors) {
-          if (current()) {
-            // SAFETY: Inertia has selected this instance's server error bag.
-            const validation = errors as Validation<FormBody<E>>;
-            outcome = { kind: "invalid", errors: validation };
-            await invokeAsync(() => {
-              model?.invalid(validation);
-
-              return options.onError?.(validation);
-            });
-          }
-        },
-        onHttpException(response) {
-          if (current()) {
-            outcome = {
-              kind: "failure",
-              failure: {
-                status: response.status,
-                category:
-                  response.status >= 200 && response.status < 300
-                    ? "protocol"
-                    : "http",
-              },
-            };
-            invoke(() => options.onHttpException?.(response));
-          }
+        onHttpException({ status, headers }) {
+          outcome = {
+            kind: "failure",
+            failure:
+              status >= 200 && status < 300
+                ? { category: "protocol", status }
+                : {
+                    category: "http",
+                    status,
+                    headers: responseHeaders(headers),
+                  },
+          };
 
           return false;
         },
         onNetworkError(error) {
-          if (current()) {
-            outcome = {
-              kind: "failure",
-              failure: {
-                status: null,
-                category:
-                  error instanceof HttpNetworkError ? "network" : "preparation",
-              },
-            };
-            invoke(() => options.onNetworkError?.(error));
-          }
+          failed(error);
 
           return false;
         },
-        onCancel() {
-          if (current()) {
-            outcome = { kind: "cancelled" };
-            invoke(() => options.onCancel?.());
-          }
-        },
-        onFinish(visit) {
-          if (current()) {
-            invoke(() => options.onFinish?.(visit));
-          }
-
-          finish(outcome ?? { kind: "cancelled" });
-        },
+        onCancel: abortVisit,
+        onFinish: () => finish(outcome),
       });
 
-      // Ordinary writes issue their token synchronously. A before veto has no finish event.
+      // Inertia issues a token synchronously except when a before listener vetoes.
       if (!token) {
-        finish({ kind: "cancelled" });
+        abortVisit();
       }
-    } catch {
-      failed("preparation");
+    } catch (error) {
+      failed(error);
     }
 
     return promise;
@@ -393,6 +275,9 @@ export const createSubmission = <E extends FormEndpoint>(
     cancel,
     get processing() {
       return processing.value;
+    },
+    get progress() {
+      return progress.value;
     },
     get failure() {
       return failure.value;

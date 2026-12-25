@@ -25,8 +25,11 @@ final class ContractGenerator
         private readonly ?ServiceProviderInterface $providers = null,
     ) {}
 
-    /** @return array<string, string> */
-    public function generate(RouteCollection $routes, string $defaultLocale = 'en'): array
+    /**
+     * @param list<string> $enabledLocales
+     * @return array<string, string>
+     */
+    public function generate(RouteCollection $routes, string $defaultLocale = 'en', array $enabledLocales = []): array
     {
         $root = $this->projectDir ?: (string) getcwd();
         $types = new TypeScript(
@@ -47,7 +50,7 @@ final class ContractGenerator
             (new PageSources($this->layout))->check($root, $contracts);
             self::add($files, $contracts);
         }
-        $emitter = new EndpointEmitter($root, $pages->components);
+        $emitter = new EndpointEmitter($root, $pages->components, $enabledLocales);
         self::add($files, $emitter->emit((new Discovery())->discover($routes), $types));
         if ($types->problems) {
             throw new LogicException(
@@ -80,24 +83,33 @@ final class ContractGenerator
     private function runtime(string $defaultLocale): array
     {
         $files = [
-            'translator.ts' => $this->layout->translations
-                ? (string) file_get_contents(__DIR__ . '/../../templates/translator.ts.tpl')
-                : "export const createTrans = (_locale: string) => undefined\n",
             'context.ts' => strtr((string) file_get_contents(__DIR__ . '/../../templates/context.ts.tpl'), [
                 '"__LIAISON_DEFAULT_LOCALE__"' => json_encode($defaultLocale, JSON_THROW_ON_ERROR),
                 '/*__LIAISON_PAGE_GROUPS__*/' => (new PageSources($this->layout))->globs(),
+                '/*__LIAISON_TRANSLATOR__*/' => $this->layout->translations
+                    ? 'import { createTrans } from "./translator";'
+                    : '',
+                '/*__LIAISON_TRANS__*/' => $this->layout->translations ? 'await createTrans(locale)' : 'undefined',
             ]),
             'tanstack.ts' => "export * from './runtime/tanstack'\n",
             'colada.ts' => "export * from './runtime/colada'\n",
+            'server.ts' => "export { serve } from './runtime/server'\n",
             'liaison.ts' => <<<'TS'
                 export { defineLiaison } from './context'
-                export { useAction, useForm, useSubmission, request, RequestError, isValidationError, usePoll } from '#liaison-runtime'
-                export type { RequestOf, ResponseOf, Validation } from '#liaison-runtime'
+                export {
+                  mount, useRouter, createRouter, request, RequestError, isValidationError,
+                  useSubmission, useForm, usePoll,
+                } from '#liaison-runtime'
+                export type {
+                  LiaisonOptions, RoutingContext, Endpoint, Target, ParamsOf, QueryOf,
+                  RequestOf, ResponseOf, Validation, Failure, SubmissionResult, VisitOptions,
+                } from '#liaison-runtime'
 
                 TS,
         ];
         if ($this->layout->translations) {
-            $files['liaison.ts'] .= "export { useTranslator } from './translator'\n";
+            $files['translator.ts'] = (string) file_get_contents(__DIR__ . '/../../templates/translator.ts.tpl');
+            $files['translations.ts'] = "export { useTranslator } from './translator'\n";
         }
         foreach (glob(__DIR__ . '/../../../frontend/runtime/*.ts') ?: [] as $file) {
             if (basename($file) !== 'vite.ts') {

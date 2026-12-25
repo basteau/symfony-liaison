@@ -273,6 +273,12 @@ def verify_output(output, revision):
     endpoints = list(controllers.glob("Controller*/*.ts"))
     if len(endpoints) != 500:
         raise RuntimeError(f"Expected 500 synthetic endpoint modules, got {len(endpoints)}")
+    for controller in controllers.glob("Controller*.ts"):
+        exports = controller.read_text().splitlines()
+        for method in range(5):
+            action = f"action{method}"
+            if f"export {{ default as {action} }} from './{controller.stem}/{action}'" not in exports:
+                raise RuntimeError(f"Missing static export {controller.stem}.{action}")
     if f"revision{revision:04d}" not in (dto / "Dto000.ts").read_text():
         raise RuntimeError("Edited DTO output is stale")
     translations = output / "translations"

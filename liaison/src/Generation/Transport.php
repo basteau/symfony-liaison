@@ -11,7 +11,7 @@ final readonly class Transport
 {
     public function __construct(
         public string $verb,
-        public string $capability,
+        public string $kind,
         public ?MappedInput $input,
     ) {}
 
@@ -32,15 +32,19 @@ final readonly class Transport
         }
         $format = $family->route->getDefault('_format');
         $kind = RouteKind::classify($verb, is_string($format) ? $format : null, $family->controller);
+        if ($input?->files && $verb !== 'post') {
+            return 'Use POST for file uploads.';
+        }
+        if ($input?->files && $input->list) {
+            return 'Cannot combine a list payload with file uploads.';
+        }
         if ($input?->list && $kind !== RouteKind::Json) {
             return 'Use a JSON endpoint for a list payload.';
         }
-        if ($kind === RouteKind::Json && $input?->files) {
-            return 'Return RedirectResponse and use useForm to upload files.';
-        }
         return match ($kind) {
             RouteKind::Page => new self($verb, 'page', $input),
-            RouteKind::Action => new self($verb, 'form', $input),
+            RouteKind::Download => new self($verb, 'download', $input),
+            RouteKind::Redirect => new self($verb, 'redirect', $input),
             RouteKind::Json => new self($verb, $verb === 'get' ? 'query' : 'mutation', $input),
             null => $verb === 'get'
                 ? 'Declare Response for a page, or a DTO with format: json for request().'

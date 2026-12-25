@@ -11,10 +11,14 @@ use Symfony\Component\Filesystem\Path;
 /** @internal Emit data-only endpoint modules from discovered route families. */
 final class EndpointEmitter
 {
-    /** @param array<string, list<string>> $components */
+    /**
+     * @param array<string, list<string>> $components
+     * @param list<string> $enabledLocales
+     */
     public function __construct(
         private readonly string $projectDir,
         private readonly array $components = [],
+        private readonly array $enabledLocales = [],
     ) {}
 
     /**
@@ -29,8 +33,7 @@ final class EndpointEmitter
         }
         foreach ($groups as $class => $methods) {
             $base = str_replace('\\', '/', $class);
-            $imports = [];
-            $actions = [];
+            $exports = [];
             foreach ($methods as $method => $routes) {
                 $location = $this->location($routes[array_key_first($routes)]->controller);
                 // Re-export names can be JS keywords, as in Symfony's new() and delete() actions.
@@ -41,27 +44,10 @@ final class EndpointEmitter
                 }
                 $path = "$base/$method.ts";
                 yield $path => $this->methodSource($path, $routes, $types, $location);
-                $export = $method === '__invoke' ? 'default' : $method;
-                $symbol = 'e' . count($imports);
-                $imports[] = "import $symbol from './" . basename($base) . "/$method'";
-                $binding = "bindAction($symbol, context)";
-                if (count($routes) > 1) {
-                    $variants = [];
-                    foreach (array_keys($routes) as $name) {
-                        $key = json_encode($name, JSON_THROW_ON_ERROR);
-                        $variants[] = "[$key]: bindAction({$symbol}[$key], context)";
-                    }
-                    $binding = '{ ' . implode(', ', $variants) . ' }';
-                }
-                $actions[] = "  $export: $binding";
+                $export = $method === '__invoke' ? 'default' : "default as $method";
+                $exports[] = "export { $export } from './" . basename($base) . "/$method'";
             }
-            $name = preg_replace('/Controller$/', '', basename($base)) ?: 'Controller';
-            yield "$base.ts" =>
-                "import { bindAction, readContext, type RoutingContext } from '#liaison-runtime'\n"
-                    . implode("\n", $imports)
-                    . "\nexport const bind$name = (context: () => RoutingContext) => ({\n"
-                    . implode(",\n", $actions)
-                    . "\n})\nexport function use$name() {\n  const context = readContext<RoutingContext>()\n  return bind$name(() => context)\n}\n";
+            yield "$base.ts" => implode("\n", $exports) . "\n";
         }
     }
 
@@ -83,7 +69,8 @@ final class EndpointEmitter
             }
             $action = $family->controller->getDeclaringClass()->name . '::' . $family->controller->name;
             $wire = EndpointTypes::render($family, $transport, $types, $module, $this->components[$action] ?? []);
-            $parts[] = EndpointDefinition::render($family, $transport, $symbol, $doc, $wire);
+            $parts[] = '/** ' . str_replace('*/', '* /', $doc) . ' */';
+            $parts[] = EndpointDefinition::render($family, $transport, $symbol, $wire, $this->enabledLocales);
             $entries[] = json_encode($name, JSON_THROW_ON_ERROR) . ": $symbol";
         }
         $parts[] = $single ? 'export default endpoint' : 'export default { ' . implode(', ', $entries) . ' } as const';

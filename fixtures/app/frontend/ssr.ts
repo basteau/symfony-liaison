@@ -1,4 +1,4 @@
-import { serve } from "#liaison-server";
+import { serve } from "#liaison/server";
 
 import liaison from "./liaison";
 

@@ -49,7 +49,7 @@ final readonly class MappedInput
     {
         $get = in_array(strtolower($method), ['get', 'head'], true);
         $dto = null;
-        $fields = [];
+        $files = $query = $names = [];
         $statuses = [];
         foreach ($controller->getParameters() as $parameter) {
             $map = MappingAttribute::forParameter($parameter, $get);
@@ -64,10 +64,15 @@ final readonly class MappedInput
             }
             if ($map instanceof MapQueryParameter || $map instanceof MapUploadedFile) {
                 $name = $map->name ?? $parameter->name;
-                if (isset($fields[$name])) {
+                if (isset($names[$name])) {
                     return "\$$parameter->name: Use distinct input field names.";
                 }
-                $fields[$name] = $parameter;
+                $names[$name] = true;
+                if ($map instanceof MapQueryParameter) {
+                    $query[$name] = $parameter;
+                } else {
+                    $files[$name] = $parameter;
+                }
             } elseif ($dto !== null) {
                 return "\$$parameter->name: Map only one input DTO.";
             } else {
@@ -76,26 +81,25 @@ final readonly class MappedInput
         }
 
         if ($dto === null) {
-            if (!$fields) {
-                return null;
-            }
-            return $get ? new self([], $fields, []) : new self($fields, [], $statuses);
+            return $names ? new self($files, $query, $statuses) : null;
         }
-        if ($get && $fields !== []) {
+        if ($get && $query !== []) {
             return "\${$dto[0]->name}: Use either MapQueryString or MapQueryParameter, not both.";
         }
 
-        return self::mappedDto($dto[0], $dto[1], $fields, $statuses);
+        return self::mappedDto($dto[0], $dto[1], $files, $query, $statuses);
     }
 
     /**
      * @param array<string, ReflectionParameter> $files
+     * @param array<string, ReflectionParameter> $query
      * @param list<int> $statuses
      */
     private static function mappedDto(
         ReflectionParameter $parameter,
         MapRequestPayload|MapQueryString $map,
         array $files,
+        array $query,
         array $statuses,
     ): self|string {
         $type = $parameter->getType();
@@ -103,6 +107,9 @@ final readonly class MappedInput
         $list = $class === 'array';
         $key = null;
         if ($map instanceof MapRequestPayload) {
+            if (MappingAttribute::optional($parameter)) {
+                return "\$$parameter->name: Require the payload argument and make individual properties optional.";
+            }
             $format = $files ? 'form' : 'json';
             if ($map->acceptFormat && !in_array($format, (array) $map->acceptFormat, true)) {
                 return "\$$parameter->name: MapRequestPayload must accept '$format'.";
@@ -120,12 +127,12 @@ final readonly class MappedInput
 
         return new self(
             $files,
-            [],
+            $query,
             $statuses,
             $class,
             $key,
             $list,
-            !($map->mapWhenEmpty ?? false) && ($parameter->allowsNull() || $parameter->isDefaultValueAvailable()),
+            !($map->mapWhenEmpty ?? false) && MappingAttribute::optional($parameter),
         );
     }
 }

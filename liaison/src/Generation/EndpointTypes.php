@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Basteau\Liaison\Generation;
 
 use BackedEnum;
-use ReflectionNamedType;
+use Basteau\Liaison\Runtime\MappingAttribute;
 use ReflectionParameter;
 
 /** @internal Emit wire types, recording references on the consuming module. */
@@ -25,10 +25,12 @@ final class EndpointTypes
         $mapping = $transport->input;
         if ($mapping?->query) {
             $query = self::query($mapping->query, $types, $module);
-        } elseif ($mapping?->dto !== null) {
+        }
+        if ($mapping?->dto !== null) {
+            $types->checkInputRoots($mapping->dto, array_keys($mapping->query + $mapping->files), $family->name);
             $alias = $types->dto($mapping->dto, $module, true) . ($mapping->list ? '[]' : '');
             $input = $mapping->key === null ? $alias : '{ ' . TypeModule::field($mapping->key, $alias) . ' }';
-            if ($mapping->optional && !$mapping->files) {
+            if ($mapping->optional) {
                 $input .= ' | undefined';
             }
             if ($verb === 'get') {
@@ -41,15 +43,17 @@ final class EndpointTypes
             $files = self::files($mapping->files);
             $body = $body === 'undefined' ? $files : "$body & $files";
         }
-        $result = 'undefined';
-        if (in_array($transport->capability, ['query', 'mutation'], true)) {
-            $result = $types->member($controller, $module);
-        } elseif ($transport->capability === 'page' && $components) {
-            $result = implode(' | ', array_map(static fn(string $page): string => $module->reference(
-                "pages/$page.ts",
-                'Props',
-            ), $components));
-        }
+        $result = match ($transport->kind) {
+            'redirect', 'download' => 'never',
+            'query', 'mutation' => $types->member($controller, $module),
+            'page' => $components
+                ? implode(' | ', array_map(static fn(string $page): string => $module->reference(
+                    "pages/$page.ts",
+                    'Props',
+                ), $components))
+                : 'unknown',
+            default => 'unknown',
+        };
         $params = self::parameters($family, $types, $module);
 
         return "$params, $query, $body, $result";
@@ -61,14 +65,8 @@ final class EndpointTypes
         $fields = [];
         $optional = true;
         foreach ($query as $name => $parameter) {
-            $native = ltrim((string) $parameter->getType(), '?');
-            $type = match (true) {
-                is_subclass_of($native, BackedEnum::class) => $types->dto($native, $module),
-                $native === 'string' => 'string',
-                $native === 'bool' => 'boolean',
-                default => 'number',
-            };
-            $omit = $parameter->allowsNull() || $parameter->isDefaultValueAvailable();
+            $type = self::scalar($parameter, $types, $module);
+            $omit = MappingAttribute::optional($parameter);
             $optional = $optional && $omit;
             $fields[] = TypeModule::field($name, $type, $omit);
         }
@@ -81,8 +79,7 @@ final class EndpointTypes
     {
         $fields = [];
         foreach ($files as $field => $parameter) {
-            $type = $parameter->getType();
-            $many = $parameter->isVariadic() || $type instanceof ReflectionNamedType && $type->getName() === 'array';
+            $many = MappingAttribute::multiple($parameter);
             // A form starts without a file, so null is always allowed.
             $fields[] = TypeModule::field(
                 $field,
@@ -94,6 +91,16 @@ final class EndpointTypes
         return '{ ' . implode('; ', $fields) . ' }';
     }
 
+    private static function scalar(ReflectionParameter $parameter, TypeScript $types, TypeModule $module): string
+    {
+        $native = ltrim((string) $parameter->getType(), '?');
+        return match ($native) {
+            'int', 'float' => 'number',
+            'bool' => 'boolean',
+            default => is_subclass_of($native, BackedEnum::class) ? $types->dto($native, $module) : 'string',
+        };
+    }
+
     private static function parameters(RouteFamily $family, TypeScript $types, TypeModule $module): string
     {
         $parameters = [];
@@ -103,13 +110,8 @@ final class EndpointTypes
             if (!isset($variables[$parameter->name])) {
                 continue;
             }
-            $type = $parameter->getType();
-            $class = $type instanceof ReflectionNamedType ? $type->getName() : '';
-            if ($class === 'int') {
-                $parameterTypes[$parameter->name] = 'number';
-            } elseif (is_subclass_of($class, BackedEnum::class)) {
-                $parameterTypes[$parameter->name] = $types->dto($class, $module);
-            }
+            $type = self::scalar($parameter, $types, $module);
+            $parameterTypes[$parameter->name] = $type === 'boolean' ? 'string' : $type;
         }
         foreach ($variables as $variable => $optional) {
             $parameters[] = TypeModule::field($variable, $parameterTypes[$variable] ?? 'string', $optional);

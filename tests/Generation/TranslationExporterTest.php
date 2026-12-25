@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Basteau\Liaison\Tests\Generation;
 
+use Basteau\Liaison\Generation\ContractGenerator;
 use Basteau\Liaison\Generation\TranslationExporter;
+use Basteau\Liaison\ProjectLayout;
 use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Translation\MessageCatalogue;
 use Symfony\UX\Translator\MessageParameters\Extractor\IntlMessageParametersExtractor;
 use Symfony\UX\Translator\MessageParameters\Extractor\MessageParametersExtractor;
@@ -37,6 +40,22 @@ final class TranslationExporterTest extends TestCase
     protected function tearDown(): void
     {
         (new Filesystem())->remove($this->directory);
+    }
+
+    public function testOnlyEnabledTranslationsHaveAPublicEntryAndLazyLoader(): void
+    {
+        $routes = new RouteCollection();
+        $disabled = (new ContractGenerator())->generate($routes);
+        self::assertArrayNotHasKey('translations.ts', $disabled);
+        self::assertArrayNotHasKey('translator.ts', $disabled);
+        self::assertStringNotContainsString('createTrans', $disabled['context.ts']);
+
+        $layout = new ProjectLayout(translations: ['domains' => ['validators'], 'keys_patterns' => ['ui.*']]);
+        $enabled = (new ContractGenerator($layout))->generate($routes);
+        self::assertStringNotContainsString('useTranslator', $enabled['liaison.ts']);
+        self::assertSame("export { useTranslator } from './translator'\n", $enabled['translations.ts']);
+        self::assertStringContainsString('./translations/loader.js', $enabled['translator.ts']);
+        self::assertStringContainsString('await createTrans(locale)', $enabled['context.ts']);
     }
 
     /** @return iterable<string, array{string, string, string, string, string}> */

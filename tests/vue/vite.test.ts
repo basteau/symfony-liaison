@@ -157,7 +157,7 @@ describe("Vite development server", () => {
         'export const runtime = "client";'
       );
       await writeFile(
-        path.join(root, "generated/runtime/server.ts"),
+        path.join(root, "generated/server.ts"),
         'export const runtime = "server";'
       );
       await writeFile(
@@ -165,7 +165,7 @@ describe("Vite development server", () => {
         `
       import { facade } from "#liaison";
       import { action } from "#liaison/App/Controller/Projects";
-      import { runtime } from "${ssr ? "#liaison-server" : "#liaison-runtime"}";
+      import { runtime } from "${ssr ? "#liaison/server" : "#liaison-runtime"}";
       console.log(facade, action, runtime);
     `
       );

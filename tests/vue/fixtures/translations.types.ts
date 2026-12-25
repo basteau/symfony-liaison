@@ -1,4 +1,12 @@
-import { createTrans, useTranslator } from "./translator.js";
+import { useTranslator } from "#liaison/translations";
+
+import { createTrans } from "./translator.js";
+import { useTranslator as validatorsOnly } from "./validators/translations.js";
+
+// @ts-expect-error There is no default domain when only validators are exported.
+validatorsOnly();
+
+validatorsOnly("validators").trans("ui.validator", { "%count%": 2 });
 
 const { trans } = useTranslator();
 const { trans: validators } = useTranslator("validators");

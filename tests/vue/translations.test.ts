@@ -32,7 +32,10 @@ const options = {
 
 describe("domain-bound UX translations", () => {
   beforeAll(() => {
-    writeFileSync(path.join(directory, "package.json"), '{"type":"module"}');
+    writeFileSync(
+      path.join(directory, "package.json"),
+      JSON.stringify({ type: "module", imports: { "#liaison/*": "./*.ts" } })
+    );
     symlinkSync(
       path.join(root, "fixtures/app/node_modules"),
       path.join(directory, "node_modules"),
@@ -40,11 +43,11 @@ describe("domain-bound UX translations", () => {
     );
     execFileSync("php", [
       path.join(root, "tests/vue/fixtures/translations.php"),
-      path.join(directory, "translations"),
+      directory,
     ]);
 
     const template = readFileSync(
-      path.join(root, "liaison/templates/translator.ts.tpl"),
+      path.join(directory, "translator.ts"),
       "utf-8"
     );
 
@@ -66,6 +69,7 @@ describe("domain-bound UX translations", () => {
       );
     }
 
+    writeFileSync(path.join(directory, "validators/context.ts"), context);
     writeFileSync(
       path.join(directory, "calls.ts"),
       readFileSync(path.join(root, "tests/vue/fixtures/translations.types.ts"))
@@ -93,7 +97,7 @@ describe("domain-bound UX translations", () => {
 
   it("suggests keys for partially typed IDs in the bound domain", () => {
     const file = path.join(directory, "completion.ts");
-    const source = `import {useTranslator} from './translator'; useTranslator().trans('ui.')`;
+    const source = `import {useTranslator} from '#liaison/translations'; useTranslator().trans('ui.')`;
     writeFileSync(file, source);
 
     const service = ts.createLanguageService({

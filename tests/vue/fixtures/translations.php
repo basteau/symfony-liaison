@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 require __DIR__ . '/../../../vendor/autoload.php';
 
+use Basteau\Liaison\Generation\ContractGenerator;
 use Basteau\Liaison\Generation\TranslationExporter;
+use Basteau\Liaison\ProjectLayout;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Translation\Loader\YamlFileLoader;
 use Symfony\Component\Translation\MessageCatalogue;
 use Symfony\UX\Translator\MessageParameters\Extractor\IntlMessageParametersExtractor;
@@ -53,4 +56,11 @@ $exporter = new TranslationExporter(
         new Filesystem(),
     ),
 );
-$exporter->dump($catalogues, $argv[1], ['messages', 'validators'], ['ui.*'], 'en');
+foreach ([$argv[1] => ['messages', 'validators'], $argv[1] . '/validators' => ['validators']] as $dir => $domains) {
+    $layout = new ProjectLayout(translations: ['domains' => $domains, 'keys_patterns' => ['ui.*']]);
+    $files = (new ContractGenerator($layout))->generate(new RouteCollection());
+    $exporter->dump($catalogues, $dir . '/translations', $domains, ['ui.*'], 'en');
+    foreach (['translator.ts', 'translations.ts'] as $file) {
+        file_put_contents($dir . '/' . $file, $files[$file]);
+    }
+}

@@ -35,9 +35,6 @@ final class MappingAttribute
             return 'Use only one mapping attribute.';
         }
         $map = $attributes[0]->newInstance();
-        if ($get !== ($map instanceof MapQueryParameter || $map instanceof MapQueryString)) {
-            return 'Map queries on GET and payloads or uploads on writes.';
-        }
         $resolver = $map instanceof MapQueryParameter
             ? QueryParameterValueResolver::class
             : RequestPayloadValueResolver::class;
@@ -48,23 +45,47 @@ final class MappingAttribute
             if (!self::supportsQuery($map, $parameter)) {
                 return 'MapQueryParameter requires a scalar or backed enum without custom filters.';
             }
-        } elseif (
-            !$map instanceof MapUploadedFile
-            && ($problem = self::contextProblem($map->serializationContext)) !== null
-        ) {
-            return $problem;
+        } else {
+            if ($get !== $map instanceof MapQueryString) {
+                return 'Use MapQueryString only on GET, and payloads or uploads only on writes.';
+            }
+            if (!$map instanceof MapUploadedFile) {
+                $problem = self::contextProblem($map->serializationContext);
+                if ($problem !== null) {
+                    return $problem;
+                }
+            }
         }
         $key = match (true) {
             $map instanceof MapQueryString => $map->key,
             $map instanceof MapRequestPayload => null,
-            default => $map->name,
+            default => $map->name ?? $parameter->name,
         };
+        return self::fieldProblem($key) ?? $map;
+    }
+
+    public static function multiple(ReflectionParameter $parameter): bool
+    {
+        $type = $parameter->getType();
+        return $parameter->isVariadic() || $type instanceof ReflectionNamedType && $type->getName() === 'array';
+    }
+
+    public static function optional(ReflectionParameter $parameter): bool
+    {
+        return $parameter->allowsNull() || $parameter->isDefaultValueAvailable();
+    }
+
+    public static function fieldProblem(?string $key): ?string
+    {
+        if (in_array($key, ['_payload', '_form'], true)) {
+            return 'Rename the reserved input field.';
+        }
         // PHP rewrites spaces and dots, and interprets brackets as array syntax.
         if ($key !== null && ($key === '' || is_numeric($key) || strpbrk($key, " .[]\0") !== false)) {
             return 'Use a valid input field name.';
         }
 
-        return $map;
+        return null;
     }
 
     public static function contextProblem(array $context): ?string

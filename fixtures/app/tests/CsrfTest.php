@@ -12,9 +12,9 @@ final class CsrfTest extends FixtureTestCase
     {
         $client = self::signIn();
         $headers = self::writeHeaders($client);
-        $client->jsonRequest('POST', self::RENAME, ['name' => ''], self::VISIT);
+        self::postMultipart($client, self::RENAME, ['name' => ''], self::VISIT);
         self::assertResponseStatusCodeSame(403);
-        $client->jsonRequest('POST', self::RENAME, ['name' => 'Changed'], [
+        self::postMultipart($client, self::RENAME, ['name' => 'Changed'], [
             'HTTP_SEC_FETCH_SITE' => 'same-site',
         ] + $headers);
         self::assertResponseStatusCodeSame(403);

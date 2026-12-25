@@ -1,14 +1,16 @@
-import { createRouter } from "@symfony/ux-router";
+import { createRouter as createUxRouter } from "@symfony/ux-router";
 import type { QueryValue, RequestContext } from "@symfony/ux-router";
 
 import { readContext } from "./context.js";
-import type { Endpoint, Target, Wire } from "./endpoint.js";
+import type { Endpoint, Narrow, Target, Wire } from "./endpoint.js";
 
 export type UrlOptions<E extends Endpoint> = {
   fragment?: string;
-} & (E["localized"] extends true ? { locale?: string } : { locale?: never }) &
+} & (E["localized"] extends true
+  ? { locale?: Wire<E>["locale"] }
+  : { locale?: never }) &
   ([Wire<E>["query"]] extends [undefined]
-    ? { query?: Record<string, QueryValue> }
+    ? { query?: never }
     : undefined extends Wire<E>["query"]
       ? { query?: Wire<E>["query"] }
       : { query: Wire<E>["query"] });
@@ -31,12 +33,10 @@ export interface RoutingContext {
   defaultLocale: string;
 }
 
-const activeLocale = ({ routing, defaultLocale }: RoutingContext) =>
-  String(routing.parameters?._locale ?? defaultLocale);
-
-/** Capture a request context in setup; each endpoint owns only its route family. */
-export const bindRouter = ({ routing, defaultLocale }: RoutingContext) => {
+export const createRouter = (getContext: () => RoutingContext) => {
   const resolve = (absolute: boolean, endpoint: Endpoint, args: unknown[]) => {
+    const { routing, defaultLocale } = getContext();
+
     // SAFETY: RouteArgs accepts only the generated parameter object in this position.
     const params = (endpoint.variables.length ? args[0] : undefined) as
       | Record<string, string | number | undefined>
@@ -69,75 +69,51 @@ export const bindRouter = ({ routing, defaultLocale }: RoutingContext) => {
       parameters._locale = options.locale;
     }
 
+    const activeLocale = routing.parameters?._locale ?? defaultLocale;
+    const locale = String(parameters._locale ?? activeLocale);
+
     // Unlocalized routes must not inherit _locale as an extra query parameter.
     const context = {
       ...routing,
-      parameters: endpoint.localized
-        ? routing.parameters
-        : { _locale: undefined },
+      parameters: {
+        ...routing.parameters,
+        _locale: endpoint.localized ? activeLocale : undefined,
+      },
     };
 
-    const router = createRouter({
+    const router = createUxRouter({
       routes: endpoint.routes,
       defaultLocale,
       context,
     });
 
-    return absolute
+    const url = absolute
       ? router.url(endpoint.name, parameters)
       : router.path(endpoint.name, parameters);
+
+    return { locale, url };
   };
 
-  const path = <E extends Endpoint>(
-    endpoint: E,
+  const absolute = <E extends Endpoint>(
+    endpoint: E & Narrow<E>,
     ...args: RouteArgs<NoInfer<E>>
-  ) => resolve(false, endpoint, args);
+  ) => resolve(true, endpoint, args).url;
 
-  const url = <E extends Endpoint>(
-    endpoint: E,
-    ...args: RouteArgs<NoInfer<E>>
-  ) => resolve(true, endpoint, args);
-
-  const action = <E extends Endpoint>(
-    endpoint: E,
+  const route = <E extends Endpoint>(
+    endpoint: E & Narrow<E>,
     ...args: RouteArgs<NoInfer<E>>
   ): Target<E> => ({
     endpoint,
-    locale: activeLocale({ routing, defaultLocale }),
     method: endpoint.method,
-    url: resolve(false, endpoint, args),
+    ...resolve(false, endpoint, args),
   });
 
-  return { path, url, action };
+  return { route, absolute };
 };
-
-export const useRouter = () => bindRouter(readContext<RoutingContext>());
 
 /** Capture injection once, before event handlers and async work leave setup. */
-export const bindAction = <E extends Endpoint>(
-  endpoint: E,
-  getContext: () => RoutingContext
-) => {
-  const target = (...args: RouteArgs<E>): Target<E> => {
-    const context = getContext();
-
-    return {
-      endpoint,
-      locale: activeLocale(context),
-      method: endpoint.method,
-      url: bindRouter(context).path(endpoint, ...args),
-    };
-  };
-
-  target.endpoint = endpoint;
-  target.url = (...args: RouteArgs<E>) =>
-    bindRouter(getContext()).url(endpoint, ...args);
-
-  return target;
-};
-
-export const useAction = <E extends Endpoint>(endpoint: E) => {
+export const useRouter = () => {
   const context = readContext<RoutingContext>();
 
-  return bindAction(endpoint, () => context);
+  return createRouter(() => context);
 };

@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { Head, Link, useProp } from "@inertiajs/vue3";
-import { ref } from "vue";
+import { onMounted, ref } from "vue";
 
-import { useAction, useTranslator, usePoll, useForm } from "#liaison";
-import index from "#liaison/App/Controller/Projects/ProjectsController/index";
-import show from "#liaison/App/Controller/Projects/ProjectsController/show";
-import updatePreferences from "#liaison/App/Controller/Projects/ProjectsController/updatePreferences";
+import { useForm, usePoll, useRouter } from "#liaison";
+import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
 import type { Props } from "#liaison/pages/Projects/Index";
+import { useTranslator } from "#liaison/translations";
 
 import ProjectSearch from "../../components/ProjectSearch.vue";
 
@@ -15,27 +14,36 @@ const { loading } = useProp("projects");
 
 usePoll<Props>(30_000, { only: ["projects"] });
 
-const list = useAction(index);
-const projectPage = useAction(show);
+const { route, absolute } = useRouter();
 const { trans } = useTranslator();
 const compact = ref(initialCompact);
+const saved = ref(false);
+const hydrated = ref(false);
 
-const form = useForm(useAction(updatePreferences)(), {
+onMounted(() => {
+  hydrated.value = true;
+});
+
+const form = useForm(route(Projects.updatePreferences), {
   compact: initialCompact,
 });
 
 const save = async () => {
+  saved.value = false;
   const result = await form.submit();
 
   if (result.kind === "success") {
     compact.value = result.data.compact;
+    form.fields.compact = result.data.compact;
+    form.defaults();
+    saved.value = true;
   }
 };
 </script>
 
 <template>
   <Head :title="trans('ui.projects')">
-    <link rel="canonical" :href="list.url()" />
+    <link rel="canonical" :href="absolute(Projects.index)" />
   </Head>
   <header>
     <h1>{{ trans("ui.projects") }}</h1>
@@ -45,7 +53,7 @@ const save = async () => {
   </header>
   <ul :aria-busy="loading" class="projects" :class="{ compact }">
     <li v-for="project in projects" :key="project.id">
-      <Link :href="projectPage({ id: project.id })">
+      <Link :href="route(Projects.show, { id: project.id })">
         <span class="number">#{{ project.id }}</span>
         {{ project.name }}
         <span aria-hidden="true" class="arrow">↗</span>
@@ -59,9 +67,9 @@ const save = async () => {
       <div class="row">
         <label class="check">
           <input
-            v-model="form.compact"
+            v-model="form.fields.compact"
             type="checkbox"
-            :disabled="form.processing"
+            :disabled="!hydrated || form.processing"
             :aria-invalid="!!form.errors.compact"
             aria-describedby="compact-error"
           />
@@ -69,7 +77,7 @@ const save = async () => {
         </label>
         <button
           type="submit"
-          :disabled="form.processing || form.compact === compact"
+          :disabled="!hydrated || form.processing || !form.isDirty"
         >
           {{ form.processing ? trans("ui.saving") : trans("ui.save") }}
         </button>
@@ -78,10 +86,7 @@ const save = async () => {
         {{ form.errors.compact || form.errors._form }}
       </p>
       <p v-if="form.failure" role="alert">{{ trans("ui.save_failed") }}</p>
-      <p
-        v-else-if="form.wasSuccessful && form.compact === compact"
-        role="status"
-      >
+      <p v-else-if="saved && !form.isDirty" role="status">
         {{ trans("ui.updated") }}
       </p>
     </form>

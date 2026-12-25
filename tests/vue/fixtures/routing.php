@@ -52,7 +52,7 @@ foreach ([
         'endpoint' => [
             'name' => $name,
             'method' => 'get',
-            'capability' => 'page',
+            'kind' => 'page',
             'variables' => $variables,
             'localized' => $name === 'localized',
             'routes' => $family,

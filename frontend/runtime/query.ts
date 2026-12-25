@@ -7,11 +7,9 @@ import type {
 import { executeJson, request } from "./json.js";
 
 /** Invalidate every locale and parameter combination of one controller action. */
-export const queryPrefix = ({
-  endpoint,
-}: {
-  readonly endpoint: QueryEndpoint;
-}) => ["liaison", endpoint.name] as const;
+export const queryPrefix = <E extends QueryEndpoint>(
+  endpoint: E
+): readonly ["liaison", E["name"]] => ["liaison", endpoint.name];
 
 export interface QueryOptions {
   enabled?: boolean;
@@ -22,7 +20,7 @@ export const query = <E extends QueryEndpoint>(
   options?: QueryOptions
 ) => ({
   key: [
-    ...queryPrefix(target),
+    ...queryPrefix(target.endpoint),
     target.locale,
     target.url.split("#", 1)[0],
   ] as const,

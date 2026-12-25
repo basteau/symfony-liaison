@@ -1,12 +1,12 @@
 import { getErrors, handleSubmit, setErrors, useForm } from "@formisch/vue";
 import * as v from "valibot";
 
-import { useSubmission } from "#liaison-runtime";
-import { bindProjects } from "#liaison/App/Controller/Projects/ProjectsController";
+import { createRouter, useSubmission } from "#liaison-runtime";
+import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
 
 /** Application-owned draft: the schema transforms its editable name into the wire name. */
 export const useRenameDraft = () => {
-  const Projects = bindProjects(() => ({ routing: {}, defaultLocale: "en" }));
+  const { route } = createRouter(() => ({ routing: {}, defaultLocale: "en" }));
 
   const schema = v.pipe(
     v.object({ displayName: v.pipe(v.string(), v.trim(), v.nonEmpty()) }),
@@ -14,7 +14,7 @@ export const useRenameDraft = () => {
   );
 
   const draft = useForm({ schema, initialInput: { displayName: "  Oak  " } });
-  const submission = useSubmission(Projects.rename({ id: "42" }));
+  const submission = useSubmission(route(Projects.rename, { id: "42" }));
 
   const save = handleSubmit(draft, async (payload) => {
     const result = await submission.send(payload);

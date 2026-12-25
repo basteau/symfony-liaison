@@ -13,7 +13,7 @@ import { renderToString } from "vue/server-renderer";
 import * as colada from "../../frontend/runtime/colada.js";
 import type { Endpoint, Target } from "../../frontend/runtime/endpoint.js";
 import { isValidationError, request } from "../../frontend/runtime/json.js";
-import { bindAction } from "../../frontend/runtime/routing.js";
+import { createRouter } from "../../frontend/runtime/routing.js";
 import * as tanstack from "../../frontend/runtime/tanstack.js";
 
 const endpoint: Endpoint<
@@ -27,7 +27,7 @@ const endpoint: Endpoint<
 > = {
   name: "search",
   method: "get",
-  capability: "query",
+  kind: "query",
   variables: [],
   localized: false,
   routes: {
@@ -40,12 +40,12 @@ const endpoint: Endpoint<
   },
 };
 
-const search = bindAction(endpoint, () => ({
+const { route } = createRouter(() => ({
   defaultLocale: "en",
   routing: { baseUrl: "/app", parameters: { _locale: "fr" } },
 }));
 
-const read = (q: string) => search({ query: { q } });
+const read = (q: string) => route(endpoint, { query: { q } });
 
 const write = <Body, Result>(): Target<
   Endpoint<undefined, undefined, Body, Result, "mutation", "patch">
@@ -59,7 +59,7 @@ const write = <Body, Result>(): Target<
     routes: {},
     name: "save",
     method: "patch",
-    capability: "mutation",
+    kind: "mutation",
   },
 });
 
@@ -72,7 +72,9 @@ const response = (data: string, status = 200) => ({
 });
 
 const browser = () => {
+  vi.stubGlobal("document", { baseURI: "https://example.test/" });
   vi.stubGlobal("window", {
+    location: new URL("https://example.test/"),
     addEventListener: vi.fn<() => void>(),
     removeEventListener: vi.fn<() => void>(),
   });
@@ -109,6 +111,25 @@ describe("JSON requests", () => {
     expect(isValidationError(error, target)).toBeTruthy();
     expect(isValidationError(error, save)).toBeFalsy();
     expect(error).toMatchObject({ errors: { q: "first" }, status: 422 });
+  });
+
+  it("distinguishes indexed validation messages from malformed 422 responses", async () => {
+    browser()
+      .mockResolvedValueOnce(
+        response('{"errors":{"0":["Invalid"],"1":["Missing"]}}', 422)
+      )
+      .mockResolvedValueOnce(response('{"errors":{}}', 422))
+      .mockResolvedValueOnce(response('{"errors":{"q":["Invalid",42]}}', 422));
+    await expect(request(read("a"))).rejects.toMatchObject({
+      category: "validation",
+      errors: { 0: "Invalid", 1: "Missing" },
+    });
+    await expect(request(read("a"))).rejects.toMatchObject({
+      category: "http",
+    });
+    await expect(request(read("a"))).rejects.toMatchObject({
+      category: "http",
+    });
   });
 
   it("rejects errors instead of caching them as data", async () => {
@@ -152,7 +173,7 @@ describe("JSON requests", () => {
   });
 
   it("scopes the key to route, locale and resolved URL without the fragment", () => {
-    const target = search({ query: { q: "a" }, fragment: "top" });
+    const target = route(endpoint, { query: { q: "a" }, fragment: "top" });
     expect(colada.query(target).key).toStrictEqual([
       "liaison",
       "search",
@@ -180,7 +201,9 @@ const integrations = [
       return tan.useMutation({
         ...tanstack.mutation(save),
         onSuccess: () =>
-          client.invalidateQueries({ queryKey: tanstack.queryPrefix(search) }),
+          client.invalidateQueries({
+            queryKey: tanstack.queryPrefix(endpoint),
+          }),
       });
     },
   },
@@ -198,7 +221,7 @@ const integrations = [
       return pinia.useMutation({
         ...colada.mutation(save),
         onSuccess: () =>
-          cache.invalidateQueries({ key: colada.queryPrefix(search) }),
+          cache.invalidateQueries({ key: colada.queryPrefix(endpoint) }),
       });
     },
   },

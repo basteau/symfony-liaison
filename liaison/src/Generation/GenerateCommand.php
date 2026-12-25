@@ -39,7 +39,11 @@ final class GenerateCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         try {
-            $files = $this->generator->generate($this->router->getRouteCollection(), $this->defaultLocale);
+            $files = $this->generator->generate(
+                $this->router->getRouteCollection(),
+                $this->defaultLocale,
+                $this->locales,
+            );
             $files += $this->catalogues();
             GeneratedFiles::write($this->projectDir . '/' . $this->layout->generated, $files);
         } catch (LogicException $error) {

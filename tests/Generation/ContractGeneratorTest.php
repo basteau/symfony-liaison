@@ -73,7 +73,7 @@ final class ContractGeneratorTest extends TestCase
             $files[$this->path(State::class)],
         );
         self::assertStringContainsString(
-            'RenameInput, undefined, "form", "post"',
+            'RenameInput, never, "redirect", "post"',
             $files[$this->path(Blog::class, 'rename')],
         );
         self::assertStringContainsString(
@@ -156,7 +156,7 @@ final class ContractGeneratorTest extends TestCase
         $routes = new RouteCollection();
         $routes->add('find', $this->route('find', 'GET', '/find')->setDefault('_format', 'json'));
         $routes->add('recent', $this->route('recent', 'GET', '/recent'));
-        foreach (['batch', 'fallback', 'nullable'] as $method) {
+        foreach (['batch', 'notify'] as $method) {
             $routes->add($method, $this->route($method, 'POST', '/' . $method)->setDefault('_format', 'json'));
         }
         $files = (new ContractGenerator())->generate($routes);
@@ -170,12 +170,10 @@ final class ContractGeneratorTest extends TestCase
         );
         self::assertSame("export type Status = 0\n", $files[$this->path(Status::class)]);
         self::assertStringContainsString('undefined, RenameInput[], null,', $files[$this->path(Blog::class, 'batch')]);
-        foreach (['fallback', 'nullable'] as $method) {
-            self::assertStringContainsString(
-                'RenameInput | undefined, null,',
-                $files[$this->path(Blog::class, $method)],
-            );
-        }
+        self::assertStringContainsString(
+            '{ notify: boolean }, RenameInput, null,',
+            $files[$this->path(Blog::class, 'notify')],
+        );
     }
 
     public function testUnsupportedInputsReportEveryInvalidRoute(): void
@@ -184,7 +182,7 @@ final class ContractGeneratorTest extends TestCase
         foreach (['duplicate', 'filtered', 'combined', 'conflict', 'raw'] as $method) {
             $routes->add($method, $this->route($method, 'GET', '/{id}')->setDefault('_format', 'json'));
         }
-        foreach (['xml', 'custom', 'untyped'] as $method) {
+        foreach (['xml', 'custom', 'untyped', 'fallback', 'nullable', 'writeFilter'] as $method) {
             $routes->add($method, $this->route($method, 'POST', '/')->setDefault('_format', 'json'));
         }
         try {
@@ -358,6 +356,10 @@ final class Blog
     public function fallback(#[MapRequestPayload] Rename $input = new Rename('default')): void {}
 
     public function nullable(#[MapRequestPayload] ?Rename $input): void {}
+
+    public function notify(#[MapQueryParameter] bool $notify, #[MapRequestPayload] Rename $input): void {}
+
+    public function writeFilter(#[MapQueryString(key: 'filter')] Filter $filter): void {}
 
     public function duplicate(#[MapQueryParameter(name: 'q')] string $term, #[MapQueryParameter] int $q): void {}
 

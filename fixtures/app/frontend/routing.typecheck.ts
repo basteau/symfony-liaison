@@ -2,17 +2,15 @@ import type { UrlMethodPair } from "@inertiajs/core";
 import * as pinia from "@pinia/colada";
 import * as vueQuery from "@tanstack/vue-query";
 
-import type { RequestOf, ResponseOf, Validation } from "#liaison";
+import type { Endpoint, RequestOf, ResponseOf, Validation } from "#liaison";
 import {
-  useAction,
+  useRouter,
   useForm,
   request,
   isValidationError,
   useSubmission,
 } from "#liaison";
-import { useRouter } from "#liaison-runtime";
-import type { Endpoint } from "#liaison-runtime";
-import { useProjects } from "#liaison/App/Controller/Projects/ProjectsController";
+import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
 import * as colada from "#liaison/colada";
 import type { Props } from "#liaison/pages/Projects/Show";
 import * as tanstack from "#liaison/tanstack";
@@ -37,51 +35,48 @@ declare const realVariables: Endpoint<
   false
 >;
 
-declare const empty: Endpoint<
-  undefined,
-  undefined,
-  undefined,
-  { saved: boolean },
-  "mutation",
-  "post",
-  false
->;
-
-declare const optionalJson: Endpoint<
-  undefined,
-  undefined,
-  { name: string } | undefined,
-  null,
-  "mutation",
-  "post",
-  false
->;
-
-declare const jsonFields: Endpoint<
+type SaveNote<Name extends string> = Endpoint<
   undefined,
   undefined,
   { data: string; processing: boolean },
   null,
   "mutation",
   "post",
-  false
+  false,
+  Name
 >;
 
-declare const reserved: Endpoint<
-  undefined,
-  undefined,
-  { data: string },
-  undefined,
-  "form",
-  "post",
-  false
->;
+export const unionContract = (
+  endpoint: SaveNote<"draft"> | SaveNote<"publish">
+) => {
+  const { route, absolute } = useRouter();
+  // @ts-expect-error Even identical wire shapes need a single endpoint identity.
+  route(endpoint);
+  // @ts-expect-error Absolute URLs have the same narrowing requirement.
+  absolute(endpoint);
+
+  if (endpoint.name === "draft") {
+    const draft = route(endpoint);
+    draft.endpoint.name satisfies "draft";
+    const form = useForm(draft, { data: "note", processing: false });
+    form.fields.processing = true;
+    form.fields.data = "edited";
+    request(draft, form.fields);
+  } else {
+    absolute(endpoint) satisfies string;
+    route(endpoint).endpoint.name satisfies "publish";
+  }
+};
 
 // Compiled but never imported by the application.
 export const routingContract = () => {
-  const { path, action } = useRouter();
-  const Projects = useProjects();
-  const target = Projects.show({ id: "42" });
+  const { route, absolute } = useRouter();
+  const target = route(Projects.show, { id: "42" });
+  target.endpoint.name satisfies "project_show";
+  target.endpoint.kind satisfies "page";
+  target.method satisfies "get";
+  target.url satisfies string;
+  target.locale satisfies string;
 
   const page: ResponseOf<typeof target> = {
     project: { id: "42", name: "Oak" },
@@ -92,31 +87,35 @@ export const routingContract = () => {
   void ({ ...page, project: { id: 42, name: "Oak" } } satisfies Props);
   // @ts-expect-error Deferred activity can be missing on mount.
   void page.activity.items;
-  Projects.index();
-  Projects.index({ query: { page: 2 }, fragment: "results" });
-  Projects.show.url({ id: "42" });
+  route(Projects.index);
+  // @ts-expect-error The index has no mapped query fields.
+  route(Projects.index, { query: { page: 2 }, fragment: "results" });
+  absolute(
+    Projects.show,
+    { id: "42" },
+    { fragment: "activity" }
+  ) satisfies string;
   // Inertia's <Link> accepts this as its href.
-  Projects.rename({ id: "42" }) satisfies UrlMethodPair;
-  path(defaultRoute);
-  path(defaultRoute, {}, { locale: "fr" });
-  path(
+  route(Projects.rename, { id: "42" }) satisfies UrlMethodPair;
+  route(defaultRoute);
+  absolute(defaultRoute, {}, { locale: "fr" });
+  route(
     realVariables,
     { query: "term", fragment: "page" },
     { fragment: "anchor" }
   );
-  action(defaultRoute) satisfies UrlMethodPair;
   // @ts-expect-error Default values do not change the parameter type.
-  path(defaultRoute, { page: "2" });
+  route(defaultRoute, { page: "2" });
   // @ts-expect-error A mapped query remains required for navigation.
-  path(requiredQuery);
+  absolute(requiredQuery);
   // @ts-expect-error Required path input cannot be omitted.
-  Projects.show();
+  route(Projects.show);
   // @ts-expect-error A controller string parameter stays a string.
-  Projects.show({ id: 42 });
+  absolute(Projects.show, { id: 42 });
   // @ts-expect-error Locale is unavailable for unlocalized routes.
-  Projects.index({ locale: "fr" });
+  route(Projects.index, { locale: "fr" });
   // @ts-expect-error Query wire fields come from the mapped DTO.
-  Projects.search({ query: { unknown: true } });
+  route(Projects.search, { query: { unknown: true } });
 };
 
 declare const requiredQuery: Endpoint<
@@ -129,37 +128,33 @@ declare const requiredQuery: Endpoint<
   false
 >;
 
-declare const optionalForm: Endpoint<
-  undefined,
-  undefined,
-  { name: string; note?: string },
-  undefined,
-  "form",
-  "post",
-  false
->;
-
 declare const upload: Endpoint<
   undefined,
   undefined,
-  { name: string } & { photo?: File | null },
+  { name: string; note?: string; photo: File | null; attachments: File[] },
   undefined,
-  "form",
+  "redirect",
   "post",
   false
->;
+> & { uploads: { photo: false; attachments: true } };
 
 export const uploadContract = () => {
-  const form = useForm(useAction(upload)(), { name: "", photo: null });
-  form.photo = new File([], "photo.png");
-  form.transform((data) => ({ ...data, name: data.name.trim() }));
-  form.setError({ photo: "Too large", _form: "Try again" });
-  form.defaults("name", "Oak");
+  const { route } = useRouter();
+  const form = useForm(route(upload), { name: "" });
+  form.fields.note = "editable";
+  form.fields.photo = null;
+  form.fields.attachments = [new File([], "photo.png")];
+  form.file("photo").type satisfies "file";
+  form.file("attachments");
+  // @ts-expect-error Ordinary optional fields are not uploads.
+  form.file("note");
+  // @ts-expect-error Multiple uploads require a list.
+  form.fields.attachments = new File([], "photo.png");
+  form.clearErrors("photo", "_form");
+  form.clearErrors();
   form.defaults();
-  // @ts-expect-error A transformed body still needs every required field.
-  form.transform(({ photo }) => ({ photo }));
-  // @ts-expect-error Chaining would expose Inertia's unbound submit methods.
-  form.transform((data) => data).post("/other");
+  form.reset();
+  form.cancel();
 };
 
 export const bindingContract = async (error: Error) => {
@@ -170,16 +165,24 @@ export const bindingContract = async (error: Error) => {
   };
 
   void errors;
-  const Projects = useProjects();
-  const rename = Projects.rename({ id: "42" });
-  const submission = useSubmission(rename);
-  submission.send({ name: "Oak" });
+  const { route } = useRouter();
+  const rename = route(Projects.rename, { id: "42" });
+  rename.endpoint.name satisfies "project_rename";
+  rename.endpoint.kind satisfies "redirect";
+  rename.method satisfies "post";
+  const submission = useSubmission(() => rename);
+  submission.send({ name: "Oak" }, { preserveScroll: true, replace: true });
+  // @ts-expect-error A redirect with a mapped body requires a payload.
+  submission.send();
   // @ts-expect-error The target defines the payload, never the other way round.
   submission.send({ name: 42 });
-  const save = Projects.updatePreferences();
+  const save = route(Projects.updatePreferences);
+  save.method satisfies "patch";
   const preferences = useForm(save, { compact: false });
   // @ts-expect-error Visit options belong to redirects only.
   preferences.submit({ preserveScroll: true });
+  // @ts-expect-error JSON submissions have no visit options either.
+  useSubmission(save).send({ compact: true }, { replace: true });
   const result = await useSubmission(save).send({ compact: true });
 
   if (result.kind === "success") {
@@ -187,35 +190,26 @@ export const bindingContract = async (error: Error) => {
   }
 
   const form = useForm(rename, { name: "" });
-  const command = useAction(empty)();
+  const command = route(Projects.signOut);
+  useSubmission(command).send();
+  // @ts-expect-error A bodyless submission takes no payload.
+  useSubmission(command).send({});
+  // @ts-expect-error A command without an object body cannot seed a form.
+  useForm(command, {});
   request(command);
   vueQuery.useMutation(tanstack.mutation(command)).mutateAsync();
   pinia.useMutation(colada.mutation(command)).mutateAsync();
   // @ts-expect-error A bodyless command takes no fields.
   request(command, {});
-  const optionalTarget = useAction(optionalJson)();
-  useSubmission(optionalTarget).send();
-  useForm(optionalTarget, { name: "" }).name = "Oak";
-  request(optionalTarget);
-  // @ts-expect-error An optional body still needs all fields when present.
-  request(optionalTarget, {});
-  request(useAction(jsonFields)({ query: { audit: true } }), {
-    data: "note",
-    processing: false,
-  });
-  // @ts-expect-error Only the bound Inertia form reserves data().
-  useForm(useAction(reserved)(), { data: "conflict" });
-  // @ts-expect-error Reset does not expose unbound Inertia verbs.
-  form.reset().post("/other");
-  form.name = "Saved";
-  form.submit({ preserveScroll: true });
-  const optional = useAction(optionalForm)();
-  const seeded = useForm(optional, { name: "", note: undefined });
-  seeded.note = "editable";
-  seeded.submit();
-  const omitted = useForm(optional, { name: "" });
-  // @ts-expect-error Unseeded optional keys are not editable Inertia fields.
-  omitted.note = "not tracked";
+  form.fields.name = "Saved";
+  form.file("cover");
+  // @ts-expect-error Only upload keys can bind a file input.
+  form.file("name");
+  form.submit({ preserveState: true, invalidateCacheTags: ["projects"] });
+  // @ts-expect-error A form owns a snapshot, not a changing getter.
+  useForm(() => rename, { name: "" });
+  // @ts-expect-error Lifecycle hooks are not redirect options.
+  form.submit({ onSuccess: form.reset });
   // @ts-expect-error Required body keys must be initialized.
   useForm(rename, {});
   // @ts-expect-error A typo must not register a second draft field.
@@ -223,18 +217,20 @@ export const bindingContract = async (error: Error) => {
   // @ts-expect-error An endpoint determines its operation.
   request(rename);
   // @ts-expect-error JSON reads are not forms.
-  useForm(Projects.search(), {});
+  useForm(route(Projects.search), {});
   // @ts-expect-error GET cannot be mutated.
-  tanstack.mutation(Projects.search());
-  const search = useAction(requiredQuery);
+  tanstack.mutation(route(Projects.search));
   // @ts-expect-error Required query cannot be omitted.
-  request(search());
+  request(route(requiredQuery));
   // @ts-expect-error Wrong query type.
-  request(search({ query: { q: 42 } }));
-  const target = Projects.search({ query: { q: "a" } });
+  request(route(requiredQuery, { query: { q: 42 } }));
+  const target = route(Projects.search, { query: { q: "a" } });
   const filter: RequestOf<typeof target> = { q: "oak" };
-  Projects.search({ query: filter });
+  route(Projects.search, { query: filter });
   tanstack.queryPrefix(Projects.search);
+  colada.queryPrefix(Projects.search);
+  // @ts-expect-error A prefix is for the endpoint, not a particular URL.
+  tanstack.queryPrefix(target);
   // @ts-expect-error Only JSON reads have a query family.
   colada.queryPrefix(Projects.updatePreferences);
   const data = await request(target);

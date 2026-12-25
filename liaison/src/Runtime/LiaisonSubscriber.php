@@ -7,6 +7,8 @@ namespace Basteau\Liaison\Runtime;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
 use Symfony\Component\HttpKernel\Event\ViewEvent;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -28,6 +30,7 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
     {
         return [
             KernelEvents::CONTROLLER => 'onController',
+            KernelEvents::CONTROLLER_ARGUMENTS => ['onControllerArguments', 1],
             KernelEvents::VIEW => 'onView',
         ];
     }
@@ -49,6 +52,32 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
         $input = MappedInput::forController($event->getControllerReflector(), $request->getMethod());
         if ($input instanceof MappedInput && $input->validationStatuses !== []) {
             $request->attributes->set('_liaison.input', $input);
+        }
+    }
+
+    public function onControllerArguments(ControllerArgumentsEvent $event): void
+    {
+        $request = $event->getRequest();
+        $input = $request->attributes->get('_liaison.input');
+        if (
+            !$event->isMainRequest()
+            || !$request->isMethod('POST')
+            || !$input instanceof MappedInput
+            || $input->dto === null
+            || !$input->files
+        ) {
+            return;
+        }
+
+        $arguments = $event->getArguments();
+        foreach ($arguments as $index => $argument) {
+            if (!$argument instanceof MapRequestPayload || $argument->metadata->getType() !== $input->dto) {
+                continue;
+            }
+            $arguments[$index] = MultipartPayload::mapping($request, $input, $argument);
+            $event->setArguments($arguments);
+
+            return;
         }
     }
 

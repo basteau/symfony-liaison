@@ -5,13 +5,21 @@ declare(strict_types=1);
 namespace Basteau\Liaison\Tests\Generation;
 
 use Basteau\Liaison\Generation\ContractGenerator;
+use Basteau\Liaison\Generation\Discovery;
+use Basteau\Liaison\Generation\EndpointDefinition;
+use Basteau\Liaison\Generation\Transport;
 use Basteau\Liaison\ProjectLayout;
 use LogicException;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Attribute\MapUploadedFile;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 
@@ -52,11 +60,69 @@ final class ModulesTest extends TestCase
         self::assertStringContainsString('"new_name": endpoint1', $files[$this->module('show')]);
         self::assertStringNotContainsString('hidden', $files[$this->module('show')]);
         $exports = $files[str_replace('\\', '/', ModuleController::class) . '.ts'];
-        self::assertStringContainsString('export function useModule()', $exports);
-        self::assertStringContainsString('default: bindAction(', $exports);
-        self::assertStringContainsString('new: bindAction(', $exports);
-        self::assertStringContainsString('delete: bindAction(', $exports);
-        self::assertStringContainsString('["archive"]: bindAction(', $exports);
+        self::assertStringContainsString("export { default } from './ModuleController/__invoke'", $exports);
+        foreach (['new', 'delete', 'show'] as $method) {
+            self::assertStringContainsString(
+                "export { default as $method } from './ModuleController/$method'",
+                $exports,
+            );
+        }
+        self::assertStringNotContainsString('#liaison-runtime', $exports);
+        self::assertStringContainsString(
+            '"redirect", "delete", false, "item_delete">',
+            $files[$this->module('delete')],
+        );
+        self::assertStringContainsString('"bodyless":true', $files[$this->module('delete')]);
+    }
+
+    public function testDownloadAndUploadMetadata(): void
+    {
+        $routes = new RouteCollection();
+        foreach (['binary', 'stream'] as $method) {
+            $routes->add($method, $this->route($method));
+        }
+        foreach (['upload', 'withPayload'] as $method) {
+            $routes->add($method, $this->route($method)->setMethods(['POST'])->setDefault('_format', 'json'));
+        }
+        $files = (new ContractGenerator())->generate($routes);
+        foreach (['binary', 'stream'] as $method) {
+            self::assertStringContainsString('"kind":"download"', $files[$this->module($method)]);
+        }
+        $upload = $files[$this->module('upload')];
+        self::assertStringContainsString('"kind":"mutation"', $upload);
+        self::assertStringContainsString('"uploads":{"photo":false,"images":true,"others":true}', $upload);
+        self::assertStringContainsString('"filesOnly":true', $upload);
+        self::assertStringNotContainsString('bodyless', $upload);
+        $combined = $files[$this->module('withPayload')];
+        self::assertStringContainsString('"uploads":{"image":false}', $combined);
+        self::assertStringNotContainsString('filesOnly', $combined);
+        self::assertStringNotContainsString('bodyless', $combined);
+    }
+
+    public function testUploadsRejectNonPostAndListPayloads(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('patch', $this->route('upload')->setMethods(['PATCH'])->setDefault('_format', 'json'));
+        $routes->add('list', $this->route('withList')->setMethods(['POST'])->setDefault('_format', 'json'));
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageMatches('~list payload with file uploads.*Use POST for file uploads~s');
+        (new ContractGenerator())->generate($routes);
+    }
+
+    public function testLocaleHintsIncludeOnlyResolvableParentFallbacks(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('item.fr', $this->route()->setDefault('_canonical_route', 'item')->setDefault('_locale', 'fr'));
+        $family = (new Discovery())->discover($routes)['item'];
+        $transport = Transport::forFamily($family);
+        self::assertInstanceOf(Transport::class, $transport);
+        $source = EndpointDefinition::render($family, $transport, 'endpoint', 'unknown', ['de', 'fr_CA']);
+        self::assertStringContainsString('true, "item", "fr" | "fr_CA">', $source);
+
+        $routes = new RouteCollection();
+        $routes->add('free', $this->route()->setPath('/{_locale}/items/{id}'));
+        $source = (new ContractGenerator())->generate($routes, 'en', ['en', 'fr']);
+        self::assertStringContainsString('true, "free", string>', $source[$this->module('show')]);
     }
 
     public function testServiceIdAndOptOutWithoutLeakingControllerDefaults(): void
@@ -186,8 +252,43 @@ class ModuleController
         throw new LogicException();
     }
 
-    public function delete(): RedirectResponse
+    public function delete(#[MapQueryParameter] bool $hard): RedirectResponse
     {
+        throw new LogicException();
+    }
+
+    public function binary(): BinaryFileResponse
+    {
+        throw new LogicException();
+    }
+
+    public function stream(): StreamedResponse
+    {
+        throw new LogicException();
+    }
+
+    public function upload(
+        #[MapUploadedFile(name: 'photo')]
+        UploadedFile $image,
+        #[MapUploadedFile]
+        ?array $images,
+        #[MapUploadedFile]
+        UploadedFile ...$others,
+    ): void {
+        throw new LogicException();
+    }
+
+    public function withPayload(#[MapRequestPayload] Billing\View $body, #[MapUploadedFile] UploadedFile $image): void
+    {
+        throw new LogicException();
+    }
+
+    public function withList(
+        #[MapRequestPayload(type: Comparison::class)]
+        array $body,
+        #[MapUploadedFile]
+        UploadedFile $image,
+    ): void {
         throw new LogicException();
     }
 

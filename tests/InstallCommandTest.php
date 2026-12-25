@@ -32,9 +32,17 @@ final class InstallCommandTest extends TestCase
         $package = $this->json('frontend/package.json');
         self::assertIsArray($package['imports']);
         self::assertIsArray($package['scripts']);
+        self::assertSame('./generated/liaison.ts', $package['imports']['#liaison']);
         self::assertSame('./generated/*.ts', $package['imports']['#liaison/*']);
         self::assertSame('./generated/runtime/index.ts', $package['imports']['#liaison-runtime']);
-        self::assertSame('./generated/runtime/server.ts', $package['imports']['#liaison-server']);
+        self::assertStringContainsString(
+            'import { mount } from "#liaison";',
+            (new Filesystem())->readFile($this->project . '/frontend/app.ts'),
+        );
+        self::assertStringContainsString(
+            'import { serve } from "#liaison/server";',
+            (new Filesystem())->readFile($this->project . '/frontend/ssr.ts'),
+        );
         self::assertSame('node --run generate && vite', $package['scripts']['dev']);
         self::assertSame('node --run generate && vue-tsc --noEmit && vite build', $package['scripts']['build']);
         self::assertSame('vite build --ssr ssr.ts', $package['scripts']['build:ssr']);

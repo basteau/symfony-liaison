@@ -83,10 +83,6 @@ export const liaison = ({
               replacement: `${generated}/runtime/index.ts`,
             },
             {
-              find: "#liaison-server",
-              replacement: `${generated}/runtime/server.ts`,
-            },
-            {
               find: /^#liaison\/(?<module>.+)$/u,
               replacement: `${generated}/$1.ts`,
             },

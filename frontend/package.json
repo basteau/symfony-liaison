@@ -3,7 +3,6 @@
   "type": "module",
   "imports": {
     "#liaison-runtime": "./generated/runtime/index.ts",
-    "#liaison-server": "./generated/runtime/server.ts",
     "#liaison": "./generated/liaison.ts",
     "#liaison/*": "./generated/*.ts"
   },

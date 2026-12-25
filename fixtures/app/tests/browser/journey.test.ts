@@ -264,8 +264,7 @@ describe("Mixed Symfony application", () => {
       "name-error"
     );
     await expect(name.inputValue()).resolves.toBe("Grove");
-    // A document navigation would destroy this marker. form.bind must prevent
-    // the native submission synchronously and submit the typed draft instead.
+    // A native document navigation would destroy this marker.
     await page.evaluate(() => {
       document.documentElement.dataset.journey = "bound";
     });
@@ -278,6 +277,12 @@ describe("Mixed Symfony application", () => {
     await name.press("Enter");
     const invalidRequest = await invalid;
     expect(invalidRequest.method()).toBe("POST");
+    expect(invalidRequest.headers()["content-type"]).toContain(
+      "multipart/form-data; boundary="
+    );
+    expect(invalidRequest.postData()).toContain(
+      'name="_payload"\r\n\r\n{"name":""}'
+    );
     await page.getByText("Enter a project name.", { exact: true }).waitFor();
     await expect(name.getAttribute("aria-invalid")).resolves.toBe("true");
     await expect(name.inputValue()).resolves.toBe("");

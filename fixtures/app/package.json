@@ -5,7 +5,6 @@
   "type": "module",
   "imports": {
     "#liaison-runtime": "./frontend/generated/runtime/index.ts",
-    "#liaison-server": "./frontend/generated/runtime/server.ts",
     "#liaison": "./frontend/generated/liaison.ts",
     "#liaison/*": "./frontend/generated/*.ts"
   },

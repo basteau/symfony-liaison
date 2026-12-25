@@ -64,7 +64,9 @@ export const createTrans = async (locale: string) => {
   return Object.assign(bind("messages"), { inDomain });
 };
 
-export function useTranslator(): { trans: Translate<"messages"> };
+export function useTranslator(
+  ...args: "messages" extends Domain ? [] : never
+): { trans: Translate<"messages"> };
 export function useTranslator<D extends Domain>(
   domain: D,
   ...guard: true extends IsUnion<D> ? [never] : []

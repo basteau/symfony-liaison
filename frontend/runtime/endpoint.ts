@@ -6,13 +6,18 @@ export interface Endpoint<
   Query = unknown,
   Body = unknown,
   Result = unknown,
-  Capability extends string = string,
+  Kind extends string = string,
   Method extends string = string,
   Localized extends boolean = boolean,
+  Name extends string = string,
+  Locale extends string = string,
 > {
-  readonly name: string;
+  readonly name: Name;
   readonly method: Method;
-  readonly capability: Capability;
+  readonly kind: Kind;
+  readonly uploads?: Readonly<Record<string, boolean>>;
+  readonly filesOnly?: boolean;
+  readonly bodyless?: boolean;
   readonly variables: readonly string[];
   readonly localized: Localized;
   readonly routes: Routes;
@@ -21,18 +26,26 @@ export interface Endpoint<
     query: Query;
     body: Body;
     result: Result;
+    locale: Locale;
   };
 }
 
 export type Wire<E extends Endpoint> = NonNullable<E["__types"]>;
 
+/** A union cannot correlate a particular endpoint with its own arguments. */
+export type Narrow<E, Whole = E> = E extends unknown
+  ? [Whole] extends [E]
+    ? unknown
+    : never
+  : never;
+
 export type QueryEndpoint = Endpoint & {
-  readonly capability: "query";
+  readonly kind: "query";
   readonly method: "get";
 };
 
-export type WriteEndpoint<Kind extends "form" | "mutation"> = Endpoint & {
-  readonly capability: Kind;
+export type WriteEndpoint<Kind extends "redirect" | "mutation"> = Endpoint & {
+  readonly kind: Kind;
   readonly method: "post" | "put" | "patch" | "delete";
 };
 
@@ -46,9 +59,23 @@ export interface Target<E extends Endpoint = Endpoint> {
   readonly endpoint: E;
 }
 
-/** Symfony maps GET input from the query string and writes from the body. */
-export type RequestOf<T extends Target> = T extends { method: "get" }
-  ? Wire<T["endpoint"]>["query"]
-  : Wire<T["endpoint"]>["body"];
+type EndpointOf<T extends Endpoint | Target> = T extends Target
+  ? T["endpoint"]
+  : T extends Endpoint
+    ? T
+    : never;
 
-export type ResponseOf<T extends Target> = Wire<T["endpoint"]>["result"];
+export type ParamsOf<T extends Endpoint | Target> = Wire<
+  EndpointOf<T>
+>["params"];
+
+export type QueryOf<T extends Endpoint | Target> = Wire<EndpointOf<T>>["query"];
+
+/** Symfony maps GET input from the query string and writes from the body. */
+export type RequestOf<T extends Endpoint | Target> = T extends { method: "get" }
+  ? QueryOf<T>
+  : Wire<EndpointOf<T>>["body"];
+
+export type ResponseOf<T extends Endpoint | Target> = Wire<
+  EndpointOf<T>
+>["result"];

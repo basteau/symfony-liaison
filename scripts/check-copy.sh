@@ -11,7 +11,7 @@ case ${2:-frontend} in
 esac
 root=$(git rev-parse --show-toplevel)
 work=$(mktemp -d)
-trap 'if [[ -n ${ssr:-} ]]; then kill "$ssr" 2>/dev/null || true; fi; rm -rf "$work"' EXIT
+trap 'for pid in ${ssr:-} ${web:-}; do kill "$pid" 2>/dev/null || true; done; rm -rf "$work"' EXIT
 export COMPOSER_NO_INTERACTION=1
 
 # Mirror only distribution inputs: never resolve peers or PHPStan from the checkout.
@@ -54,7 +54,7 @@ require('node:fs').writeFileSync('package.json', JSON.stringify({
 }));
 JS
     cat > app.ts <<'TS'
-import { mount } from '#liaison-runtime';
+import { mount } from '#liaison';
 import liaison from './frontend/liaison';
 await mount(liaison);
 TS
@@ -87,31 +87,60 @@ fi
 printf '{"extends":"../%s/tsconfig.json"}\n' "$ui" > modules/tsconfig.json
 cat > modules/Catalog/UI/Pages/Show.vue <<'VUE'
 <script setup lang="ts">
+import { useRouter } from '#liaison';
+import * as Projects from '#liaison/App/Controller/ProjectsController';
 import type { Props } from '#liaison/pages/Catalog/Show';
-defineProps<Props>();
+const { id } = defineProps<Props>();
+const { route } = useRouter();
 </script>
-<template><p>Catalog module: {{ name }}</p></template>
+<template><a :href="route(Projects.show, { id }).url">Catalog module: {{ name }}</a></template>
 VUE
-cat > src/Controller/CatalogController.php <<'PHP'
+cat > src/Controller/ProjectsController.php <<'PHP'
 <?php
 namespace App\Controller;
 
 use Basteau\Liaison\Liaison;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Attribute\MapUploadedFile;
 use Symfony\Component\Routing\Attribute\Route;
 
-final class CatalogController
+final class ProjectsController
 {
-    #[Route('/catalog', name: 'catalog', defaults: ['_liaison' => true], methods: ['GET'])]
-    public function show(Liaison $liaison): Response
+    #[Route('/upload/{id}', name: 'upload', defaults: ['_liaison' => true], methods: ['POST'], format: 'json')]
+    public function upload(
+        string $id,
+        #[MapQueryParameter] bool $notify,
+        #[MapRequestPayload] Draft $input,
+        #[MapUploadedFile(name: 'photo')] ?UploadedFile $cover,
+    ): Draft
     {
-        return $liaison->render('Catalog/Show', ['name' => 'Ada']);
+        if ($id !== '42' || !$notify) {
+            throw new \LogicException('Expected the path and query alongside the multipart payload.');
+        }
+        return new Draft($input->active, $input->count, $cover?->getContent());
     }
+
+    #[Route('/catalog/{id}', name: 'catalog', defaults: ['_liaison' => true], methods: ['GET'])]
+    public function show(string $id, Liaison $liaison): Response
+    {
+        return $liaison->render('Catalog/Show', ['id' => $id, 'name' => 'Ada']);
+    }
+}
+PHP
+cat > src/Controller/Draft.php <<'PHP'
+<?php
+namespace App\Controller;
+final readonly class Draft
+{
+    public function __construct(public bool $active, public int $count, public ?string $contents = null) {}
 }
 PHP
 sha256sum composer.{json,lock} config/{bundles.php,routes.yaml,packages/liaison.yaml} templates/base.html.twig \
     package.json tsconfig.json host.ts vite.config.js public/build/main.js public/liaison/host.js \
-    modules/tsconfig.json modules/Catalog/UI/Pages/Show.vue src/Controller/CatalogController.php > ../host
+    modules/tsconfig.json modules/Catalog/UI/Pages/Show.vue src/Controller/ProjectsController.php > ../host
 if [[ $ui == frontend ]]; then
     sha256sum app.ts >> ../host
 fi
@@ -142,7 +171,8 @@ fi
 pnpm --dir "$ui" install --no-frozen-lockfile
 pnpm --dir "$ui" run build
 test -s public/liaison/entrypoints.json
-test -s "$ui/generated/App/Controller/CatalogController.ts"
+test -s "$ui/generated/App/Controller/ProjectsController.ts"
+test ! -e "$ui/generated/translations.ts"
 grep -q 'name:' "$ui/generated/pages/Catalog/Show.ts"
 pnpm --dir "$ui" run build:ssr
 test -s "$ui/dist/ssr/ssr.js"
@@ -157,12 +187,24 @@ LIAISON_SSR_PORT=$port node "$ui/dist/ssr/ssr.js" &
 ssr=$!
 curl --fail --silent --retry 10 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$port/health" > /dev/null
 php bin/console liaison:doctor
+http_port=$(php -r 'echo explode(":", stream_socket_get_name(stream_socket_server("tcp://127.0.0.1:0"), false))[1];')
+origin="http://127.0.0.1:$http_port"
+php -S "127.0.0.1:$http_port" -t public > ../http.log 2>&1 &
+web=$!
+printf 'image' > ../cover.txt
+for expected in null '"image"'; do
+    parts=()
+    if [[ $expected != null ]]; then parts=(-F 'photo=@../cover.txt'); fi
+    curl -fsS --retry 5 --retry-connrefused -H "Origin: $origin" -H 'X-CSRF-Token: liaison-csrf' \
+        --form-string '_payload={"active":false,"count":0}' "${parts[@]}" "$origin/upload/42?notify=1" | \
+        php -r 'if (json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR) !== ["active" => false, "count" => 0, "contents" => json_decode($argv[1])]) exit(1);' "$expected"
+done
 php <<'PHP'
 <?php
 require 'vendor/autoload.php';
 (new Symfony\Component\Dotenv\Dotenv())->bootEnv(__DIR__.'/.env');
 $kernel = new App\Kernel('prod', false);
-$response = $kernel->handle(Symfony\Component\HttpFoundation\Request::create('/catalog'), catch: false);
+$response = $kernel->handle(Symfony\Component\HttpFoundation\Request::create('/catalog/42'), catch: false);
 if (!$response->isOk() || !preg_match('~<script[^>]+data-page="app"[^>]*>(.*?)</script>~s', $response->getContent(), $matches)) {
     throw new RuntimeException('Expected the production Inertia page.');
 }
@@ -179,6 +221,7 @@ PHP
 grep -q 'src="/liaison/liaison-' ../page.html
 if [[ $ui == ui/web ]]; then
     grep -q 'Catalog module: Ada' ../page.html
+    grep -q 'href="/catalog/42"' ../page.html
     # Change the fingerprint without invalidating the JSON or restarting node.
     printf '\n' >> public/liaison/entrypoints.json
     if php bin/console liaison:doctor > ../doctor.log 2>&1; then

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use Basteau\Liaison\Test\PageAssertions;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class MixedApplicationTest extends FixtureTestCase
 {
+    use PageAssertions;
+
     public function testFirewallChoosesTheCorrectLoginResponse(): void
     {
         $client = self::createClient();
@@ -37,7 +40,7 @@ final class MixedApplicationTest extends FixtureTestCase
 
         $client->request('GET', self::DETAIL, server: self::VISIT);
         self::assertResponseRedirects('/login');
-        $client->jsonRequest('POST', self::RENAME, ['name' => 'Changed'], $headers + self::VISIT);
+        self::postMultipart($client, self::RENAME, ['name' => 'Changed'], $headers + self::VISIT);
         self::assertResponseRedirects('/login');
         $client->jsonRequest('PATCH', '/data/preferences', ['compact' => true], $headers);
         self::assertResponseStatusCodeSame(401);
@@ -122,13 +125,21 @@ final class MixedApplicationTest extends FixtureTestCase
         self::assertSelectorExists('html[lang="fr"]');
     }
 
+    public function testRenameRejectsJsonEvenWithoutACover(): void
+    {
+        $client = self::signIn();
+        $client->jsonRequest('POST', self::RENAME, ['name' => 'Maple'], self::writeHeaders($client) + self::VISIT);
+        self::assertResponseStatusCodeSame(415);
+        self::assertSame('Orchard', self::projects()->visibleProject('42')->name);
+    }
+
     public function testPartialFormRedirectReceivesItsOwnErrorsAfterAnActivityRefresh(): void
     {
         $client = self::signIn();
         $partial = self::VISIT + ['HTTP_X_INERTIA_PARTIAL_COMPONENT' => 'Projects/Show'];
         $form = $partial + ['HTTP_X_INERTIA_PARTIAL_DATA' => 'project', 'HTTP_X_INERTIA_ERROR_BAG' => 'rename'];
-        $client->jsonRequest(
-            'POST',
+        self::postMultipart(
+            $client,
             self::RENAME,
             ['name' => ''],
             self::writeHeaders($client)
@@ -146,11 +157,23 @@ final class MixedApplicationTest extends FixtureTestCase
         self::assertSame(['rename' => ['name' => 'Enter a project name.']], self::payload($client)['props']['errors']);
     }
 
+    public function testDocumentLoadLeavesValidationErrorsForTheMatchingInertiaVisit(): void
+    {
+        $client = self::signIn();
+        $headers = self::writeHeaders($client) + self::VISIT + ['HTTP_X_LIAISON_PAGE' => self::DETAIL];
+        self::postMultipart($client, self::RENAME, ['name' => ''], $headers);
+        self::assertResponseRedirects(self::DETAIL, 303);
+        $client->request('GET', self::DETAIL);
+        self::assertPage($client->getResponse(), 'Projects/Show', ['errors' => []]);
+        $client->request('GET', self::DETAIL, server: self::VISIT);
+        self::assertSame(['name' => 'Enter a project name.'], self::payload($client)['props']['errors']);
+    }
+
     public function testRenameValidationSurvivesPrefetchAndPartialRefreshAndAppearsOnce(): void
     {
         $client = self::signIn();
         $headers = self::writeHeaders($client) + self::VISIT + ['HTTP_REFERER' => 'http://localhost/projects/42'];
-        $client->jsonRequest('POST', self::RENAME, ['name' => '  '], $headers);
+        self::postMultipart($client, self::RENAME, ['name' => '  '], $headers);
         self::assertResponseRedirects(self::DETAIL, 303);
         $client->request('GET', self::DETAIL, server: self::VISIT + ['HTTP_PURPOSE' => 'prefetch']);
         self::assertSame([], self::payload($client)['props']['errors']);
@@ -169,7 +192,7 @@ final class MixedApplicationTest extends FixtureTestCase
         $client->request('GET', self::DETAIL, server: self::VISIT);
         self::assertSame([], self::payload($client)['props']['errors']);
 
-        $client->jsonRequest('POST', self::RENAME, ['name' => 'Maple'], $headers);
+        self::postMultipart($client, self::RENAME, ['name' => 'Maple'], $headers);
         self::assertResponseRedirects(self::DETAIL, 302);
         $client->request('GET', self::DETAIL, server: self::VISIT + ['HTTP_PURPOSE' => 'prefetch']);
         self::assertArrayNotHasKey('flash', self::payload($client));
@@ -194,8 +217,8 @@ final class MixedApplicationTest extends FixtureTestCase
     public function testInvalidReturnPagePreservesNativeValidationFailure(): void
     {
         $client = self::signIn();
-        $client->jsonRequest(
-            'POST',
+        self::postMultipart(
+            $client,
             self::RENAME,
             ['name' => ''],
             self::writeHeaders($client)
@@ -211,8 +234,8 @@ final class MixedApplicationTest extends FixtureTestCase
     public function testValidationReturnsToThePageUnderAStrictReferrerPolicy(): void
     {
         $client = self::signIn();
-        $client->jsonRequest(
-            'POST',
+        self::postMultipart(
+            $client,
             self::RENAME,
             ['name' => ''],
             self::writeHeaders($client)
@@ -266,9 +289,9 @@ final class MixedApplicationTest extends FixtureTestCase
             test: true,
         );
         $gif = (string) base64_decode('R0lGODlhAQABAAAAACwAAAAAAQABAAACAkQBADs=', strict: true);
-        $client->request('POST', '/edge/photo', ['name' => 'Oak'], ['photo' => $photo($gif)], $headers);
+        self::postMultipart($client, '/edge/photo', ['name' => 'Oak'], $headers, ['photo' => $photo($gif)]);
         self::assertResponseRedirects('/projects?name=Oak&size=' . strlen($gif));
-        $client->request('POST', '/edge/photo', ['name' => 'Oak'], ['photo' => $photo('text')], $headers);
+        self::postMultipart($client, '/edge/photo', ['name' => 'Oak'], $headers, ['photo' => $photo('text')]);
         self::assertResponseRedirects(self::DETAIL, 303);
         $client->request('GET', self::DETAIL, server: self::VISIT);
         self::assertSame(['photo' => 'Choose an image.'], self::payload($client)['props']['errors']);
@@ -285,10 +308,10 @@ final class MixedApplicationTest extends FixtureTestCase
     public function testViewerCannotRenameEvenWithValidCsrf(): void
     {
         $client = self::signIn('viewer');
-        $client->jsonRequest('POST', self::RENAME, ['name' => 'Changed'], self::VISIT);
+        self::postMultipart($client, self::RENAME, ['name' => 'Changed'], self::VISIT);
         self::assertResponseStatusCodeSame(403);
         self::assertResponseNotHasHeader('X-Project-Denial');
-        $client->jsonRequest('POST', self::RENAME, ['name' => 'Changed'], self::writeHeaders($client) + self::VISIT);
+        self::postMultipart($client, self::RENAME, ['name' => 'Changed'], self::writeHeaders($client) + self::VISIT);
         self::assertResponseStatusCodeSame(403);
         self::assertResponseHeaderSame('X-Project-Denial', 'permission');
         $client->request('GET', self::DETAIL, server: self::VISIT);

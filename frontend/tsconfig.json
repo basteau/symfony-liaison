@@ -11,7 +11,6 @@
       "#liaison": ["./generated/liaison.ts"],
       "#liaison/*": ["./generated/*.ts"],
       "#liaison-runtime": ["./generated/runtime/index.ts"],
-      "#liaison-server": ["./generated/runtime/server.ts"],
       "vue": ["./node_modules/vue"],
       "vue/*": ["./node_modules/vue/*"],
       "@inertiajs/core": ["./node_modules/@inertiajs/core"],

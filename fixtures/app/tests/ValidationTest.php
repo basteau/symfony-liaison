@@ -68,15 +68,7 @@ final class ValidationTest extends FixtureTestCase
             ],
         );
         self::assertResponseRedirects(self::DETAIL, 303);
-        $client->jsonRequest(
-            'POST',
-            self::RENAME,
-            ['name' => ''],
-            $headers
-            + [
-                'HTTP_X_INERTIA_ERROR_BAG' => 'rename',
-            ],
-        );
+        self::postMultipart($client, self::RENAME, ['name' => ''], $headers + ['HTTP_X_INERTIA_ERROR_BAG' => 'rename']);
         self::assertResponseRedirects(self::DETAIL, 303);
         $client->request('GET', '/about', server: self::VISIT + ['HTTP_X_INERTIA_ERROR_BAG' => 'invite']);
         self::assertSame([], self::payload($client)['props']['errors']);

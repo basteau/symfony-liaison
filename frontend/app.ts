@@ -1,4 +1,4 @@
-import { mount } from "#liaison-runtime";
+import { mount } from "#liaison";
 
 import liaison from "./liaison";
 

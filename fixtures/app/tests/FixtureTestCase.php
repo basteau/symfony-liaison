@@ -60,6 +60,22 @@ abstract class FixtureTestCase extends WebTestCase
         return ['HTTP_X_CSRF_TOKEN' => $token];
     }
 
+    protected static function postMultipart(
+        KernelBrowser $client,
+        string $url,
+        array $payload,
+        array $headers,
+        array $files = [],
+    ): void {
+        $client->request(
+            'POST',
+            $url,
+            ['_payload' => json_encode($payload, JSON_THROW_ON_ERROR)],
+            $files,
+            $headers + ['CONTENT_TYPE' => 'multipart/form-data; boundary=test'],
+        );
+    }
+
     /** @return FixturePayload */
     protected static function payload(KernelBrowser $client): array
     {

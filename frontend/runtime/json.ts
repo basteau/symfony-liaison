@@ -5,11 +5,17 @@ import {
   HttpNetworkError,
   HttpResponseError,
 } from "@inertiajs/core";
-import type { FormDataErrors, HttpResponse, Method } from "@inertiajs/core";
+import type {
+  FormDataErrors,
+  HttpRequestConfig,
+  HttpResponse,
+  Method,
+} from "@inertiajs/core";
 
 import type {
   Endpoint,
   MutationEndpoint,
+  Narrow,
   QueryEndpoint,
   RequestOf,
   Target,
@@ -40,12 +46,14 @@ export class RequestError<Input = unknown> extends Error {
   readonly status: number | null;
   readonly errors: Validation<Input>;
   readonly route?: string;
+  readonly headers: Pick<Headers, "get">;
 
   constructor(
     category: RequestError["category"],
     status: number | null = null,
     errors: Validation<Input> = {},
-    route?: string
+    route?: string,
+    headers?: HttpResponse["headers"]
   ) {
     super(`Liaison request failed: ${category}${status ? ` (${status})` : ""}`);
     this.name = "RequestError";
@@ -53,6 +61,7 @@ export class RequestError<Input = unknown> extends Error {
     this.status = status;
     this.errors = errors;
     this.route = route;
+    this.headers = responseHeaders(headers);
   }
 }
 
@@ -78,16 +87,81 @@ const validation = (value: unknown): Record<string, string> | undefined => {
   const result: Record<string, string> = {};
 
   for (const [field, messages] of Object.entries(errors)) {
-    const message = Array.isArray(messages) ? messages[0] : messages;
-
-    if (typeof message !== "string") {
+    if (
+      !Array.isArray(messages) ||
+      !messages.length ||
+      !messages.every((message) => typeof message === "string")
+    ) {
       return;
     }
 
-    result[field] = message;
+    const [first] = messages;
+    result[field] = first;
   }
 
-  return result;
+  return Object.keys(result).length ? result : undefined;
+};
+
+export const responseHeaders = (values?: HttpResponse["headers"]) => {
+  const headers = new Headers(values);
+
+  return { get: (name: string) => headers.get(name) };
+};
+
+export const assertOrigin = (url: string) => {
+  if (
+    typeof window === "undefined" ||
+    new URL(url, document.baseURI).origin !== window.location.origin
+  ) {
+    throw new RequestError("protocol");
+  }
+};
+
+/** File parts stay separate from the JSON object, even with no selected files. */
+export const encodeBody = (endpoint: Endpoint, body: unknown) => {
+  if (!endpoint.uploads) {
+    return body;
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new TypeError("Expected an upload object.");
+  }
+
+  const data = new FormData();
+  const fields = new Map(Object.entries(body));
+
+  for (const [name, multiple] of Object.entries(endpoint.uploads)) {
+    const value = fields.get(name);
+    fields.delete(name);
+
+    if (value === undefined || (!multiple && value === null)) {
+      continue;
+    }
+
+    if (multiple !== Array.isArray(value)) {
+      throw new TypeError(`Unexpected upload cardinality for ${name}.`);
+    }
+
+    const files = Array.isArray(value) ? value : [value];
+
+    for (const [index, file] of files.entries()) {
+      if (!(file instanceof File)) {
+        throw new TypeError(`Expected a File for ${name}.`);
+      }
+
+      data.append(multiple ? `${name}[${index}]` : name, file);
+    }
+  }
+
+  if (endpoint.filesOnly) {
+    if (fields.size) {
+      throw new TypeError("Unexpected fields on a files-only request.");
+    }
+  } else {
+    data.append("_payload", JSON.stringify(Object.fromEntries(fields)));
+  }
+
+  return data;
 };
 
 const normalize = <T>(response: HttpResponse, route: string): T => {
@@ -103,7 +177,10 @@ const normalize = <T>(response: HttpResponse, route: string): T => {
   } catch {
     throw new RequestError(
       response.status >= 300 ? "http" : "protocol",
-      response.status
+      response.status,
+      {},
+      route,
+      response.headers
     );
   }
 
@@ -111,12 +188,24 @@ const normalize = <T>(response: HttpResponse, route: string): T => {
     const errors = validation(value);
 
     if (errors) {
-      throw new RequestError("validation", 422, errors, route);
+      throw new RequestError(
+        "validation",
+        422,
+        errors,
+        route,
+        response.headers
+      );
     }
   }
 
   if (response.status < 200 || response.status >= 300) {
-    throw new RequestError("http", response.status);
+    throw new RequestError(
+      "http",
+      response.status,
+      {},
+      route,
+      response.headers
+    );
   }
 
   // SAFETY: Successful JSON follows the generated server return contract. No runtime DTO schema is generated.
@@ -127,26 +216,27 @@ const normalize = <T>(response: HttpResponse, route: string): T => {
 export const executeJson = async <E extends Endpoint & { method: Method }>(
   target: Target<E>,
   body: unknown,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onUploadProgress?: HttpRequestConfig["onUploadProgress"]
 ): Promise<Wire<E>["result"]> => {
-  if (typeof window === "undefined") {
-    throw new RequestError("protocol");
-  }
+  assertOrigin(target.url);
 
   if (signal?.aborted) {
     throw new RequestError("cancelled");
   }
 
+  const data = encodeBody(target.endpoint, body);
   let response: HttpResponse;
 
   try {
     response = await http.getClient().request({
       method: target.method,
       url: target.url,
-      data: body,
+      data,
+      onUploadProgress,
       signal,
       headers:
-        body === undefined
+        data === undefined || data instanceof FormData
           ? { Accept: "application/json" }
           : { Accept: "application/json", "Content-Type": "application/json" },
     });
@@ -176,9 +266,9 @@ export function request<E extends QueryEndpoint>(
   options?: { signal?: AbortSignal }
 ): Promise<Wire<E>["result"]>;
 export function request<E extends MutationEndpoint>(
-  target: Target<E>,
-  ...args: undefined extends Wire<NoInfer<E>>["body"]
-    ? [body?: Wire<E>["body"]]
+  target: Target<E> & Narrow<E>,
+  ...args: [Wire<NoInfer<E>>["body"]] extends [undefined]
+    ? []
     : [body: Wire<NoInfer<E>>["body"]]
 ): Promise<Wire<E>["result"]>;
 export function request(

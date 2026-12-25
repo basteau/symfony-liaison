@@ -5,19 +5,17 @@ import { Link, router, usePage } from "@inertiajs/vue3";
 import { useQueryClient } from "@tanstack/vue-query";
 import { onMounted, onUnmounted, ref } from "vue";
 
-import { useSubmission, useAction, useTranslator } from "#liaison";
-import about from "#liaison/App/Controller/Projects/ProjectsController/about";
-import index from "#liaison/App/Controller/Projects/ProjectsController/index";
-import signOut from "#liaison/App/Controller/Projects/ProjectsController/signOut";
-import { useContext } from "#liaison/context";
+import { useRouter, useSubmission } from "#liaison";
+import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
+import { useTranslator } from "#liaison/translations";
 
-const projects = useAction(index);
-const aboutPage = useAction(about);
+const { route, absolute } = useRouter();
 const { trans } = useTranslator();
 const page = usePage();
-const session = useSubmission(useAction(signOut)());
+const session = useSubmission(route(Projects.signOut));
 const queries = useQueryClient();
-const login = `${useContext().routing.baseUrl}/login`;
+const login = new URL("login", absolute(Projects.signOut)).pathname;
+const hydrated = ref(false);
 let leaving = false;
 const expanded = ref(true);
 const notice = ref("");
@@ -57,6 +55,7 @@ const reportException = (event: GlobalEvent<"httpException">) => {
 };
 
 onMounted(() => {
+  hydrated.value = true;
   listeners.push(
     http.onError((failure) => {
       if (
@@ -97,7 +96,7 @@ onUnmounted(() => {
 <template>
   <div class="shell">
     <aside>
-      <Link :href="projects()" class="brand">
+      <Link :href="route(Projects.index)" class="brand">
         <span aria-hidden="true">L</span> Liaison
       </Link>
       <p v-if="page.props.viewer">
@@ -115,7 +114,7 @@ onUnmounted(() => {
       </button>
       <nav id="sections" v-show="expanded">
         <Link
-          :href="projects()"
+          :href="route(Projects.index)"
           :aria-current="
             page.component.startsWith('Projects/') ? 'page' : undefined
           "
@@ -123,13 +122,17 @@ onUnmounted(() => {
           {{ trans("ui.projects") }}
         </Link>
         <Link
-          :href="aboutPage()"
+          :href="route(Projects.about)"
           :aria-current="page.component === 'About' ? 'page' : undefined"
         >
           {{ trans("ui.about") }}
         </Link>
         <form v-if="page.props.viewer" @submit.prevent="logout">
-          <button type="submit" class="link" :disabled="session.processing">
+          <button
+            type="submit"
+            class="link"
+            :disabled="!hydrated || session.processing"
+          >
             {{ trans("ui.sign_out") }}
           </button>
         </form>

@@ -1,214 +1,218 @@
-/* oxlint-disable anti-slop/no-chained-type-assertions, anti-slop/no-runtime-typeof, promise/prefer-await-to-callbacks -- Internal type erasure bridges the generated DTO and Inertia store; getters and transforms are intentional public callbacks. */
-import type { FormDataKeys, FormDataValues } from "@inertiajs/core";
-import { config } from "@inertiajs/core";
-import { useForm as inertiaForm } from "@inertiajs/vue3";
-import type { InertiaFormProps } from "@inertiajs/vue3";
-import { cloneDeep, isEqual } from "es-toolkit";
-import {
-  computed,
-  getCurrentScope,
-  onScopeDispose,
-  reactive,
-  toRef,
-} from "vue";
+import { cloneDeepWith, isEqual } from "es-toolkit";
+import { computed, reactive, shallowRef, watch } from "vue";
+import type { ComponentPublicInstance } from "vue";
 
-import type { Endpoint } from "./endpoint.js";
+import type { Narrow, Target, Wire } from "./endpoint.js";
 import type { Validation } from "./json.js";
-import { createSubmission } from "./submission.js";
-import type {
-  FormBody as Body,
-  FormEndpoint,
-  FormTarget,
-  SubmissionFailure,
-  SubmissionOptions,
-  SubmissionResult,
-  SubmitArgs,
-} from "./submission.js";
+import { useSubmission } from "./submission.js";
+import type { FormEndpoint, VisitOptions } from "./submission.js";
 
-type Fields<E extends Endpoint, Initial> = Pick<
-  Body<E>,
-  Extract<keyof Initial, keyof Body<E>>
->;
+type Body<E extends FormEndpoint> = Exclude<Wire<E>["body"], undefined>;
 
-/** Methods return nothing: chaining would expose Inertia's unbound submit methods. */
-type State<T extends object, Input> = Pick<
-  InertiaFormProps<T>,
-  | "isDirty"
-  | "hasErrors"
-  | "progress"
-  | "wasSuccessful"
-  | "recentlySuccessful"
-  | "data"
-  | "cancel"
-> & {
-  readonly processing: boolean;
-  reset: (...fields: FormDataKeys<T>[]) => void;
-  clearErrors: (...fields: (keyof Validation<Input>)[]) => void;
-  resetAndClearErrors: (...fields: FormDataKeys<T>[]) => void;
-  setError: (errors: Validation<Input>) => void;
-  /** Without arguments, the current values become the defaults. */
-  defaults: {
-    (fields?: Partial<T>): void;
-    <K extends FormDataKeys<T>>(field: K, value: FormDataValues<T, K>): void;
-  };
-  /** Change the submitted body, for example to trim or combine fields. */
-  transform: (callback: (data: T) => Input) => void;
+type ObjectBody<T> = [T] extends [never]
+  ? never
+  : [T] extends [object]
+    ? Extract<T, readonly unknown[]> extends never
+      ? unknown
+      : never
+    : never;
+
+type Upload = File | null | File[];
+
+type FileKeys<T> = {
+  [K in keyof T]-?: Exclude<T[K], undefined> extends Upload
+    ? File | null extends T[K]
+      ? K
+      : File[] extends T[K]
+        ? K
+        : never
+    : never;
+}[keyof T] &
+  string;
+
+type Fields<T> = Omit<T, FileKeys<T>> & {
+  [K in FileKeys<T>]: T[K] extends File[] | undefined ? File[] : File | null;
 };
 
-type Bound<E extends FormEndpoint, T extends object> = T &
-  State<T, Body<E>> & {
-    errors: Validation<Body<E>>;
-    readonly failure: SubmissionFailure | undefined;
-    submit: (...args: SubmitArgs<E>) => Promise<SubmissionResult<E>>;
-    readonly bind: {
-      readonly action: string;
-      readonly method: "post";
-      readonly onSubmit: (event: Event) => void;
-    };
-  };
+type Initial<T> = Omit<T, FileKeys<T>> & Partial<Pick<Fields<T>, FileKeys<T>>>;
 
-type Reserved = keyof InertiaFormProps<object> | "failure" | "bind";
+// oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- Generated DTO values are opaque to the clone operation.
+const snapshot = (values: Record<string, unknown>) =>
+  cloneDeepWith(values, (value) =>
+    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- File is not available in every SSR runtime.
+    typeof File !== "undefined" && value instanceof File ? value : undefined
+  );
 
-export const useForm = <
-  E extends FormEndpoint,
-  Initial extends Body<NoInfer<E>>,
->(
-  target: FormTarget<E>,
-  initial: Initial &
-    Record<
-      | Extract<keyof Initial, Reserved>
-      | Exclude<keyof Initial, keyof Body<NoInfer<E>>>,
-      never
-    >
-): Bound<E, Fields<E, Initial>> => {
-  // SAFETY: Generated mapped body fields are form values; the signature rejects reserved and unknown keys.
-  const form = inertiaForm<object>(initial);
-
-  type Model = Fields<E, Initial>;
-
-  let transform: ((data: Model) => Body<E>) | undefined;
-  // SAFETY: Public overloads check defaults arguments; this only forwards them to the original store.
-  const setDefaults = form.defaults.bind(form) as (...args: unknown[]) => void;
-  let recent: ReturnType<typeof setTimeout> | undefined;
-  let defaultsVersion = 0;
-
-  if (getCurrentScope()) {
-    onScopeDispose(() => clearTimeout(recent));
+const files = (value: Upload) => {
+  if (Array.isArray(value)) {
+    return value;
   }
 
-  const defaults = (...args: unknown[]) => {
-    defaultsVersion += 1;
-    setDefaults(...args);
-  };
+  return value ? [value] : [];
+};
 
-  const submission = createSubmission<E>(target, {
-    success() {
-      form.clearErrors();
-      form.wasSuccessful = true;
-      form.recentlySuccessful = true;
-      recent = setTimeout(() => {
-        form.recentlySuccessful = false;
-      }, config.get("form.recentlySuccessfulDuration"));
-    },
-    invalid(errors) {
-      form.clearErrors();
-      form.setError(errors);
-    },
-  });
+const sameFiles = (left: File[], right: FileList | File[]) =>
+  left.length === right.length &&
+  left.every((file, index) => file === right[index]);
 
-  const submit = async (
-    options: SubmissionOptions<Body<E>> = {}
-  ): Promise<SubmissionResult<E>> => {
-    const version = defaultsVersion;
-    let submitted: Model | undefined;
+const bindFile = (
+  fields: Record<string, Upload>,
+  key: string,
+  multiple: boolean
+) => {
+  let input: HTMLInputElement | null = null;
 
-    const prepare = () => {
-      clearTimeout(recent);
-      form.progress = null;
-      form.wasSuccessful = false;
-      form.recentlySuccessful = false;
-
-      // SAFETY: Inertia data() returns exactly the seeded fields.
-      const draft = form.data() as Model;
-
-      // oxlint-disable-next-line unicorn/prefer-structured-clone -- Nested Vue proxies cannot be structured-cloned.
-      submitted = cloneDeep(draft);
-
-      if (transform) {
-        // oxlint-disable-next-line unicorn/prefer-structured-clone -- Isolate mutating transforms from both the reactive draft and reset values.
-        return transform(cloneDeep(draft));
-      }
-
-      // SAFETY: The seeded model includes every required input.
-      return submitted as Body<E>;
-    };
-
-    const result = await submission.send(prepare, {
-      ...options,
-      onProgress(progress) {
-        form.progress = progress ?? null;
-
-        return options.onProgress?.(progress);
-      },
-    });
-
-    if (!submission.processing) {
-      form.progress = null;
+  const sync = () => {
+    if (!input) {
+      return;
     }
 
-    if (result.kind === "success" && submitted && version === defaultsVersion) {
-      form.defaults(submitted);
-      form.isDirty = !isEqual(form.data(), submitted);
+    const selected = files(fields[key]);
+
+    if (sameFiles(selected, input.files ?? [])) {
+      return;
+    }
+
+    if (selected.length === 0) {
+      input.value = "";
+
+      return;
+    }
+
+    const transfer = new DataTransfer();
+
+    for (const file of selected) {
+      transfer.items.add(file);
+    }
+
+    input.files = transfer.files;
+  };
+
+  watch(() => fields[key], sync, { deep: true, flush: "post" });
+
+  return {
+    type: "file" as const,
+    name: multiple ? `${key}[]` : key,
+    multiple,
+    onChange(event: Event) {
+      // SAFETY: This binding is for a native file input.
+      const element = event.target as HTMLInputElement;
+      const selected = [...(element.files ?? [])];
+      fields[key] = multiple ? selected : (selected[0] ?? null);
+    },
+    ref(element: Element | ComponentPublicInstance | null) {
+      // SAFETY: Vue passes the bound native file input, or null at unmount.
+      input = element as HTMLInputElement | null;
+      sync();
+    },
+  };
+};
+
+export const useForm = <E extends FormEndpoint>(
+  target: Target<E> & Narrow<E> & ObjectBody<Body<E>>,
+  initial: Initial<Body<NoInfer<E>>>
+) => {
+  const submission = useSubmission<E>(target);
+  const uploads = Object.entries(target.endpoint.uploads ?? {});
+
+  const empty = Object.fromEntries(
+    uploads.map(([key, multiple]) => [key, multiple ? [] : null])
+  );
+
+  const fields = reactive(snapshot({ ...initial }));
+
+  for (const [key, multiple] of uploads) {
+    fields[key] ??= multiple ? [] : null;
+  }
+
+  const baseline = shallowRef(snapshot({ ...fields, ...empty }));
+  const dirty = computed(() => !isEqual(fields, baseline.value));
+  const errors = shallowRef<Validation<Body<E>>>({});
+  // SAFETY: Generated upload metadata lists only the top-level file fields.
+  const selections = fields as Record<string, Upload>;
+
+  const bindings = Object.fromEntries(
+    uploads.map(([key, multiple]) => [key, bindFile(selections, key, multiple)])
+  );
+
+  const submit = async (
+    ...args: E["kind"] extends "redirect" ? [options?: VisitOptions] : []
+  ) => {
+    const previous = baseline.value;
+    const sent = snapshot(fields);
+    const payload = [sent, ...args];
+
+    // SAFETY: ObjectBody requires a mapped payload and args matches its transport.
+    const result = await submission.send(
+      ...(payload as Parameters<typeof submission.send>)
+    );
+
+    if (result.kind === "invalid") {
+      errors.value = Object.fromEntries(
+        Object.entries(result.errors).map(([path, messages]) => [
+          path,
+          Array.isArray(messages) ? messages[0] : messages,
+        ])
+      );
+    } else if (result.kind === "success") {
+      errors.value = {};
+
+      if (baseline.value === previous) {
+        baseline.value = snapshot({ ...sent, ...empty });
+      }
+
+      for (const [key, multiple] of uploads) {
+        // SAFETY: The snapshot has the same upload keys as the live draft.
+        if (sameFiles(files(selections[key]), files(sent[key] as Upload))) {
+          selections[key] = multiple ? [] : null;
+        }
+      }
     }
 
     return result;
   };
 
-  const view = {
-    ...Object.fromEntries(
-      Object.keys(initial).map((key) => [
-        key,
-        // SAFETY: Inertia initializes each own key in the supplied data on its reactive form.
-        toRef(form, key as keyof typeof form),
-      ])
-    ),
-    isDirty: toRef(form, "isDirty"),
-    hasErrors: toRef(form, "hasErrors"),
-    processing: computed(() => submission.processing),
-    progress: toRef(form, "progress"),
-    wasSuccessful: toRef(form, "wasSuccessful"),
-    recentlySuccessful: toRef(form, "recentlySuccessful"),
-    errors: toRef(form, "errors"),
-    failure: computed(() => submission.failure),
-    data: form.data.bind(form),
-    reset(...fields: FormDataKeys<object>[]) {
-      form.reset(...fields);
+  return {
+    // SAFETY: The initial values supply all required fields except uploads, initialized above.
+    fields: fields as Fields<Body<E>>,
+    file: (key: FileKeys<Body<E>>) => bindings[key],
+    get isDirty() {
+      return dirty.value;
     },
-    clearErrors(...fields: FormDataKeys<object>[]) {
-      form.clearErrors(...fields);
+    get errors() {
+      return errors.value;
     },
-    resetAndClearErrors(...fields: FormDataKeys<object>[]) {
-      form.resetAndClearErrors(...fields);
+    clearErrors(...paths: (keyof Validation<Body<E>>)[]) {
+      const remaining = { ...errors.value };
+
+      for (const path of paths) {
+        Reflect.deleteProperty(remaining, path);
+      }
+
+      errors.value = paths.length ? remaining : {};
     },
-    setError(errors: Validation<Body<E>>) {
-      form.setError(errors);
+    defaults() {
+      baseline.value = snapshot({ ...fields, ...empty });
     },
-    defaults,
-    transform(callback: typeof transform) {
-      transform = callback;
+    reset() {
+      for (const key of Object.keys(fields)) {
+        if (!Object.hasOwn(baseline.value, key)) {
+          Reflect.deleteProperty(fields, key);
+        }
+      }
+
+      Object.assign(fields, snapshot(baseline.value));
+    },
+    submit,
+    get processing() {
+      return submission.processing;
+    },
+    get progress() {
+      return submission.progress;
+    },
+    get failure() {
+      return submission.failure;
     },
     cancel: submission.cancel,
-    submit,
-    bind: computed(() => ({
-      action: (typeof target === "function" ? target() : target).url,
-      method: "post" as const,
-      onSubmit(event: Event) {
-        event.preventDefault();
-        void submit();
-      },
-    })),
   };
-
-  // SAFETY: The reactive view unwraps refs to the original form; only seeded fields are exposed.
-  return reactive(view) as unknown as Bound<E, Fields<E, Initial>>;
 };

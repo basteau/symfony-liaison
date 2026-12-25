@@ -74,6 +74,22 @@ final class TypeScript
         return (new WireType($this, $module, $input, $report))->of($type);
     }
 
+    /** @param class-string $name
+     * @param list<string> $other
+     */
+    public function checkInputRoots(string $name, array $other, string $route): void
+    {
+        if (!$other) {
+            return;
+        }
+        foreach ($this->fields->input(new ReflectionClass($name)) as $field => $member) {
+            $wire = $this->names->normalize($field, $name, 'json');
+            if (in_array($wire, $other, true)) {
+                $this->problems[] = "$route: $name::\$$field conflicts with '$wire'. Use distinct input field names.";
+            }
+        }
+    }
+
     /** @param class-string $name */
     public function dto(string $name, ?TypeModule $from = null, bool $input = false): string
     {
@@ -84,6 +100,9 @@ final class TypeScript
         TypeModule::checkExport($export, $class->name);
         $alias = $from?->reference($path, $export) ?? $export;
         if (isset($this->declarations[$path][$export])) {
+            if ($input && $this->declarations[$path][$export] === '') {
+                $this->problems[] = "$name: Recursive input. Use a finite request DTO for validation paths.";
+            }
             return $alias;
         }
         // Reserve both the module and its export before following recursive references.
@@ -121,8 +140,8 @@ final class TypeScript
                 continue;
             }
             $wire = $this->names->normalize($name, $class->name, 'json');
-            if ($input && $wire === '_form') {
-                $this->problems[] = "$file: {$class->name} reserves _form for validation errors. Rename that field.";
+            if ($input && in_array($wire, ['_form', '_payload'], true)) {
+                $this->problems[] = "$file: {$class->name} reserves $wire for liaison. Rename that field.";
             }
             if (isset($fields[$wire])) {
                 $this->problems[] = "$file: {$class->name} has multiple properties serialized as '$wire'.";

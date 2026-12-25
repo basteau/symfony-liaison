@@ -92,13 +92,13 @@ const endpoint: Endpoint<
   undefined,
   { name: string; cover?: File | null; members?: { email: string }[] },
   undefined,
-  "form",
+  "redirect",
   "post",
   false
 > = {
   name: "save",
   method: "post",
-  capability: "form",
+  kind: "redirect",
   variables: [],
   localized: false,
   routes: {},
@@ -117,7 +117,7 @@ const mutation = <Body = { name: string }, Result = { id: number }>(
   Endpoint<undefined, undefined, Body, Result, "mutation", "post", false>
 > => ({
   ...target(url),
-  endpoint: { ...endpoint, capability: "mutation", __types: undefined },
+  endpoint: { ...endpoint, kind: "mutation", __types: undefined },
 });
 
 const page = (
@@ -172,7 +172,7 @@ const server = createServer(async (request, response) => {
   }
 
   if (url.pathname === "/http") {
-    response.writeHead(403);
+    response.writeHead(403, { "X-Denial": "permission" });
     response.end("Forbidden");
 
     return;
@@ -344,13 +344,10 @@ describe("headless form submission using real Inertia", () => {
     vi.unstubAllGlobals();
   });
 
-  it("awaits redirects and preserves the installed CSRF/page hook and caller headers", async () => {
+  it("awaits redirects and preserves the installed CSRF/page hook", async () => {
     const submission = useSubmission(target());
 
-    const pending = submission.send(
-      { name: "Valid" },
-      { headers: { "X-App": "custom" } }
-    );
+    const pending = submission.send({ name: "Valid" }, { replace: true });
 
     expect(submission.processing).toBeTruthy();
     await expect(pending).resolves.toStrictEqual({ kind: "success" });
@@ -358,7 +355,6 @@ describe("headless form submission using real Inertia", () => {
     expect(requests[0].headers).toMatchObject({
       "x-csrf-token": "csrf-marker",
       "x-liaison-page": "/edit",
-      "x-app": "custom",
       "x-inertia": "true",
     });
     expect(JSON.parse(requests[0].body)).toStrictEqual({ name: "Valid" });
@@ -413,11 +409,18 @@ describe("headless form submission using real Inertia", () => {
     url.value = `${origin}/http`;
     await expect(pending).resolves.toStrictEqual({ kind: "cancelled" });
     const failure = { category: "http", status: 403 };
-    await expect(submission.send({ name: "second" })).resolves.toStrictEqual({
+    await expect(submission.send({ name: "second" })).resolves.toMatchObject({
       kind: "failure",
       failure,
     });
-    expect(submission.failure).toStrictEqual(failure);
+    expect(submission.failure).toMatchObject(failure);
+
+    if (submission.failure?.category !== "http") {
+      throw new Error("Expected an HTTP failure");
+    }
+
+    expect(submission.failure.headers.get("X-Denial")).toBe("permission");
+
     url.value = `${origin}/slow`;
     const last = submission.send({ name: "last" });
     expect(submission.failure).toBeUndefined();
@@ -443,7 +446,7 @@ describe("headless form submission using real Inertia", () => {
     expect(form.draft.isSubmitting).toBeTruthy();
     await saved;
     expect(form.draft.isSubmitting).toBeFalsy();
-    expect(JSON.parse(requests[0].body)).toStrictEqual({ name: "Oak" });
+    expect(requests[0].body).toContain('name="_payload"\r\n\r\n{"name":"Oak"}');
     expect(form.field()).toStrictEqual(["Taken"]);
     expect(form.root()).toStrictEqual(["Invalid", "Check form"]);
   });
@@ -484,11 +487,11 @@ describe("headless form submission using real Inertia", () => {
 
     for (const [url, status, category] of cases) {
       const submission = useSubmission(target(url));
-      await expect(submission.send({ name: "draft" })).resolves.toStrictEqual({
+      await expect(submission.send({ name: "draft" })).resolves.toMatchObject({
         kind: "failure",
         failure: { status, category },
       });
-      expect(submission.failure).toStrictEqual({ status, category });
+      expect(submission.failure).toMatchObject({ status, category });
       expect(submission.processing).toBeFalsy();
     }
 
@@ -505,13 +508,10 @@ describe("headless form submission using real Inertia", () => {
     expect(submission.processing).toBeFalsy();
   });
 
-  it("settles local and global before vetoes without issuing a request", async ({
+  it("settles global before vetoes without issuing a request", async ({
     onTestFinished,
   }) => {
     const submission = useSubmission(target());
-    await expect(
-      submission.send({ name: "draft" }, { onBefore: () => false })
-    ).resolves.toStrictEqual({ kind: "cancelled" });
     onTestFinished(router.on("before", () => false));
     await expect(submission.send({ name: "draft" })).resolves.toStrictEqual({
       kind: "cancelled",
@@ -522,8 +522,7 @@ describe("headless form submission using real Inertia", () => {
 
   it("refuses a duplicate, settles cancellation and permits a fresh send", async () => {
     const submission = useSubmission(target("/slow"));
-    const onCancel = vi.fn<() => void>();
-    const pending = submission.send({ name: "first" }, { onCancel });
+    const pending = submission.send({ name: "first" });
     await until(() => held.length > 0);
     await expect(submission.send({ name: "different" })).resolves.toStrictEqual(
       { kind: "cancelled" }
@@ -531,7 +530,6 @@ describe("headless form submission using real Inertia", () => {
     expect(requests).toHaveLength(1);
     submission.cancel();
     await expect(pending).resolves.toStrictEqual({ kind: "cancelled" });
-    expect(onCancel).toHaveBeenCalledOnce();
     expect(submission.processing).toBeFalsy();
     const next = submission.send({ name: "next" });
     await until(() => held.length === 2);
@@ -567,7 +565,11 @@ describe("headless form submission using real Inertia", () => {
   });
 
   it("supports real multipart files without setting a multipart boundary itself", async () => {
-    const submission = useSubmission(target());
+    const submission = useSubmission({
+      ...target(),
+      endpoint: { ...endpoint, uploads: { cover: false } },
+    });
+
     await expect(
       submission.send({
         name: "Upload",
@@ -579,9 +581,47 @@ describe("headless form submission using real Inertia", () => {
     );
     expect(requests[0].body).toContain('filename="cover.txt"');
     expect(requests[0].body).toContain("cover bytes");
+    expect(requests[0].body).toContain(
+      'name="_payload"\r\n\r\n{"name":"Upload"}'
+    );
   });
 
-  it("enforces same-action getters and catches preparation callback exceptions", async () => {
+  it("keeps JSON values and repeated uploads separate on mutations", async () => {
+    const upload = mutation<{
+      active: boolean;
+      note: string | null;
+      tags: string[];
+      attachments: File[];
+    }>(`${origin}/json`);
+
+    const submission = useSubmission({
+      ...upload,
+      endpoint: { ...upload.endpoint, uploads: { attachments: true } },
+    });
+
+    await expect(
+      submission.send({
+        active: false,
+        note: null,
+        tags: [],
+        attachments: [new File(["one"], "a.txt"), new File(["two"], "b.txt")],
+      })
+    ).resolves.toStrictEqual({ kind: "success", data: { id: 42 } });
+    const [{ body, headers }] = requests;
+
+    const data = await new Response(body, {
+      headers: { "Content-Type": String(headers["content-type"]) },
+    }).formData();
+
+    expect([...data.keys()]).toStrictEqual([
+      "attachments[0]",
+      "attachments[1]",
+      "_payload",
+    ]);
+    expect(data.get("_payload")).toBe('{"active":false,"note":null,"tags":[]}');
+  });
+
+  it("enforces same-action getters and releases failed attempts", async () => {
     const other = ref(false);
 
     const submission = useSubmission(() => ({
@@ -595,36 +635,7 @@ describe("headless form submission using real Inertia", () => {
       failure: { category: "preparation" },
     });
     other.value = false;
-    await expect(
-      submission.send(
-        { name: "draft" },
-        {
-          onBefore() {
-            throw new Error("bad callback");
-          },
-        }
-      )
-    ).resolves.toMatchObject({
-      kind: "failure",
-      failure: { category: "preparation" },
-    });
     expect(requests).toHaveLength(0);
-  });
-
-  it("settles a rejected success callback as a failure and permits another send", async () => {
-    const submission = useSubmission(target());
-
-    const pending = submission.send(
-      { name: "draft" },
-      {
-        onSuccess: () => Promise.reject(new Error("callback failed")),
-      }
-    );
-
-    await expect(pending).resolves.toStrictEqual({
-      kind: "failure",
-      failure: { category: "preparation", status: null },
-    });
     expect(submission.processing).toBeFalsy();
     await expect(submission.send({ name: "next" })).resolves.toStrictEqual({
       kind: "success",
@@ -674,10 +685,9 @@ describe("headless form submission using real Inertia", () => {
       json.send();
       // @ts-expect-error Bodyless commands take no placeholder payload.
       useSubmission(mutation<undefined>("/command")).send({});
-      // @ts-expect-error Bulk arrays are not form bodies.
-      useSubmission(mutation<{ name: string }[]>("/bulk"));
-      // @ts-expect-error Scalar writes are not form bodies.
-      useSubmission(mutation<string>("/scalar"));
+      await useSubmission(mutation<{ name: string }[]>("/bulk")).send([]);
+      // @ts-expect-error Callbacks do not belong in visit options.
+      submission.send({ name: "ok" }, { onSuccess: () => {} });
       // @ts-expect-error Instant visits are deliberately excluded.
       submission.send({ name: "ok" }, { component: "Other" });
       // @ts-expect-error Processing is readonly.
@@ -689,7 +699,7 @@ describe("headless form submission using real Inertia", () => {
           undefined,
           { members: { email: string }[] },
           undefined,
-          "form",
+          "redirect",
           "post",
           false
         >
@@ -698,17 +708,16 @@ describe("headless form submission using real Inertia", () => {
         endpoint: { ...endpoint, __types: undefined },
       };
 
-      useSubmission(nested).send(
-        { members: [] },
-        {
-          onError(errors) {
-            const message: string | undefined = errors["members.0.email"];
-            void message;
-            // @ts-expect-error Unknown error key.
-            void errors.typo;
-          },
-        }
-      );
+      const nestedResult = await useSubmission(nested).send({ members: [] });
+
+      if (nestedResult.kind === "invalid") {
+        const message: string | undefined =
+          nestedResult.errors["members.0.email"];
+
+        void message;
+        // @ts-expect-error Unknown error key.
+        void nestedResult.errors.typo;
+      }
     };
 
     expect(check).toBeTypeOf("function");

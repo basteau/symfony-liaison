@@ -10,6 +10,7 @@ use Basteau\Liaison\Runtime\AssetVersion;
 use Basteau\Liaison\Runtime\DocumentRenderer;
 use Basteau\Liaison\Runtime\ErrorPageSubscriber;
 use Basteau\Liaison\Runtime\LiaisonSubscriber;
+use Basteau\Liaison\Runtime\MultipartPayload;
 use Basteau\Liaison\Runtime\SsrRenderer;
 use Basteau\Liaison\Runtime\ValidationSubscriber;
 use Basteau\Liaison\Runtime\VisitSubscriber;
@@ -185,6 +186,7 @@ final class LiaisonBundle extends AbstractBundle
                 $csrfId,
             ])
             ->tag('kernel.event_subscriber');
+        $services->set(MultipartPayload::class)->tag('serializer.normalizer', ['priority' => 1000]);
         $services->set(VisitSubscriber::class)->tag('kernel.event_subscriber');
         $services
             ->set(ValidationSubscriber::class)
