@@ -1,6 +1,8 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## 0.8.0 (2026-12-25)
+
+This pre-1.0 release changes the generated imports, routing and form APIs. It is intended for testing in real applications.
 
 - Generate static controller endpoints. `useRouter()` and `createRouter(getContext)` provide `route` for typed targets and `absolute` for URL strings. Query keys include the requested locale; `queryPrefix(endpoint)` matches every variant.
 - Map scalar query parameters on reads and writes. Require mapped write bodies and support JSON lists in `request()` and `useSubmission()`.

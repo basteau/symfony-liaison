@@ -4,11 +4,11 @@ These steps assume a Symfony `^7.4` or `^8.2` app with attribute routes, PHP `^8
 
 ## Install the bundle
 
-These commands target the v1 release. Give Composer read access to the private repository locally and in CI. Keep credentials outside the project, for example in Composer's global auth file or a masked `COMPOSER_AUTH` secret.
+Give Composer read access to the private repository locally and in CI. Keep credentials outside the project, for example in Composer's global auth file or a masked `COMPOSER_AUTH` secret.
 
 ```sh
 composer config repositories.liaison vcs https://github.com/basteau/symfony-liaison
-composer require 'basteau/symfony-liaison:^1.0'
+composer require 'basteau/symfony-liaison:^0.8'
 composer require --dev 'phpstan/phpstan:^2.4.1'
 ```
 
