@@ -111,8 +111,15 @@ final class TypeScript
     private function fields(ReflectionClass $class, TypeModule $module, bool $input): string
     {
         $fields = [];
+        $unsupported = false;
         $file = Path::makeRelative((string) $class->getFileName(), $this->projectDir);
         foreach ($input ? $this->fields->input($class) : $this->fields->output($class) as $name => $member) {
+            $problem = $this->fields->problem($class, $name, $input);
+            if ($problem !== null) {
+                $this->problems[] = "$file: {$class->name}::\$$name: $problem";
+                $unsupported = true;
+                continue;
+            }
             $wire = $this->names->normalize($name, $class->name, 'json');
             if ($input && $wire === '_form') {
                 $this->problems[] = "$file: {$class->name} reserves _form for validation errors. Rename that field.";
@@ -125,6 +132,9 @@ final class TypeScript
                 $this->member($member, $module, $input),
                 $input && DtoFields::isOptional($class, $name),
             );
+        }
+        if ($unsupported) {
+            return 'unknown';
         }
         if (!$fields || $class->isEnum()) {
             $this->problems[] =

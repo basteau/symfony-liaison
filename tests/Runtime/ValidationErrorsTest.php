@@ -9,6 +9,7 @@ use Basteau\Liaison\Runtime\ValidationErrors;
 use PHPUnit\Framework\TestCase;
 use ReflectionFunction;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Attribute\MapUploadedFile;
 use Symfony\Component\Serializer\Attribute\SerializedName;
@@ -46,12 +47,17 @@ final class ValidationErrorsTest extends TestCase
             ],
             ValidationErrors::messages($failure, $names),
         );
+        $input = MappedInput::forController(new ReflectionFunction(static function (
+            #[MapQueryString(key: 'filter')]
+            ValidationTeam $team,
+        ): void {}), 'GET');
+        self::assertInstanceOf(MappedInput::class, $input);
         self::assertSame(
             [
                 'filter.members.0.email' => 'Required',
                 '_form' => 'Invalid team',
             ],
-            ValidationErrors::messages($failure, $names, 'filter'),
+            ValidationErrors::messages($failure, $names, $input),
         );
     }
 
@@ -124,15 +130,20 @@ final class ValidationErrorsTest extends TestCase
             #[MapRequestPayload]
             ValidationTeam $input,
             #[MapUploadedFile(name: 'profilePhoto')]
-            ?UploadedFile $photo,
+            ?UploadedFile $leader,
         ): void {}), 'POST');
         self::assertInstanceOf(MappedInput::class, $input);
-        $failure = new ValidationFailedException(null, new ConstraintViolationList([
-            new ConstraintViolation('Choose an image', null, [], null, 'photo', null),
-        ]));
+        $errors = new ConstraintViolationList([
+            new ConstraintViolation('Required', null, [], null, 'leader', null),
+        ]);
+        $failure = new ValidationFailedException(new UploadedFile(__FILE__, 'file', test: true), $errors);
         self::assertSame(
-            ['profilePhoto' => 'Choose an image'],
+            ['profilePhoto' => 'Required'],
             ValidationErrors::messages($failure, new CamelCaseToSnakeCaseNameConverter(), input: $input),
+        );
+        self::assertSame(
+            ['leader' => 'Required'],
+            ValidationErrors::messages(new ValidationFailedException(new ValidationTeam(), $errors), null, $input),
         );
     }
 }

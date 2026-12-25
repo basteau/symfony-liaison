@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Basteau\Liaison\Generation;
 
 use BackedEnum;
-use LogicException;
 use ReflectionNamedType;
 use ReflectionParameter;
 
@@ -22,7 +21,6 @@ final class EndpointTypes
     ): string {
         $controller = $family->controller;
         $verb = $transport->verb;
-        $name = $family->name;
         $query = $body = 'undefined';
         $mapping = $transport->input;
         if ($mapping?->query) {
@@ -40,7 +38,7 @@ final class EndpointTypes
             }
         }
         if ($mapping?->files) {
-            $files = self::files($mapping->files, $name);
+            $files = self::files($mapping->files);
             $body = $body === 'undefined' ? $files : "$body & $files";
         }
         $result = 'undefined';
@@ -79,16 +77,10 @@ final class EndpointTypes
     }
 
     /** @param non-empty-array<string, ReflectionParameter> $files */
-    private static function files(array $files, string $route): string
+    private static function files(array $files): string
     {
         $fields = [];
         foreach ($files as $field => $parameter) {
-            if ($field !== $parameter->name) {
-                // Symfony reports violations under the argument name.
-                throw new LogicException(
-                    "$route: rename \${$parameter->name} to match the upload field '$field', so its errors reach the form.",
-                );
-            }
             $many = $parameter->isVariadic() || (string) $parameter->getType() === 'array';
             // A form starts without a file, so null is always allowed.
             $fields[] = TypeModule::field(

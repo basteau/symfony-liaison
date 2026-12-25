@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Basteau\Liaison\Generation;
 
+use Basteau\Liaison\Runtime\MappingAttribute;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionParameter;
@@ -22,6 +23,22 @@ final readonly class DtoFields
         private ClassMetadataFactoryInterface $metadata,
         private ReflectionExtractor $extractor = new ReflectionExtractor(),
     ) {}
+
+    /** @param ReflectionClass<object> $class */
+    public function problem(ReflectionClass $class, string $name, bool $input): ?string
+    {
+        $field = $this->metadata->getMetadataFor($class->name)->getAttributesMetadata()[$name] ?? null;
+        if ($field === null) {
+            return null;
+        }
+        if ($field->getSerializedPath() !== null) {
+            return 'SerializedPath is not supported. Use a nested DTO instead.';
+        }
+
+        return MappingAttribute::contextProblem(
+            $input ? $field->getDenormalizationContextForGroups([]) : $field->getNormalizationContextForGroups([]),
+        );
+    }
 
     /**
      * @param ReflectionClass<object> $class

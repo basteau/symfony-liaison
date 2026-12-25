@@ -32,18 +32,27 @@ final class MappingAttribute
             return null;
         }
         if (count($attributes) !== 1) {
-            return "Ambiguous mapped inputs on \${$parameter->name}.";
+            return 'Use only one mapping attribute.';
         }
         $map = $attributes[0]->newInstance();
         if ($get !== ($map instanceof MapQueryParameter || $map instanceof MapQueryString)) {
             return 'Map queries on GET and payloads or uploads on writes.';
         }
+        $resolver = $map instanceof MapQueryParameter
+            ? QueryParameterValueResolver::class
+            : RequestPayloadValueResolver::class;
+        if ($map->resolver !== $resolver) {
+            return 'Custom input resolvers have no inferred wire type. Use the default Symfony resolver.';
+        }
         if ($map instanceof MapQueryParameter) {
             if (!self::supportsQuery($map, $parameter)) {
-                return 'MapQueryParameter requires a scalar or backed enum without custom filters or resolvers.';
+                return 'MapQueryParameter requires a scalar or backed enum without custom filters.';
             }
-        } elseif ($map->resolver !== RequestPayloadValueResolver::class) {
-            return 'Custom input resolvers have no inferred wire type.';
+        } elseif (
+            !$map instanceof MapUploadedFile
+            && ($problem = self::contextProblem($map->serializationContext)) !== null
+        ) {
+            return $problem;
         }
         $key = match (true) {
             $map instanceof MapQueryString => $map->key,
@@ -58,13 +67,34 @@ final class MappingAttribute
         return $map;
     }
 
+    public static function contextProblem(array $context): ?string
+    {
+        foreach ([
+            'groups',
+            'ignored_groups',
+            'attributes',
+            'ignored_attributes',
+            'callbacks',
+            'default_constructor_arguments',
+            'require_all_properties',
+            'skip_null_values',
+            'enable_max_depth',
+        ] as $option) {
+            $value = $context[$option] ?? null;
+            if ($option === 'attributes' ? $value !== null : (bool) $value) {
+                return "Serializer context '$option' can change the wire shape. Use a dedicated DTO instead.";
+            }
+        }
+
+        return null;
+    }
+
     private static function supportsQuery(MapQueryParameter $map, ReflectionParameter $parameter): bool
     {
         $type = $parameter->getType();
 
         return (
-            $map->resolver === QueryParameterValueResolver::class
-            && $map->filter === null
+            $map->filter === null
             && !$map->flags
             && !$map->options
             && !$parameter->isVariadic()

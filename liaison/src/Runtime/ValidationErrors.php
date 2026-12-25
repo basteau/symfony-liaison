@@ -22,24 +22,25 @@ final class ValidationErrors
     public static function messages(
         ValidationFailedException $failure,
         ?NameConverterInterface $names,
-        ?string $key = null,
         ?MappedInput $input = null,
     ): array {
         $messages = [];
-        $type = $input?->type();
+        $value = $failure->getValue();
+        // An upload argument can have the same PHP name as a field on the payload DTO.
+        $upload = $value instanceof File || is_array($value) && reset($value) instanceof File;
+        $files = $upload ? $input?->files ?? [] : [];
+        $type = $upload ? null : $input?->type();
         foreach ($failure->getViolations() as $violation) {
             $path = $violation->getPropertyPath();
-            $file = false;
-            foreach ($input?->files ?? [] as $name => $parameter) {
+            foreach ($files as $name => $parameter) {
                 if ($path === $parameter->name || str_starts_with($path, $parameter->name . '[')) {
                     $path = $name . substr($path, strlen($parameter->name));
-                    $file = true;
                     break;
                 }
             }
-            $field = self::field($path, $failure->getValue(), $names, $file ? null : $type);
-            if ($key !== null && $field !== '_form') {
-                $field = $key . '.' . $field;
+            $field = self::field($path, $value, $names, $type);
+            if ($input?->key !== null && $field !== '_form') {
+                $field = $input->key . '.' . $field;
             }
             $messages[$field] ??= (string) $violation->getMessage();
         }

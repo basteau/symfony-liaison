@@ -47,8 +47,8 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
         }
 
         $input = MappedInput::forController($event->getControllerReflector(), $request->getMethod());
-        if ($input instanceof MappedInput) {
-            $request->attributes->set('_liaison.input', $input->key);
+        if ($input instanceof MappedInput && $input->validationStatuses !== []) {
+            $request->attributes->set('_liaison.input', $input);
         }
     }
 

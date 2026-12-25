@@ -288,8 +288,8 @@ final class Gallery
     public function upload(
         #[MapRequestPayload]
         Draft $draft,
-        #[MapUploadedFile]
-        ?UploadedFile $photo,
+        #[MapUploadedFile(name: 'photo')]
+        ?UploadedFile $cover,
         #[MapUploadedFile]
         array $pages,
     ): RedirectResponse {
