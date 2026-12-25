@@ -17,7 +17,7 @@
     "build": "pnpm run generate && vite build",
     "build:ssr": "vite build --ssr frontend/ssr.ts --outDir var/ssr",
     "ssr": "node var/ssr/ssr.js",
-    "typecheck": "vue-tsc --noEmit",
+    "typecheck": "pnpm run generate && vue-tsc --noEmit",
     "test:browser": "pnpm run build:ssr && php bin/console cache:clear --env=browser --no-debug && vitest run --dir tests/browser"
   },
   "dependencies": {

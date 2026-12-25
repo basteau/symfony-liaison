@@ -17,7 +17,7 @@
     "test:http": "cd fixtures/app && vendor/bin/phpunit --order-by defects --fail-on-empty-test-suite",
     "test:vue": "vitest run --dir tests/vue",
     "suite:php": "pnpm run test:php && pnpm run test:http",
-    "suite:vue": "pnpm --dir fixtures/app run typecheck && pnpm run test:vue",
+    "suite:vue": "pnpm --dir fixtures/app exec vue-tsc --noEmit && pnpm --dir fixtures/app exec tsc -p tsconfig.tests.json && pnpm run test:vue",
     "check:php": "pnpm run lint:php && pnpm run suite:php",
     "check:vue": "pnpm run lint:vue && pnpm run build && pnpm run suite:vue",
     "check": "pnpm run lint && pnpm run build && pnpm run '/^suite:(php|vue)$/'",

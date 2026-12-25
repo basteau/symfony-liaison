@@ -68,12 +68,11 @@ describe("page prop diagnostics", () => {
 
     onTestFinished(() => warn.mockRestore());
 
-    const component = defineComponent({
-      props: {
-        project: { type: Object, required: true },
-        activity: { type: Object, default: undefined },
-      },
-    });
+    const component = pageComponent();
+    component.props = {
+      project: { type: Object, required: true },
+      activity: { type: Object, default: undefined },
+    };
 
     const page = await preparePage(
       {
