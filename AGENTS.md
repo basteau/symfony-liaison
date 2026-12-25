@@ -1,3 +1,5 @@
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing code or docs. It names the sources to edit, the writing rules and the checks to run.
+
 # Commits
 
 - Follow the [emoji-prefixed conventional commit format](CONTRIBUTING.md#commit-messages).
