@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.10.0 (2026-12-25)
+
+This release changes the frontend API and supports React and Svelte alongside Vue.
+
+- Choose a framework with `liaison:install vue`, `react` or `svelte`. Each starter uses inertia's own adapter and `createInertiaApp()`; liaison supplies `resolve`.
+- Call endpoints directly: `Projects.show({ id })` returns the URL and method, and `Projects.show.absolute({ id })` returns the full URL. Calls work anywhere after the page starts, not only in Vue setup.
+- Import `trans` from `#liaison/translations` and bind another domain with `trans.inDomain('validators')`.
+- Type checking compares every page component with the props Symfony renders and names the page that disagrees.
+- Pass the framework's render function to `serve(app, render)`. `liaison:doctor` compares the client builds without rendering a page.
+- Import `usePoll` from inertia. Set `background: 'pause'` and `mode: 'rest'` to wait for each response and stop in a hidden tab.
+- Generate contracts in large codebases. Page inference no longer stops at 512 MB or fails on phpstan findings that have nothing to do with page props.
+- Allow `phpdocumentor/reflection-docblock` 5.6 as well as 6.
+
 ## 0.9.2 (2026-12-25)
 
 - Keep existing twig layouts intact during installation. The vite plugin still builds liaison assets without requiring the PHP reprise bundle.
