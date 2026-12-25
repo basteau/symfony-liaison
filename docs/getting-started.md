@@ -8,7 +8,7 @@ Give Composer read access to the private repository locally and in CI. Keep cred
 
 ```sh
 composer config repositories.liaison vcs https://github.com/basteau/symfony-liaison
-composer require 'basteau/symfony-liaison:^0.4.0'
+composer require 'basteau/symfony-liaison:^0.5.0'
 composer require --dev 'phpstan/phpstan:^2.4.1'
 ```
 
@@ -24,7 +24,7 @@ Check that TwigBundle and Symfony's serializer, property info and validation are
 
 ## Create the frontend
 
-The defaults use `frontend/` for source and `public/liaison/` for assets. [Choose other roots](integration.md#project-layout) before installing if those paths are taken.
+The defaults use `frontend/` for source and `public/liaison/` for assets. [Choose other roots](integration.md#project-layout) before installing if those paths are taken. To keep one existing root vite build, [integrate the plugin manually](integration.md#existing-vite-projects) instead of running the installer.
 
 ```sh
 php bin/console liaison:install
@@ -82,6 +82,8 @@ Open [the Symfony URL](http://127.0.0.1:8000/liaison-demo). Expect **Hello, Ada!
 ## Daily workflow
 
 Keep Symfony running. In another terminal run `pnpm --dir frontend run dev` and refresh the Symfony URL. Vite starts after generation and watches for contract changes. Run `pnpm --dir frontend run typecheck` to regenerate and check without bundling. Rebuild when switching back to static assets.
+
+If a contract fails, `php bin/console liaison:generate` exits nonzero and keeps the last successful output. Fix the reported source and rerun the command. A running vite server retries on save. Use the same build script in CI so old files cannot mask a broken export. After deployment, run `APP_ENV=prod php bin/console liaison:doctor` to check the client manifest and any globally enabled renderer.
 
 Commit the app source, configuration and lockfiles. Ignore `/public/liaison/` and the frontend's `generated/`, `dist/` and `node_modules/`. Never edit generated files.
 

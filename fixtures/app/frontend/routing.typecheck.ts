@@ -14,6 +14,7 @@ import { useRouter } from "#liaison-runtime";
 import type { Endpoint } from "#liaison-runtime";
 import { useProjects } from "#liaison/App/Controller/Projects/ProjectsController";
 import * as colada from "#liaison/colada";
+import type { Props } from "#liaison/pages/Projects/Show";
 import * as tanstack from "#liaison/tanstack";
 
 declare const defaultRoute: Endpoint<
@@ -85,8 +86,10 @@ export const routingContract = () => {
   const page: ResponseOf<typeof target> = {
     project: { id: "42", name: "Oak" },
     cover: null,
-  };
+  } satisfies Props;
 
+  // @ts-expect-error A numeric fixture ID would disagree with the server.
+  void ({ ...page, project: { id: 42, name: "Oak" } } satisfies Props);
   // @ts-expect-error Deferred activity can be missing on mount.
   void page.activity.items;
   Projects.index();

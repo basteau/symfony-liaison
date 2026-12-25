@@ -19,7 +19,7 @@ defineProps<Props>()
 
 The `basteau/symfony-liaison` Composer package supplies the bundle, generator and frontend runtime. You own the Vue app. Generated controller functions build typed destinations for Inertia links, redirect forms and JSON requests.
 
-**[Install and render your first page](docs/getting-started.md)** · [Forms and requests](docs/guide.md) · [Configuration and deployment](docs/integration.md) · [API and limitations](docs/reference.md)
+**[Install and render your first page](docs/getting-started.md)** · [Forms and requests](docs/guide.md) · [Authentication](docs/authentication.md) · [Configuration and deployment](docs/integration.md) · [API and limitations](docs/reference.md)
 
 Requires PHP `^8.4.1` and Symfony `^7.4` or `^8.2`. Builds use PHPStan, Node.js and the application's frontend dependencies. Production needs Node.js only for optional server rendering.
 

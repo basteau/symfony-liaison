@@ -201,9 +201,33 @@ After a successful write, invalidate the reads it affects. Import `queryPrefix` 
 | TanStack | `const client = useQueryClient()` | `client.invalidateQueries({ queryKey: queryPrefix(Projects.search) })` |
 | Colada | `const cache = useQueryCache()` | `cache.invalidateQueries({ key: queryPrefix(Projects.search) })` |
 
-Clear or replace the cache when the user, impersonation or tenant changes. Never put credentials in URLs or keys.
+Clear or replace the cache when the user, impersonation or tenant changes. Never put credentials in URLs or keys. See [authentication and account changes](authentication.md) for session expiry, logout and history.
 
 ## Test a page
+
+For a component test, generate the contracts once. In a vitest browser project with the vue plugin, pass a typed fixture to a presentational component. For example, `ProjectTitle.vue` accepts the `project` prop and renders its name in a heading:
+
+```ts
+import { expect, test } from 'vitest'
+import { page } from 'vitest/browser'
+import { createApp } from 'vue'
+import type { Props } from '#liaison/pages/Projects/Show'
+import ProjectTitle from './ProjectTitle.vue'
+
+test('shows the project name before activity loads', async ({ onTestFinished }) => {
+  const props = { project: { id: '42', name: 'Orchard' } } satisfies Props
+  const root = document.body.appendChild(document.createElement('div'))
+  const app = createApp(ProjectTitle, { project: props.project })
+  app.mount(root)
+  onTestFinished(() => {
+    app.unmount()
+    root.remove()
+  })
+  await expect.element(page.getByRole('heading', { name: 'Orchard' })).toBeVisible()
+})
+```
+
+Run the typecheck as well as vitest. Include every required prop from your own controller. Deferred props can be absent. No running backend is needed here. Use msw only for independent HTTP calls. For a whole page with inertia navigation, session state or form redirects, run playwright against a disposable symfony app.
 
 Build the client first. In a Symfony `WebTestCase` with a signed-in viewer and seeded project:
 

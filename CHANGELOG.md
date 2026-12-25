@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+- Reject untypable exports before writing generated files. The console and vite report the failing route and correction.
+- Match mapped validation failures to symfony's configured statuses and use the submitted field name for upload errors. Clear optional and indexed errors without changing form defaults.
+- Reject unsupported serializer paths and shape-changing contexts. Keep superseded submissions from updating the current draft.
+- Enable `encrypt_history` to protect inertia history. The [authentication example](docs/authentication.md) covers session expiry, permission failures, logout and cache ownership.
+- Detect competing vite configurations before scaffolding. Use the [shared build example](docs/integration.md#existing-vite-projects) for an existing root frontend.
+
 ## 0.4.0 (2026-12-24)
 
 - Infer scalar query parameters, nested filters and JSON list payloads from Symfony controller attributes.

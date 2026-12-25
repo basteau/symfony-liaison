@@ -14,6 +14,7 @@ All options are under `liaison` in `config/packages/liaison.yaml`.
 | `template` | `@Liaison/app.html.twig` | HTML shell |
 | `entrypoints_file` | `%kernel.project_dir%/public/liaison/entrypoints.json` | Absolute Reprise manifest path |
 | `csrf_id` | unset | Override the default same-origin strategy with Symfony's token manager and this token ID |
+| `encrypt_history` | `false` | Encrypt inertia history in secure browser contexts. [Clear it on confirmed identity changes](authentication.md#invalidate-history-before-leaving). |
 | `error_page` | unset | Vue error component receiving `status` outside debug mode |
 | `ssr` | `false` | Set `true` for a local renderer or supply the settings below. [Deployment guide](integration.md#server-rendering) |
 | `ssr.enabled` | `true` when configured | Render initial GET requests by default. Set `false` for opt-in pages. |
@@ -33,7 +34,9 @@ Enroll routes with `defaults: { _liaison: true }`. `options: { expose: false }` 
 | GET | `json` | DTO, list or scalar | `request(target, { signal }?)` or `query(target)` |
 | Write | `json` | DTO, list, scalar or `void` | `request(target, body)` or `mutation(target)`; form helpers for object inputs |
 
-On GET, use one `#[MapQueryString]` DTO (`key: 'filter'` nests it under `query.filter`) or separate `#[MapQueryParameter]` scalars and backed enums. On writes, use one `#[MapRequestPayload]` DTO. A JSON list uses `#[MapRequestPayload(type: Item::class)] array $items`. Omission differs from `[]`: nullable or defaulted arguments allow omission unless `mapWhenEmpty` forces mapping. Separate `#[MapUploadedFile]` arguments belong on redirect writes. Mixed query mappings, custom filters or resolvers, incompatible formats, multiple verbs and opaque JSON responses such as `JsonResponse` can leave only URL generation. Check the generator diagnostic.
+On GET, use one `#[MapQueryString]` DTO (`key: 'filter'` nests it under `query.filter`) or separate `#[MapQueryParameter]` scalars and backed enums. On writes, use one `#[MapRequestPayload]` DTO. A JSON list uses `#[MapRequestPayload(type: Item::class)] array $items`. Omission differs from `[]`: nullable or defaulted arguments allow omission unless `mapWhenEmpty` forces mapping. Separate `#[MapUploadedFile]` arguments belong on redirect writes. `#[MapUploadedFile(name: 'photo')]` uses `photo` for both the form and its errors.
+
+Generation fails for mixed query mappings, custom filters or resolvers, incompatible formats, multiple verbs and opaque JSON responses such as `JsonResponse`. Fix the reported declaration or use `options: { expose: false }` for a route that needs no generated import. For a GET returning `BinaryFileResponse`, let the browser download it with `<a :href="Reports.download({ id }).url">Download</a>`.
 
 ```ts
 import { useProjects } from '#liaison/App/Controller/Projects/ProjectsController'
@@ -94,12 +97,14 @@ Import from `#liaison`. Call composables during setup.
 | `failure` | `failure.category` is `http`, `network`, `protocol` or `preparation`; `failure.status` can be `null` |
 | `cancelled` | Includes duplicate sends while busy, cancellation, target changes and disposal |
 
-After a successful save, `reset()` restores the submitted draft before any `transform()`. Edits made while saving stay dirty. Call `defaults()` to choose different reset values.
+After a successful save, `reset()` restores the submitted draft before any `transform()`. Edits made while saving stay dirty. Call `defaults()` to choose different reset values. `clearErrors()` accepts validation paths such as `_form` or `rows.0.email`, including optional fields absent from the draft. Reset and defaults operate only on seeded fields.
+
+For mapped DTO and upload violations, liaison recognizes the attribute's `validationFailedStatusCode` and returns JSON 422 or redirects an eligible inertia write with 303 and one-shot field errors. An invalid page query without a form, an ordinary HTTP exception or a controller error retains symfony's behavior.
 
 Visit options can include callbacks, not a replacement URL, method, body or error bag. Forms also provide `data()`, `transform(callback)`, `defaults()`, `reset()`, `setError()`, `clearErrors()`, `resetAndClearErrors()`, `cancel()`, `progress`, `hasErrors`, `isDirty`, `wasSuccessful` and `recentlySuccessful`. Avoid field names that collide with form members, including `bind` and `failure`.
 
 ## Limitations
 
 - Use static page names and statically known named props. `errors` and `liaison` are reserved. Inference combines render sites for a page: differing values form unions; absent, conditional and deferred fields are optional. A required nullable field can be `null` but isn't absent. `Props` describes a mounted page, not a partial response.
-- Give collections precise PHPDoc types, such as `list<ProjectView>` or `array<string, int>`. Backed enums become value unions; dates travel as strings. DTOs follow serializer metadata such as `#[SerializedName]` and `#[Ignore]`. Don't assume custom normalizers or serialization groups are inferred. Test the actual wire shape.
+- Give collections precise PHPDoc types, such as `list<ProjectView>` or `array<string, int>`. Backed enums become value unions; dates travel as strings. DTOs follow serializer metadata such as `#[SerializedName]` and `#[Ignore]`. Use a dedicated DTO instead of `#[SerializedPath]` or a mapping context that selects serialization groups or omits fields. Validation groups are independent. Test the actual JSON when using custom normalizers or global serializer options: the generator cannot infer arbitrary transformations.
 - TypeScript doesn't validate server JSON, compile Symfony constraints into schemas or guarantee DOM values. Even `v-model.number` can yield an empty string. Forms require JavaScript. Use [Formisch](guide.md#use-formisch-instead-of-liaison-field-state) for a separate editable shape.
