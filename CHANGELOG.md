@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1 (2026-12-25)
+
+- Generate contracts faster in large codebases. PHPStan analyses only the files that render pages or share props, so a first run in an app with 4,500 PHP files takes 2 seconds instead of 35. Page inference no longer keeps a result cache; a run without changes takes as long as one after an edit.
+
 ## 0.10.0 (2026-12-25)
 
 This release changes the frontend API and supports React and Svelte alongside Vue.
