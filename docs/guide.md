@@ -49,7 +49,7 @@ final readonly class RenameProject
 }
 ```
 
-Map the DTO with `MapRequestPayload` and an optional cover with `MapUploadedFile` (both from `Symfony\Component\HttpKernel\Attribute`). Import `Symfony\Component\HttpFoundation\File\UploadedFile`. Declare the redirect return type, not just `Response`:
+Map the DTO with `MapRequestPayload` and an optional cover with `MapUploadedFile` (both from `Symfony\Component\HttpKernel\Attribute`). Import `Symfony\Component\HttpFoundation\File\UploadedFile`. The `File` and `Image` constraints need `composer require symfony/mime`. Declare the redirect return type, not just `Response`:
 
 ```php
 #[Route('/projects/{id}/rename', name: 'project_rename', methods: ['POST'])]
@@ -88,13 +88,10 @@ In `frontend/components/ProjectEditor.vue`:
 ```vue
 <script setup lang="ts">
 import { Form } from '@inertiajs/vue3'
-import { onMounted, ref } from 'vue'
 import * as Projects from '#liaison/App/Controller/Projects/ProjectsController'
 import type { Props } from '#liaison/pages/Projects/Show'
 
 const { project } = defineProps<{ project: Props['project'] }>()
-const ready = ref(false)
-onMounted(() => { ready.value = true })
 </script>
 
 <template>
@@ -102,16 +99,16 @@ onMounted(() => { ready.value = true })
         :reset-on-success="['cover']" disable-while-processing
         v-slot="{ errors, processing }">
     <p v-if="errors._form" role="alert">{{ errors._form }}</p>
-    <label>Name <input name="name" :value.attr="project.name" :disabled="!ready" /></label>
+    <label>Name <input name="name" :value.attr="project.name" /></label>
     <p role="alert">{{ errors.name }}</p>
-    <label>Cover <input type="file" name="cover" accept="image/*" :disabled="!ready" /></label>
+    <label>Cover <input type="file" name="cover" accept="image/*" /></label>
     <p role="alert">{{ errors.cover }}</p>
-    <button :disabled="!ready || processing">Save</button>
+    <button :disabled="processing">Save</button>
   </Form>
 </template>
 ```
 
-The target supplies the method and URL. `:value.attr` sets the input's initial value without overwriting an edit when validation rerenders the form. Wait for hydration before allowing submission so the request includes the CSRF marker. See the [working editor](../fixtures/app/frontend/components/ProjectEditor.vue) for accessible field associations and HTTP failures.
+The target supplies the method and URL. `:value.attr` sets the input's initial value without overwriting an edit when validation rerenders the form. If you use [server rendering](integration.md#server-rendering), keep the button disabled until the page hydrates. See the [working editor](../fixtures/app/frontend/components/ProjectEditor.vue) for accessible field associations and HTTP failures.
 
 Symfony translates constraint messages. A failed session-backed inertia write redirects back with 303. Inertia reads the first message per field from `props.errors` and calls `onError`. Use `errors['members.0.email']` for nested violations, the serialized name for an alias, and `_form` for a violation without a path. For a cross-field constraint, use `atPath('name')` when one field can fix it. Use `error-bag="rename"` on `Form` or `errorBag: 'rename'` in visit options to explicitly scope errors. No manual session handling is needed.
 

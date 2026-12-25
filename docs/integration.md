@@ -145,6 +145,15 @@ serve(app, renderToString)
 
 React uses `renderToString` from `react-dom/server` and Svelte uses `render` from `svelte/server`.
 
+With SSR, visitors see a form before its JavaScript runs. A submit in that moment lacks the CSRF headers and gets a 403. Disable the submit button until the page hydrates:
+
+```ts
+const hydrated = ref(false)
+onMounted(() => { hydrated.value = true })
+```
+
+Bind `:disabled="!hydrated"` on the button, as in the [Vue editor](../fixtures/app/frontend/components/ProjectEditor.vue), [React page](../fixtures/app/react/pages/Projects/Show.tsx) and [Svelte page](../fixtures/app/svelte/pages/Projects/Show.svelte).
+
 Install `symfony/http-client` with composer. Build the client first, then run the following in the same build workspace. The SSR build embeds the fingerprint of `public/liaison/entrypoints.json`. If you move the manifest, point `ssrDefine()` in the vite config and `liaison.entrypoints_file` at the same file.
 
 ```sh
@@ -214,5 +223,6 @@ networks:
 | "No request context yet" | An endpoint or `trans` ran while a module loaded. Move the call into the component or function that uses it. |
 | Wrong or blank page | Check `php bin/console router:match /your-path`, page filename case, browser asset requests and `public/liaison/entrypoints.json`. Rebuild after stopping Vite. |
 | 403 on save | Check permissions, CSRF meta tag, origin, headers and proxy settings before changing access rules. |
+| 403 from curl or a script | Send the headers a browser sends: an `Origin` that matches the URL, and an `X-CSRF-Token` with the content of the page's `liaison-csrf` meta tag. |
 | Validation gives an exception instead of field errors | Check the mapped DTO, `X-Inertia`, session cookie and `X-Liaison-Page`. The return URL must match a local, participating, non-JSON GET route. |
 | No translator or missing key | Check both allowlists, locale catalogs and placeholders, then regenerate and reload. |

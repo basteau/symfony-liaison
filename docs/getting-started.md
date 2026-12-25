@@ -20,7 +20,9 @@ If Flex didn't register Liaison, add this entry to the array in `config/bundles.
 Basteau\Liaison\LiaisonBundle::class => ['all' => true],
 ```
 
-Check that TwigBundle and Symfony's serializer, property info and validation are enabled. Enable sessions for redirect forms. No UX bundle registration or separate UX export command is needed.
+Check that TwigBundle and Symfony's serializer, property info and validation are enabled. Enable sessions for redirect forms. You don't need to register a UX bundle or run a UX export command.
+
+Flex also runs the recipes of two dependencies, `symfony/ux-router` and `symfony/ux-translator`. Liaison doesn't use the files they add. If your app doesn't use them either, delete `assets/router.js`, `assets/translator.js`, `config/packages/ux_router.yaml` and `config/packages/ux_translator.yaml`, and remove both bundles from `config/bundles.php`.
 
 ## Create the frontend
 
