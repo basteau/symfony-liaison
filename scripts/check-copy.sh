@@ -20,8 +20,41 @@ tar -C "$root" --exclude=node_modules --exclude=generated --exclude=dist -cf - c
     tar -C "$work/package" -xf -
 composer create-project "symfony/skeleton:$branch.*" "$work/app" --no-progress
 cd "$work/app"
+composer require symfony/twig-bundle --no-progress
+
+# Flex recipes run during require, before liaison:install can protect host files.
+cat > templates/base.html.twig <<'TWIG'
+{% block stylesheets %}{% endblock %}
+{% block javascripts %}
+    <script src="/owned.js"></script>
+{% endblock %}
+TWIG
+cat > config/routes/host.yaml <<'YAML'
+host:
+    path: /host
+    controller: Symfony\Bundle\FrameworkBundle\Controller\TemplateController
+    defaults: { template: base.html.twig }
+YAML
+render_host() {
+    php -d display_errors=stderr <<'PHP'
+<?php
+require 'vendor/autoload.php';
+(new Symfony\Component\Dotenv\Dotenv())->bootEnv(__DIR__.'/.env');
+$kernel = new App\Kernel('dev', true);
+$response = $kernel->handle(Symfony\Component\HttpFoundation\Request::create('/host'), catch: false);
+if (!$response->isOk() || !str_contains($response->getContent(), '/owned.js')) {
+    throw new RuntimeException('Expected the existing Twig page.');
+}
+echo $response->getContent();
+PHP
+}
+cp templates/base.html.twig ../base.html.twig
+render_host > ../before.html
 composer config repositories.liaison '{"type":"path","url":"../package","options":{"symlink":false}}'
 composer require 'basteau/symfony-liaison:@dev' --no-progress
+render_host > ../after.html
+diff -u ../base.html.twig templates/base.html.twig
+diff -u ../before.html ../after.html
 composer require --dev 'phpstan/phpstan:^2.4.1' --no-progress
 port=$(php -r 'echo explode(":", stream_socket_get_name(stream_socket_server("tcp://127.0.0.1:0"), false))[1];')
 if [[ $ui == ui/web ]]; then

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Keep existing twig layouts intact during installation. The vite plugin still builds liaison assets without requiring the PHP reprise bundle.
+
 ## 0.9.0 (2026-12-25)
 
 This release changes the frontend API. Import forms, navigation and HTTP state directly from `@inertiajs/vue3`.
