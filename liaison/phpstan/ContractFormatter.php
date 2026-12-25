@@ -8,7 +8,7 @@ use PHPStan\Command\AnalysisResult;
 use PHPStan\Command\ErrorFormatter\ErrorFormatter;
 use PHPStan\Command\Output;
 
-/** @internal Public PHPStan collector output, including cache hits and hard failures. */
+/** @internal Public PHPStan collector output, including hard failures. */
 final class ContractFormatter implements ErrorFormatter
 {
     public function formatErrors(AnalysisResult $analysisResult, Output $output): int
@@ -35,7 +35,6 @@ final class ContractFormatter implements ErrorFormatter
         ], $analysisResult->getFileSpecificErrors());
         $rows['globalErrors'] = $analysisResult->getNotFileSpecificErrors();
         $rows['internalErrors'] = $analysisResult->hasInternalErrors();
-        $rows['cacheUsed'] = $analysisResult->isResultCacheUsed();
         $output->writeRaw(json_encode($rows, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . "\n");
 
         return $analysisResult->hasErrors() || $analysisResult->hasInternalErrors() ? 1 : 0;

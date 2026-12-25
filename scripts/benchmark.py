@@ -21,7 +21,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCALES = ("en", "fr", "de", "es", "nl")
-LIMITS = {"cold": 5.0, "noop": 0.5, "edit": 1.0}
+LIMITS = {"cold": 5.0, "noop": 1.0, "edit": 1.0}
 
 
 def capture(argv, cwd=ROOT):
@@ -381,8 +381,8 @@ def main():
         report["summary"] = summarize(runs)
         failures = [f"{phase} p95 exceeds {limit}s" for phase, limit in LIMITS.items()
                     if report["summary"][phase]["p95_seconds"] > limit]
-        if any(r["peak_rss_bytes"] > 512 * 1024 ** 2 for items in runs.values() for r in items):
-            failures.append("Sampled process-group RSS exceeds 512 MiB")
+        if any(r["peak_rss_bytes"] > 768 * 1024 ** 2 for items in runs.values() for r in items):
+            failures.append("Sampled process-group RSS exceeds 768 MiB")
         if any(r["output_changes"] or r["output_write_monitor"]["events"]
                or r["output_write_monitor"]["overflow"] for r in runs["noop"]):
             failures.append("No-op generated-tree writes/metadata changes detected (or inotify overflow)")

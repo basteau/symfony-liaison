@@ -1,0 +1,20 @@
+# Collect types without running rules: the app's own PHPStan setup judges its code.
+parameters:
+    customRulesetUsed: true
+    reportUnmatchedIgnoredErrors: false
+    tmpDir: %currentWorkingDirectory%/var/cache/liaison/phpstan
+services:
+    -
+        class: Basteau\Liaison\PHPStan\RenderCollector
+        tags: [phpstan.collector]
+    -
+        class: Basteau\Liaison\PHPStan\SharedCollector
+        tags: [phpstan.collector]
+    -
+        class: Basteau\Liaison\PHPStan\SharedClassCollector
+        tags: [phpstan.collector]
+    -
+        class: Basteau\Liaison\PHPStan\PropReturnType
+        tags: [phpstan.broker.dynamicMethodReturnTypeExtension]
+    errorFormatter.liaison:
+        class: Basteau\Liaison\PHPStan\ContractFormatter

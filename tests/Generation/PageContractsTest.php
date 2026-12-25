@@ -240,23 +240,80 @@ final class PageContractsTest extends TestCase
         (new PageContracts())->generate($this->root, [], $this->types());
     }
 
-    public function testCacheIsUsedAndSourceEditsAndSyntaxErrorsAreNotHidden(): void
+    public function testSourceEditsAndSyntaxErrorsAreNotHidden(): void
     {
         $this->source(
             'final class Controller { public function show(Liaison $liaison): void { $liaison->render("First"); } }',
         );
         $inference = new PageInference();
-        $first = $inference->collect($this->root, []);
-        $warm = $inference->collect($this->root, []);
-        self::assertTrue($warm['cacheUsed']);
-        self::assertEquals($first['renders'], $warm['renders']);
+        self::assertSame('First', $inference->collect($this->root, [])['renders'][0]->name);
         $this->source(
             'final class Controller { public function show(Liaison $liaison): void { $liaison->render("AfterEdit"); } }',
         );
         self::assertSame('AfterEdit', $inference->collect($this->root, [])['renders'][0]->name);
-        $this->source('function broken( {');
+        $this->source('function broken( { $liaison->render("AfterEdit");');
         $this->expectExceptionMessage('Syntax error');
         $inference->collect($this->root, []);
+    }
+
+    #[RunInSeparateProcess]
+    public function testFindsRendersThroughOtherFiles(): void
+    {
+        // Autoload the application like Composer does, on top of this package's dependencies.
+        $filesystem = new Filesystem();
+        $vendor = dirname(__DIR__, 2) . '/vendor';
+        $filesystem->remove("$this->root/vendor");
+        $filesystem->symlink("$vendor/bin", "$this->root/vendor/bin");
+        $filesystem->dumpFile("$this->root/vendor/autoload.php", <<<PHP
+            <?php
+            spl_autoload_register(static function (string \$class): void {
+                is_file(\$file = '$this->root/src/' . substr(strrchr(\$class, '\\\\') ?: '', 1) . '.php') && require \$file;
+            });
+            return require '$vendor/autoload.php';
+            PHP);
+        $file = fn(string $name, string $source): int|false => file_put_contents(
+            "$this->root/src/$name.php",
+            "<?php\nnamespace InferenceFixture;\n$source",
+        );
+        $file('Base', 'abstract class Base { protected \Basteau\Liaison\Liaison $pages; }');
+        $file(
+            'Inherited',
+            'final class Inherited extends Base { function show() { $this->pages->render(self::PAGE); } const PAGE = "Inherited"; }',
+        );
+        $file(
+            'RendersPage',
+            'trait RendersPage { function show() { $this->pages -> render("FromTrait", ["title" => $this->title()]); } }',
+        );
+        $file('Nested', 'trait Nested { use RendersPage; }');
+        $file(
+            'UsesTrait',
+            'final class UsesTrait extends Base { use Nested; private function title(): int { return 1; } }',
+        );
+        $file(
+            'SharesViewer',
+            'trait SharesViewer { public function share($request): array { return ["viewer" => 1]; } }',
+        );
+        $file('AppProps', 'interface AppProps extends \Basteau\Liaison\SharedProps {}');
+        $file('SharedBase', 'abstract class SharedBase implements AppProps { use SharesViewer; }');
+        $file('Viewer', 'final class Viewer extends SharedBase {}');
+        require "$this->root/vendor/autoload.php";
+        // A broken file that renders only Twig templates is none of our business.
+        $file('Legacy', 'final class Legacy { function show($twig) { $twig->render("legacy.html.twig"); }');
+        self::assertSame(
+            ['pages/FromTrait.ts', 'pages/Inherited.ts', 'shared.ts'],
+            array_keys(
+                $files = (new PageContracts())->generate($this->root, [], $this->types(), ['InferenceFixture\\Viewer']),
+            ),
+        );
+        self::assertStringContainsString('title: number', $files['pages/FromTrait.ts']);
+        self::assertStringContainsString('viewer: 1', $files['shared.ts']);
+    }
+
+    public function testAppsWithoutPagesSkipTheAnalysis(): void
+    {
+        $this->source('final class Controller { public function show(): void {} }');
+        self::assertSame(['shared.ts'], array_keys((new PageContracts())->generate($this->root, [], $this->types())));
+        self::assertDirectoryDoesNotExist($this->root . '/var');
     }
 
     public function testOnlyRegisteredSharedProvidersAreIncludedAndMissingProvidersFail(): void

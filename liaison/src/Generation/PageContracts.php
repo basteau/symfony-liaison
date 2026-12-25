@@ -20,7 +20,7 @@ final class PageContracts
     public function generate(string $root, array $directories, TypeScript $types, ?array $providers = null): array
     {
         $this->components = [];
-        $data = (new PageInference())->collect($root, $directories);
+        $data = (new PageInference())->collect($root, $directories, $providers);
         $variants = new PageVariants($types, $root);
         $module = new TypeModule('shared.ts', 'SharedProps');
         $shared = (new SharedContracts($variants))->fields($data['shared'], $data['providers'], $providers, $module);

@@ -12,7 +12,7 @@ use Symfony\Component\Process\Process;
 /** @internal Validate the PHPStan subprocess envelope and reject failed or incomplete analyses. */
 final class PageAnalysisResult
 {
-    /** @return array{renders: list<PageContractRow>, shared: list<PageContractRow>, providers: list<PageContractRow>, cacheUsed: bool} */
+    /** @return array{renders: list<PageContractRow>, shared: list<PageContractRow>, providers: list<PageContractRow>} */
     public function decode(Process $process, string $root): array
     {
         try {
@@ -24,11 +24,7 @@ final class PageAnalysisResult
                 previous: $error,
             );
         }
-        if (
-            !is_array($result)
-            || !is_bool($result['internalErrors'] ?? null)
-            || !is_bool($result['cacheUsed'] ?? null)
-        ) {
+        if (!is_array($result) || !is_bool($result['internalErrors'] ?? null)) {
             throw new LogicException('PHPStan returned an invalid contract envelope.');
         }
         $errors = $this->errors($result, $root);
@@ -42,7 +38,6 @@ final class PageAnalysisResult
             'renders' => $this->rows($result['renders'] ?? null),
             'shared' => $this->rows($result['shared'] ?? null),
             'providers' => $this->rows($result['providers'] ?? null),
-            'cacheUsed' => $result['cacheUsed'],
         ];
     }
 
