@@ -18,7 +18,6 @@ final class EndpointDefinition
     ): string {
         $name = $family->name;
         $verb = $transport->verb;
-        $diagnostic = $transport->diagnostic;
         $capability = $transport->capability;
         $variables = RouteFamily::variables($family->route);
         $definitions = [];
@@ -46,7 +45,7 @@ final class EndpointDefinition
         $localeType = $localized ? 'true' : 'false';
         return (
             '/** '
-            . str_replace('*/', '* /', $doc . ($diagnostic ? "\n * $diagnostic" : ''))
+            . str_replace('*/', '* /', $doc)
             . " */\nconst $symbol: Endpoint<$wire, $capabilityType, $methodType, $localeType> = $data\n"
         );
     }

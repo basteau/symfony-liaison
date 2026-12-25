@@ -52,9 +52,6 @@ final class GenerateCommand extends Command
 
             return self::FAILURE;
         }
-        foreach ($this->generator->diagnostics as $diagnostic) {
-            $output->writeln($diagnostic, OutputInterface::OUTPUT_RAW);
-        }
 
         $output->writeln("Generated Liaison contracts in {$this->layout->generated}/.");
 

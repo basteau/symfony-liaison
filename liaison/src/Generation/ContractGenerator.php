@@ -17,9 +17,6 @@ use Symfony\Contracts\Service\ServiceProviderInterface;
 /** @internal Validate the complete output before any file is written. */
 final class ContractGenerator
 {
-    /** @var list<string> */
-    public array $diagnostics = [];
-
     public function __construct(
         private readonly ProjectLayout $layout = new ProjectLayout(),
         private readonly string $projectDir = '',
@@ -52,10 +49,9 @@ final class ContractGenerator
         }
         $emitter = new EndpointEmitter($root, $pages->components);
         self::add($files, $emitter->emit((new Discovery())->discover($routes), $types));
-        $this->diagnostics = $emitter->diagnostics;
         if ($types->problems) {
             throw new LogicException(
-                "Cannot generate these types:\n- " . implode("\n- ", array_unique($types->problems)),
+                "Cannot generate Liaison contracts:\n- " . implode("\n- ", array_unique($types->problems)),
             );
         }
         self::add($files, $types->modules());

@@ -178,7 +178,7 @@ final class ContractGeneratorTest extends TestCase
         }
     }
 
-    public function testUnsupportedInputsOnlyExposeTheUrlAndDiagnostic(): void
+    public function testUnsupportedInputsReportEveryInvalidRoute(): void
     {
         $routes = new RouteCollection();
         foreach (['duplicate', 'filtered', 'combined', 'conflict', 'raw'] as $method) {
@@ -187,11 +187,13 @@ final class ContractGeneratorTest extends TestCase
         foreach (['xml', 'custom', 'untyped'] as $method) {
             $routes->add($method, $this->route($method, 'POST', '/')->setDefault('_format', 'json'));
         }
-        $files = (new ContractGenerator())->generate($routes);
-        foreach ($routes as $method => $route) {
-            $source = $files[$this->path(Blog::class, $method)];
-            self::assertStringContainsString('"capability":"url"', $source, $method);
-            self::assertStringContainsString('URL still available.', $source);
+        try {
+            (new ContractGenerator())->generate($routes);
+            self::fail('Expected invalid mappings to stop generation.');
+        } catch (LogicException $error) {
+            foreach (array_keys($routes->all()) as $method) {
+                self::assertStringContainsString("Blog::$method ($method)", $error->getMessage());
+            }
         }
     }
 

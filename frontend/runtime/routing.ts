@@ -98,9 +98,7 @@ export const bindRouter = ({ routing, defaultLocale }: RoutingContext) => {
     ...args: RouteArgs<NoInfer<E>>
   ) => resolve(true, endpoint, args);
 
-  const action = <
-    E extends Endpoint<unknown, unknown, unknown, unknown, string, string>,
-  >(
+  const action = <E extends Endpoint>(
     endpoint: E,
     ...args: RouteArgs<NoInfer<E>>
   ): Target<E> => ({

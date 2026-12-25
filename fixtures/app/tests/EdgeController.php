@@ -20,7 +20,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[Route('/edge', defaults: ['_liaison' => true])]
 final class EdgeController
 {
-    #[Route('/opaque', methods: ['POST', 'DELETE'])]
+    #[Route('/opaque', options: ['expose' => false], methods: ['POST', 'DELETE'])]
     public function opaque(#[MapRequestPayload] RenameProject $input): Response
     {
         return new RedirectResponse('/legacy');
@@ -95,8 +95,8 @@ final class EdgeController
         return new TeamInput(array_map($upper, $input->members), array_map($upper, $input->roles), $input->due);
     }
 
-    #[Route('/validation', methods: ['POST'])]
-    #[Route('/validation.json', methods: ['POST'], format: 'json')]
+    #[Route('/validation', options: ['expose' => false], methods: ['POST'])]
+    #[Route('/validation.json', options: ['expose' => false], methods: ['POST'], format: 'json')]
     public function validation(#[MapRequestPayload] ValidationInput $input): Response
     {
         return new RedirectResponse('/projects');

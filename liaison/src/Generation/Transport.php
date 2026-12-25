@@ -10,56 +10,41 @@ use Basteau\Liaison\Runtime\MappedInput;
 final readonly class Transport
 {
     public function __construct(
-        public ?string $verb,
+        public string $verb,
         public string $capability,
-        public ?string $diagnostic = null,
-        public ?MappedInput $input = null,
+        public ?MappedInput $input,
     ) {}
 
-    public static function forFamily(RouteFamily $family): self
+    /** A string explains why this export cannot be typed. */
+    public static function forFamily(RouteFamily $family): self|string
     {
         $verbs = RouteFamily::verbs($family->route);
         $verb = count($verbs) === 1 ? strtolower($verbs[0]) : null;
         if (!in_array($verb, ['get', 'post', 'patch', 'put', 'delete'], true)) {
-            return new self(
-                $verb,
-                'url',
-                'Declare one supported HTTP verb for a typed transport. URL still available.',
-            );
+            return 'Declare one HTTP method: GET, POST, PUT, PATCH or DELETE.';
         }
         $input = MappedInput::forController($family->controller, $verb);
         if (is_string($input)) {
-            return new self($verb, 'url', "$input URL still available.");
+            return $input;
         }
         if ($input !== null && self::conflicts($input, $family)) {
-            return new self($verb, 'url', 'Use distinct route and query parameter names. URL still available.');
+            return 'Use distinct route and query parameter names.';
         }
         $format = $family->route->getDefault('_format');
         $kind = RouteKind::classify($verb, is_string($format) ? $format : null, $family->controller);
         if ($input?->list && $kind !== RouteKind::Json) {
-            return new self($verb, 'url', 'Use a JSON endpoint for a list payload. URL still available.');
+            return 'Use a JSON endpoint for a list payload.';
         }
         if ($kind === RouteKind::Json && $input?->files) {
-            return new self(
-                $verb,
-                'url',
-                'Return RedirectResponse and use useForm to upload files. URL still available.',
-            );
+            return 'Return RedirectResponse and use useForm to upload files.';
         }
         return match ($kind) {
-            RouteKind::Page => new self($verb, 'page', input: $input),
-            RouteKind::Action => new self($verb, 'form', input: $input),
-            RouteKind::Json => new self($verb, $verb === 'get' ? 'query' : 'mutation', input: $input),
-            null => new self(
-                $verb,
-                'url',
-                $verb === 'get'
-                    ? 'Declare Response for a page, or a DTO with format: json for request(). URL still available.'
-                    : strtoupper($verb)
-                    . ' returns '
-                    . ($family->controller->getReturnType() ?? 'an opaque response')
-                    . '; declare RedirectResponse for useForm, or a DTO or void with format: json for request(). URL still available.',
-            ),
+            RouteKind::Page => new self($verb, 'page', $input),
+            RouteKind::Action => new self($verb, 'form', $input),
+            RouteKind::Json => new self($verb, $verb === 'get' ? 'query' : 'mutation', $input),
+            null => $verb === 'get'
+                ? 'Declare Response for a page, or a DTO with format: json for request().'
+                : 'Declare RedirectResponse for useForm, or a DTO or void with format: json for request().',
         };
     }
 

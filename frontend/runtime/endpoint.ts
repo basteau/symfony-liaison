@@ -7,7 +7,7 @@ export interface Endpoint<
   Body = unknown,
   Result = unknown,
   Capability extends string = string,
-  Method extends string | null = string | null,
+  Method extends string = string,
   Localized extends boolean = boolean,
 > {
   readonly name: string;

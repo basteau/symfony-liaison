@@ -11,9 +11,6 @@ use Symfony\Component\Filesystem\Path;
 /** @internal Emit data-only endpoint modules from discovered route families. */
 final class EndpointEmitter
 {
-    /** @var list<string> */
-    public array $diagnostics = [];
-
     /** @param array<string, list<string>> $components */
     public function __construct(
         private readonly string $projectDir,
@@ -79,8 +76,10 @@ final class EndpointEmitter
             $symbol = $single ? 'endpoint' : 'endpoint' . count($entries);
             $transport = Transport::forFamily($family);
             $doc = "{$family->class}::{$family->controller->name} ($name), $location";
-            if ($transport->diagnostic !== null) {
-                $this->diagnostics[] = $doc . ': ' . $transport->diagnostic;
+            if (is_string($transport)) {
+                $verbs = implode('|', RouteFamily::verbs($family->route)) ?: 'ANY';
+                $types->problems[] = "$doc [$verbs {$family->route->getPath()}]: $transport";
+                continue;
             }
             $action = $family->controller->getDeclaringClass()->name . '::' . $family->controller->name;
             $wire = EndpointTypes::render($family, $transport, $types, $module, $this->components[$action] ?? []);

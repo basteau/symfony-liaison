@@ -21,8 +21,8 @@ declare const defaultRoute: Endpoint<
   undefined,
   undefined,
   undefined,
-  "url",
-  null,
+  "page",
+  "get",
   true
 >;
 
@@ -101,8 +101,7 @@ export const routingContract = () => {
     { query: "term", fragment: "page" },
     { fragment: "anchor" }
   );
-  // @ts-expect-error No single verb was declared.
-  action(defaultRoute);
+  action(defaultRoute) satisfies UrlMethodPair;
   // @ts-expect-error Default values do not change the parameter type.
   path(defaultRoute, { page: "2" });
   // @ts-expect-error A mapped query remains required for navigation.

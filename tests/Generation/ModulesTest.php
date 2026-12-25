@@ -80,15 +80,16 @@ final class ModulesTest extends TestCase
         self::assertSame('catalog.browser::show', $route->getDefault('_controller'));
     }
 
-    public function testUnsupportedVerbsRemainUrlOnly(): void
+    public function testUnsupportedVerbsRejectTheExport(): void
     {
         $routes = new RouteCollection();
         $routes->add('options', $this->route()->setMethods(['OPTIONS']));
         $routes->add('mixed', $this->route()->setMethods(['GET', 'POST']));
-        $source = (new ContractGenerator())->generate($routes)[$this->module('show')];
-        self::assertStringContainsString('"method":null,"capability":"url"', $source);
-        self::assertStringContainsString('"method":"options","capability":"url"', $source);
-        self::assertStringContainsString('URL still available', $source);
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageMatches(
+            '~GET\|POST /items/\{id\}.*OPTIONS /items/\{id\}.*Declare one HTTP method~s',
+        );
+        (new ContractGenerator())->generate($routes);
     }
 
     public function testRegisteredSubclassAndIndependentSliceTypes(): void
@@ -102,7 +103,6 @@ final class ModulesTest extends TestCase
         $generator = new ContractGenerator($layout, dirname(__DIR__, 2));
         $files = $generator->generate($routes, defaultLocale: 'nl');
         $base = str_replace('\\', '/', __NAMESPACE__);
-        self::assertSame([], $generator->diagnostics);
         self::assertStringContainsString(
             'tests/Generation/ModulesTest.php:',
             $files["$base/SliceController/compare.ts"],
@@ -133,11 +133,15 @@ final class ModulesTest extends TestCase
         $routes->add('write_both', $this->route('mixed')->setMethods(['POST']));
         $routes->add('opaque', $this->route()->setMethods(['POST']));
         $routes->add('two_verbs', $this->route()->setMethods(['POST', 'HEAD']));
-        $files = (new ContractGenerator())->generate($routes);
-        self::assertSame(2, substr_count($files[$this->module('mixed')], ' */'));
-        self::assertSame(2, substr_count($files[$this->module('mixed')], '"capability":"url"'));
-        self::assertStringContainsString('RedirectResponse for useForm', $files[$this->module('show')]);
-        self::assertStringContainsString('"method":null', $files[$this->module('show')]);
+        try {
+            (new ContractGenerator())->generate($routes);
+            self::fail('Expected invalid exports to stop generation.');
+        } catch (LogicException $error) {
+            foreach (['get_body', 'write_both', 'opaque', 'two_verbs'] as $name) {
+                self::assertStringContainsString("($name), tests/Generation/ModulesTest.php:", $error->getMessage());
+            }
+            self::assertStringContainsString('RedirectResponse for useForm', $error->getMessage());
+        }
     }
 
     public function testRejectsConflictingDefaultExportsWithLocation(): void

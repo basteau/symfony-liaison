@@ -300,19 +300,36 @@ describe("Vite development server", () => {
     await mkdir(path.dirname(controller));
     await mkdir(path.join(project, "frontend"));
 
-    // Stands in for liaison:generate, which also reads the PHP source.
-    const command = `
-      if (require("node:fs").readFileSync("../src/Controller.php", "utf8") === "broken") {
-        console.error("Cannot find the controller");
-        process.exit(1);
-      }`;
+    const command = String.raw`
+      require ${JSON.stringify(path.resolve("vendor/autoload.php"))};
+      use Basteau\Liaison\Generation\{ContractGenerator, GenerateCommand};
+      use Symfony\Component\Console\{Input\ArrayInput, Output\ConsoleOutput};
+      use Symfony\Component\Routing\{Loader\PhpFileLoader, Router};
+      $root = dirname(getcwd());
+      $loader = new PhpFileLoader(new Symfony\Component\Config\FileLocator($root));
+      $router = new Router($loader, 'src/Controller.php');
+      $command = new GenerateCommand($router, $root, 'en', new Basteau\Liaison\ProjectLayout(), new ContractGenerator(projectDir: $root));
+      exit($command->run(new ArrayInput([]), new ConsoleOutput()));`;
+
+    const setMethod = (method: string) =>
+      writeFile(
+        controller,
+        String.raw`<?php
+      use Symfony\Component\Routing\{Route, RouteCollection};
+      class Reports {
+          public function download(int $id): Symfony\Component\HttpFoundation\BinaryFileResponse {}
+      }
+      $routes = new RouteCollection();
+      $routes->add('download', new Route('/files/{id}', ['_controller' => 'Reports::download', '_liaison' => true], methods: ['${method}']));
+      return $routes;`
+      );
 
     const server = await createServer({
       configFile: false,
       logLevel: "silent",
       root: path.join(project, "frontend"),
       server: { middlewareMode: true, ws: false },
-      plugins: [liaison({ command: [process.execPath, "-e", command] })],
+      plugins: [liaison({ command: ["php", "-r", command] })],
     });
 
     onTestFinished(async () => {
@@ -321,23 +338,43 @@ describe("Vite development server", () => {
     });
 
     const send = vi.spyOn(server.ws, "send");
-    await writeFile(controller, "broken");
+    await setMethod("POST");
     await vi.waitFor(
       () =>
         expect(send).toHaveBeenCalledWith({
           type: "error",
           err: {
-            message: expect.stringContaining("Cannot find the controller"),
+            message: expect.stringContaining(
+              "[POST /files/{id}]: Declare RedirectResponse"
+            ),
             stack: "",
           },
         }),
       { timeout: 5000 }
     );
 
-    await writeFile(controller, "fixed");
+    const generated = path.join(
+      project,
+      "frontend/generated/Reports/download.ts"
+    );
+
+    await expect(readFile(generated)).rejects.toMatchObject({ code: "ENOENT" });
+    await setMethod("GET");
     await vi.waitFor(
       () => expect(send).toHaveBeenLastCalledWith({ type: "full-reload" }),
       { timeout: 5000 }
     );
+    const snapshot = await readFile(generated, "utf-8");
+    expect(snapshot).toContain("Endpoint<{ id: number }");
+    send.mockClear();
+    await setMethod("OPTIONS");
+    await vi.waitFor(
+      () =>
+        expect(send).toHaveBeenCalledWith(
+          expect.objectContaining({ type: "error" })
+        ),
+      { timeout: 5000 }
+    );
+    await expect(readFile(generated, "utf-8")).resolves.toBe(snapshot);
   }, 15_000);
 });
