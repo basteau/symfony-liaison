@@ -1,4 +1,9 @@
-import type { Target, QueryEndpoint, MutationEndpoint } from "./endpoint.js";
+import type {
+  Target,
+  QueryEndpoint,
+  MutationEndpoint,
+  Narrow,
+} from "./endpoint.js";
 import { query as queryOptions, mutationFn } from "./query.js";
 import type { QueryOptions } from "./query.js";
 
@@ -13,6 +18,8 @@ export const query = <E extends QueryEndpoint>(
   return { queryKey: key, queryFn, enabled };
 };
 
-export const mutation = <E extends MutationEndpoint>(target: Target<E>) => ({
+export const mutation = <E extends MutationEndpoint>(
+  target: Target<E> & Narrow<E>
+) => ({
   mutationFn: mutationFn(target),
 });

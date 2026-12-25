@@ -5,7 +5,7 @@ import type {
   HttpProgressEvent,
   RequestPayload,
 } from "@inertiajs/core";
-import { getCurrentScope, onScopeDispose, shallowRef, watch } from "vue";
+import { onScopeDispose, shallowRef, toValue, watch } from "vue";
 
 import type { Narrow, Target, Wire, WriteEndpoint } from "./endpoint.js";
 import {
@@ -50,24 +50,30 @@ type SendArgs<E extends FormEndpoint> = [
 export const useSubmission = <E extends FormEndpoint>(
   target: (Target<E> | (() => Target<E>)) & Narrow<E>
 ) => {
-  const read = () => (typeof target === "function" ? target() : target);
-  const action = read().endpoint;
-  const processing = shallowRef(false);
-  const failure = shallowRef<Failure>();
-  const progress = shallowRef<number | null>(null);
-  let disposed = false;
-  let active: (() => void) | undefined;
-  const cancel = () => active?.();
+  const action = toValue(target).endpoint;
 
-  if (getCurrentScope()) {
-    onScopeDispose(() => {
-      disposed = true;
-      cancel();
-    });
-  }
+  const sameAction = ({ endpoint, method }: Target<E>) =>
+    endpoint.name === action.name &&
+    endpoint.kind === action.kind &&
+    method === action.method;
+
+  // Publish each transition once, including to synchronous watchers.
+  const state = shallowRef<{
+    cancel?: () => void;
+    progress?: number;
+    failure?: Failure;
+  }>({});
+
+  let disposed = false;
+  const cancel = () => state.value.cancel?.();
+
+  onScopeDispose(() => {
+    disposed = true;
+    cancel();
+  }, true);
 
   const send = (...args: SendArgs<E>): Promise<SubmissionResult<E>> => {
-    if (disposed || active) {
+    if (disposed || state.value.cancel) {
       return Promise.resolve({ kind: "cancelled" });
     }
 
@@ -82,15 +88,13 @@ export const useSubmission = <E extends FormEndpoint>(
     let stop: (() => void) | undefined;
 
     const finish = (result: SubmissionResult<E>) => {
-      if (active !== abort) {
+      if (state.value.cancel !== abort) {
         return;
       }
 
       stop?.();
-      active = undefined;
-      progress.value = null;
-      failure.value = result.kind === "failure" ? result.failure : undefined;
-      processing.value = false;
+      state.value =
+        result.kind === "failure" ? { failure: result.failure } : {};
       settle(result);
     };
 
@@ -100,10 +104,14 @@ export const useSubmission = <E extends FormEndpoint>(
     };
 
     const onProgress = (event?: HttpProgressEvent) => {
-      if (active === abort && event) {
-        progress.value =
+      if (state.value.cancel === abort && event) {
+        const progress =
           event.percentage ??
-          (event.total ? Math.round((100 * event.loaded) / event.total) : null);
+          (event.total
+            ? Math.round((100 * event.loaded) / event.total)
+            : undefined);
+
+        state.value = { cancel: abort, progress };
       }
     };
 
@@ -149,36 +157,34 @@ export const useSubmission = <E extends FormEndpoint>(
       });
     };
 
-    active = abort;
-    failure.value = undefined;
-    processing.value = true;
+    state.value = { cancel: abort };
+
+    // Synchronous watchers can cancel or dispose the attempt before dispatch.
+    if (state.value.cancel !== abort) {
+      return promise;
+    }
 
     try {
-      const destination = read();
+      const destination = toValue(target);
 
-      if (
-        destination.endpoint.name !== action.name ||
-        destination.method !== action.method ||
-        destination.endpoint.kind !== action.kind
-      ) {
+      if (!sameAction(destination)) {
         throw new TypeError("A submission getter must keep the same endpoint.");
       }
 
       if (typeof target === "function") {
+        const { url, locale } = destination;
         stop = watch(
           () => {
             try {
-              const { endpoint, method, url, locale } = read();
+              const current = target();
 
-              return JSON.stringify([
-                endpoint.name,
-                endpoint.kind,
-                method,
-                url,
-                locale,
-              ]);
+              return (
+                sameAction(current) &&
+                current.url === url &&
+                current.locale === locale
+              );
             } catch {
-              return null;
+              return false;
             }
           },
           abort,
@@ -219,7 +225,7 @@ export const useSubmission = <E extends FormEndpoint>(
         onCancelToken(value) {
           token = value;
 
-          if (active !== abort) {
+          if (state.value.cancel !== abort) {
             value.cancel();
           }
         },
@@ -274,13 +280,13 @@ export const useSubmission = <E extends FormEndpoint>(
     send,
     cancel,
     get processing() {
-      return processing.value;
+      return state.value.cancel !== undefined;
     },
     get progress() {
-      return progress.value;
+      return state.value.progress ?? null;
     },
     get failure() {
-      return failure.value;
+      return state.value.failure;
     },
   };
 };

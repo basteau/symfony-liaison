@@ -24,7 +24,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { effectScope, ref, createSSRApp } from "vue";
+import { effectScope, ref, createSSRApp, watch } from "vue";
 import { renderToString } from "vue/server-renderer";
 
 import { useRenameDraft } from "../../fixtures/app/tests/browser/formisch.js";
@@ -518,6 +518,23 @@ describe("headless form submission using real Inertia", () => {
     });
     expect(requests).toHaveLength(0);
     expect(submission.processing).toBeFalsy();
+  });
+
+  it("does not dispatch a write cancelled as processing starts", async () => {
+    const submission = useSubmission(mutation(`${origin}/json`));
+
+    const stop = watch(() => submission.processing, submission.cancel, {
+      flush: "sync",
+    });
+
+    await expect(submission.send({ name: "cancelled" })).resolves.toStrictEqual(
+      { kind: "cancelled" }
+    );
+    stop();
+    await submission.send({ name: "next" });
+    expect(requests.map(({ body }) => JSON.parse(body))).toStrictEqual([
+      { name: "next" },
+    ]);
   });
 
   it("refuses a duplicate, settles cancellation and permits a fresh send", async () => {

@@ -2,7 +2,13 @@ import type { UrlMethodPair } from "@inertiajs/core";
 import * as pinia from "@pinia/colada";
 import * as vueQuery from "@tanstack/vue-query";
 
-import type { Endpoint, RequestOf, ResponseOf, Validation } from "#liaison";
+import type {
+  Endpoint,
+  RequestOf,
+  ResponseOf,
+  Target,
+  Validation,
+} from "#liaison";
 import {
   useRouter,
   useForm,
@@ -47,13 +53,18 @@ type SaveNote<Name extends string> = Endpoint<
 >;
 
 export const unionContract = (
-  endpoint: SaveNote<"draft"> | SaveNote<"publish">
+  endpoint: SaveNote<"draft"> | SaveNote<"publish">,
+  target: Target<typeof endpoint>
 ) => {
   const { route, absolute } = useRouter();
   // @ts-expect-error Even identical wire shapes need a single endpoint identity.
   route(endpoint);
   // @ts-expect-error Absolute URLs have the same narrowing requirement.
   absolute(endpoint);
+  // @ts-expect-error A mutation must be bound to one action.
+  tanstack.mutation(target);
+  // @ts-expect-error Both cache adapters enforce the same contract.
+  colada.mutation(target);
 
   if (endpoint.name === "draft") {
     const draft = route(endpoint);

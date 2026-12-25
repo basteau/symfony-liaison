@@ -30,11 +30,9 @@ type FileKeys<T> = {
 }[keyof T] &
   string;
 
-type Fields<T> = Omit<T, FileKeys<T>> & {
-  [K in FileKeys<T>]: T[K] extends File[] | undefined ? File[] : File | null;
-};
+type Fields<T> = Omit<T, FileKeys<T>> & Required<Pick<T, FileKeys<T>>>;
 
-type Initial<T> = Omit<T, FileKeys<T>> & Partial<Pick<Fields<T>, FileKeys<T>>>;
+type Initial<T> = Omit<T, FileKeys<T>> & Partial<Pick<T, FileKeys<T>>>;
 
 // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- Generated DTO values are opaque to the clone operation.
 const snapshot = (values: Record<string, unknown>) =>
