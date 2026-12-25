@@ -12,7 +12,7 @@ projects:
 
 Don't import that directory twice. Keep unrelated controllers outside this import.
 
-The frontend examples use Vue. Endpoints, props, translations and types are the same in React and Svelte; import `Form`, `useForm` and the other Inertia helpers from `@inertiajs/react` or `@inertiajs/svelte` instead. The fixture has the same pages in [React](../fixtures/app/react/pages/Projects/) and [Svelte](../fixtures/app/svelte/pages/Projects/).
+The frontend examples use Vue. Endpoints, props, translations and types are the same in React and Svelte; import `Form`, `useForm` and the other Inertia helpers from `@inertiajs/react` or `@inertiajs/svelte` instead. Their `Form` props are camelCase, such as `resetOnSuccess` and `errorBag`. The fixture has the same pages in [React](../fixtures/app/react/pages/Projects/) and [Svelte](../fixtures/app/svelte/pages/Projects/).
 
 ## Render a page
 
@@ -253,7 +253,7 @@ import { start } from '#liaison'
 await start({ locale: 'en' })
 ```
 
-To check the actual page response, build the client and use `PageAssertions` in a symfony `WebTestCase`:
+To check the actual page response, install `symfony/test-pack` as a development dependency. Then build the client and use `PageAssertions` in a symfony `WebTestCase`:
 
 ```php
 use \Basteau\Liaison\Test\PageAssertions;

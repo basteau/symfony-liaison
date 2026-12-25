@@ -120,4 +120,6 @@ If a contract fails, `php bin/console liaison:generate` exits nonzero and keeps 
 
 Commit the app source, configuration and lockfiles. Ignore `/public/liaison/` and the frontend's `generated/`, `dist/` and `node_modules/`. Never edit generated files.
 
+Once you have a page of your own, delete the example `About` page and the demo controller.
+
 Next: [add a form](guide.md), [deploy](deployment.md#build-and-deploy) or [troubleshoot](troubleshooting.md).
