@@ -5,7 +5,7 @@
 /CONTRIBUTING.md export-ignore
 /composer.lock export-ignore
 /devenv.* export-ignore
-/fixtures export-ignore
+/fixtures/app/composer.lock export-ignore
 /mago.toml export-ignore
 /oxfmt.config.ts export-ignore
 /oxlint.config.ts export-ignore
