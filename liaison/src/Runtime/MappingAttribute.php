@@ -8,6 +8,7 @@ use BackedEnum;
 use ReflectionAttribute;
 use ReflectionNamedType;
 use ReflectionParameter;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
@@ -41,33 +42,35 @@ final class MappingAttribute
         if ($map->resolver !== $resolver) {
             return 'Custom input resolvers have no inferred wire type. Use the default Symfony resolver.';
         }
-        if ($map instanceof MapQueryParameter) {
-            if (!self::supportsQuery($map, $parameter)) {
-                return 'MapQueryParameter requires a scalar or backed enum without custom filters.';
-            }
-        } else {
-            if ($get !== $map instanceof MapQueryString) {
-                return 'Use MapQueryString only on GET, and payloads or uploads only on writes.';
-            }
-            if (!$map instanceof MapUploadedFile) {
-                $problem = self::contextProblem($map->serializationContext);
-                if ($problem !== null) {
-                    return $problem;
-                }
-            }
-        }
+        $problem = match (true) {
+            $map instanceof MapQueryParameter => self::supportsQuery($map, $parameter)
+                ? null
+                : 'MapQueryParameter requires a scalar or backed enum without custom filters.',
+            $get !== $map instanceof MapQueryString
+                => 'Use MapQueryString only on GET, and payloads or uploads only on writes.',
+            $map instanceof MapUploadedFile => self::multiple($parameter) === null
+                ? 'Use UploadedFile, an array of files or variadic UploadedFile arguments.'
+                : null,
+            default => self::contextProblem($map->serializationContext),
+        };
         $key = match (true) {
             $map instanceof MapQueryString => $map->key,
             $map instanceof MapRequestPayload => null,
             default => $map->name ?? $parameter->name,
         };
-        return self::fieldProblem($key) ?? $map;
+        return $problem ?? self::fieldProblem($key) ?? $map;
     }
 
-    public static function multiple(ReflectionParameter $parameter): bool
+    /** Null means Symfony cannot pass the uploaded value to this parameter. */
+    public static function multiple(ReflectionParameter $parameter): ?bool
     {
         $type = $parameter->getType();
-        return $parameter->isVariadic() || $type instanceof ReflectionNamedType && $type->getName() === 'array';
+        $name = $type instanceof ReflectionNamedType ? $type->getName() : '';
+        return match (true) {
+            $name === 'array' && !$parameter->isVariadic() => true,
+            class_exists($name) && is_a(UploadedFile::class, $name, true) => $parameter->isVariadic(),
+            default => null,
+        };
     }
 
     public static function optional(ReflectionParameter $parameter): bool

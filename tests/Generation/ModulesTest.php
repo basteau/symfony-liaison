@@ -99,6 +99,15 @@ final class ModulesTest extends TestCase
         self::assertStringNotContainsString('bodyless', $combined);
     }
 
+    public function testUploadsRequireAParameterThatCanReceiveFiles(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('invalid', $this->route('invalidUpload')->setMethods(['POST'])->setDefault('_format', 'json'));
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('$image: Use UploadedFile');
+        (new ContractGenerator())->generate($routes);
+    }
+
     public function testUploadsRejectNonPostAndListPayloads(): void
     {
         $routes = new RouteCollection();
@@ -275,6 +284,11 @@ class ModuleController
         #[MapUploadedFile]
         UploadedFile ...$others,
     ): void {
+        throw new LogicException();
+    }
+
+    public function invalidUpload(#[MapUploadedFile] int $image): void
+    {
         throw new LogicException();
     }
 
