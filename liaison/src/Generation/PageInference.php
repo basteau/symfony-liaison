@@ -36,17 +36,26 @@ final class PageInference
         if (!is_file($configuration) || file_get_contents($configuration) !== $config) {
             $filesystem->dumpFile($configuration, $config);
         }
-        $process = new Process([
-            PHP_BINARY,
-            $binary,
-            'analyse',
-            '--configuration=' . $configuration,
-            '--autoload-file=' . "$extension/bootstrap.php",
-            '--error-format=liaison',
-            '--no-progress',
-            '--no-ansi',
-            '--memory-limit=512M',
-        ], $root);
+        $process = new Process(
+            [
+                PHP_BINARY,
+                // This short-lived analysis has no workers to share optimized bytecode with.
+                // File-only mode keeps PHPStan from enabling shared OPcache on restart.
+                '-d',
+                'opcache.enable_cli=0',
+                '-d',
+                'opcache.file_cache_only=1',
+                $binary,
+                'analyse',
+                '--configuration=' . $configuration,
+                '--autoload-file=' . "$extension/bootstrap.php",
+                '--error-format=liaison',
+                '--no-progress',
+                '--no-ansi',
+                '--memory-limit=512M',
+            ],
+            $root,
+        );
         $process->setTimeout(120);
         try {
             $process->run();
