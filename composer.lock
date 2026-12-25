@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "aeaafdd3fc7eaeff47fda9d11fea08a7",
+    "content-hash": "c8431853f11932752eafadc08949f1fc",
     "packages": [
         {
             "name": "doctrine/deprecations",
@@ -6512,5 +6512,5 @@
         "ext-tokenizer": "*"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.9.0"
 }
