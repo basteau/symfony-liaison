@@ -14,6 +14,7 @@ ui.greeting: Hello, %name%!
 ui.about: About
 ui.preferences: Preferences
 ui.save_failed: Changes could not be confirmed.
+ui.rename_denied: You do not have permission to rename this project.
 ui.updated: Saved
 ui.navigation: Navigation
 ui.hide: Hide

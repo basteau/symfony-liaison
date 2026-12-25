@@ -30,6 +30,7 @@ final readonly class Liaison
         private AssetVersion $assets = new AssetVersion(),
         private iterable $sharedProps = [],
         private ?LoggerInterface $logger = null,
+        private bool $encryptHistory = false,
     ) {}
 
     /** @param array<string, mixed> $props */
@@ -67,6 +68,7 @@ final readonly class Liaison
             'sharedProps' => ['errors', 'liaison', ...$selected->sharedKeys],
             'url' => $url,
             'version' => $version,
+            'encryptHistory' => $this->encryptHistory,
         ];
         foreach ($selected->failures as $prop => $failure) {
             $this->logger?->error("The deferred prop '$prop' of $component failed.", ['exception' => $failure]);

@@ -21,7 +21,10 @@ final readonly class LoginEntryPoint implements AuthenticationEntryPointInterfac
     public function start(Request $request, ?AuthenticationException $authException = null): Response
     {
         if ($request->getRequestFormat() === 'json') {
-            return new JsonResponse(['message' => 'Sign in required.'], Response::HTTP_UNAUTHORIZED);
+            return new JsonResponse(['message' => 'Sign in required.'], Response::HTTP_UNAUTHORIZED, [
+                'X-Session-Required' => 'true',
+                'Cache-Control' => 'private, no-store',
+            ]);
         }
 
         return new RedirectResponse($this->urls->generate('login'));

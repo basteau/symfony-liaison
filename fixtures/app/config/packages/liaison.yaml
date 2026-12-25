@@ -3,6 +3,7 @@ parameters:
   env(LIAISON_SSR_URL): "http://127.0.0.1:13714"
 
 liaison:
+  encrypt_history: true
   dto_dirs: [src/Dto/Frontend]
   error_page: Error
   translations:

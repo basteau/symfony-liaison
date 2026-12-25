@@ -1,21 +1,48 @@
 <script setup lang="ts">
+import { http, HttpResponseError } from "@inertiajs/core";
 import type { GlobalEvent } from "@inertiajs/core";
 import { Link, router, usePage } from "@inertiajs/vue3";
+import { useQueryClient } from "@tanstack/vue-query";
 import { onMounted, onUnmounted, ref } from "vue";
 
-import { useForm, useAction, useTranslator } from "#liaison";
+import { useSubmission, useAction, useTranslator } from "#liaison";
 import about from "#liaison/App/Controller/Projects/ProjectsController/about";
 import index from "#liaison/App/Controller/Projects/ProjectsController/index";
 import signOut from "#liaison/App/Controller/Projects/ProjectsController/signOut";
+import { useContext } from "#liaison/context";
 
 const projects = useAction(index);
 const aboutPage = useAction(about);
 const { trans } = useTranslator();
 const page = usePage();
-const session = useForm(useAction(signOut)(), {});
+const session = useSubmission(useAction(signOut)());
+const queries = useQueryClient();
+const login = `${useContext().routing.baseUrl}/login`;
+let leaving = false;
 const expanded = ref(true);
 const notice = ref("");
 const listeners: (() => void)[] = [];
+
+const leave = () => {
+  if (leaving) {
+    return;
+  }
+
+  leaving = true;
+  router.clearHistory();
+  queries.clear();
+  window.location.replace(window.location.origin + login);
+};
+
+const logout = async () => {
+  const result = await session.send();
+
+  if (result.kind === "success" && result.data === null) {
+    leave();
+  } else if (result.kind === "failure") {
+    notice.value = trans("ui.request_failed");
+  }
+};
 
 const report = (event: Event) => {
   event.preventDefault();
@@ -31,6 +58,27 @@ const reportException = (event: GlobalEvent<"httpException">) => {
 
 onMounted(() => {
   listeners.push(
+    http.onError((failure) => {
+      if (
+        !(failure instanceof HttpResponseError) ||
+        !failure.url ||
+        new URL(failure.url, document.baseURI).origin !== window.location.origin
+      ) {
+        return;
+      }
+
+      const { status, headers } = failure.response;
+
+      if (status === 401 && headers["x-session-required"] === "true") {
+        leave();
+      }
+    }),
+    router.on("location", (event) => {
+      if (event.detail.url.href === window.location.origin + login) {
+        event.preventDefault();
+        leave();
+      }
+    }),
     router.on("networkError", report),
     router.on("httpException", reportException),
     router.on("start", () => {
@@ -80,7 +128,7 @@ onUnmounted(() => {
         >
           {{ trans("ui.about") }}
         </Link>
-        <form v-if="page.props.viewer" v-bind="session.bind">
+        <form v-if="page.props.viewer" @submit.prevent="logout">
           <button type="submit" class="link" :disabled="session.processing">
             {{ trans("ui.sign_out") }}
           </button>

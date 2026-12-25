@@ -1,8 +1,20 @@
 /* oxlint-disable vitest/max-expects -- Verify the full journey in one browser session and compare both simultaneous renders. */
 import { chromium } from "playwright";
+import type { Page, Route } from "playwright";
 import { describe, expect, it } from "vitest";
 
 import { startBackend } from "./backend";
+
+const signIn = async (page: Page, username: string) => {
+  await page.getByLabel("Username").fill(username);
+  await page.getByLabel("Password").fill("demo");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL("**/projects");
+  await page.getByText(`Hello, ${username}!`).waitFor();
+  await page.waitForFunction(
+    () => window.history.state?.page instanceof ArrayBuffer
+  );
+};
 
 const render = async (renderer: string, locale: string, name: string) => {
   const response = await fetch(`${renderer}/render`, {
@@ -221,7 +233,7 @@ describe("Mixed Symfony application", () => {
     const missing = await page.goto("/projects/unknown");
     expect(missing?.status()).toBe(404);
     await page.getByRole("heading", { name: "Page not found" }).waitFor();
-    // The form redirects to a Twig page, which loads as a new document.
+    // The confirmed JSON command leaves the app for a Twig document.
     await page.getByRole("button", { name: "Sign out" }).click();
     await page.waitForURL("**/login");
     await page.getByRole("heading", { name: "Sign in" }).waitFor();
@@ -291,6 +303,126 @@ describe("Mixed Symfony application", () => {
     await expect(name.inputValue()).resolves.toBe("Corrected Grove");
   }, 45_000);
 
+  it("clears encrypted history and a pending read before changing accounts", async ({
+    onTestFinished,
+  }) => {
+    const { origin } = await startBackend(onTestFinished);
+    const browser = await chromium.launch();
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage({ baseURL: origin });
+    await page.goto("/login");
+    await signIn(page, "alice");
+    await page.getByRole("link", { name: "About" }).click();
+    await page.waitForURL("**/about");
+    await page.getByRole("link", { name: "Projects →" }).click();
+    await page.waitForURL("**/projects");
+    const pending: Route[] = [];
+    await page.route(
+      "**/data/projects**",
+      (route) => {
+        pending.push(route);
+      },
+      { times: 1 }
+    );
+    await page.getByRole("searchbox").fill("orch");
+    await expect.poll(() => pending.length).toBe(1);
+
+    const cancelled = page.waitForEvent(
+      "requestfailed",
+      (request) => request === pending[0].request()
+    );
+
+    const logout = page.waitForResponse("**/sign-out");
+    await page.getByRole("button", { name: "Sign out" }).click();
+    const confirmation = await logout;
+    expect(confirmation.status()).toBe(204);
+    await cancelled;
+    await page.waitForURL("**/login");
+    await expect(
+      page.evaluate(() => sessionStorage.getItem("historyKey"))
+    ).resolves.toBeNull();
+    await page.goBack();
+    await page.waitForURL("**/login");
+    await signIn(page, "viewer");
+    await pending[0].fulfill({
+      json: { items: [{ id: "42", name: "Alice only" }] },
+    });
+    await page.getByRole("searchbox").fill("orch");
+    await page.locator(".results").getByText("Orchard").waitFor();
+    await expect(
+      page.getByText(/Alice only|Hello, alice!/u).count()
+    ).resolves.toBe(0);
+  }, 45_000);
+
+  it("leaves once for concurrent expired JSON requests without replaying the write", async ({
+    onTestFinished,
+  }) => {
+    const { origin } = await startBackend(onTestFinished);
+    const browser = await chromium.launch();
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage({ baseURL: origin });
+    await page.goto("/login");
+    await signIn(page, "alice");
+    await page.context().clearCookies();
+    const pending: Route[] = [];
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      if (
+        request.method() === "PATCH" ||
+        (request.method() === "GET" && request.url() === `${origin}/login`)
+      ) {
+        requests.push(request.method());
+      }
+    });
+    await page.route("**/data/**", (route) => {
+      pending.push(route);
+    });
+    await page.getByRole("searchbox").fill("orch");
+    await expect.poll(() => pending.length).toBe(1);
+    await page.getByLabel("Compact view").click();
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect.poll(() => pending.length).toBe(2);
+    const responses = await Promise.all(pending.map((route) => route.fetch()));
+    expect(responses.map((response) => response.status())).toStrictEqual([
+      401, 401,
+    ]);
+    await Promise.all(
+      pending.map((route, i) => route.fulfill({ response: responses[i] }))
+    );
+    await page.waitForURL("**/login");
+    await signIn(page, "alice");
+    await expect(
+      page.getByLabel("Compact view").isChecked()
+    ).resolves.toBeFalsy();
+    expect(requests).toStrictEqual(["PATCH", "GET"]);
+  }, 45_000);
+
+  it("loads a fresh login document on expired visits and redirecting writes", async ({
+    onTestFinished,
+  }) => {
+    const { origin } = await startBackend(onTestFinished);
+    const browser = await chromium.launch();
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage({ baseURL: origin });
+    await page.goto("/login");
+    await signIn(page, "alice");
+    await page.context().clearCookies();
+    await page.getByRole("link", { name: "About" }).click();
+    await page.waitForURL("**/login");
+    await expect(
+      page.evaluate(() => sessionStorage.getItem("historyKey"))
+    ).resolves.toBeNull();
+    await signIn(page, "alice");
+    await page.locator('a[href="/projects/42"]').first().click();
+    await page.getByText("Created project 42").waitFor();
+    await page.context().clearCookies();
+    await page.getByLabel("Project name").fill("Expired");
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.waitForURL("**/login");
+    await signIn(page, "alice");
+    await page.getByRole("link", { name: /Orchard/u }).waitFor();
+  }, 45_000);
+
   it("requires login and rejects a viewer's valid rename without persisting it", async ({
     onTestFinished,
   }) => {
@@ -314,6 +446,23 @@ describe("Mixed Symfony application", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const deniedResponse = await denied;
     expect(deniedResponse.status()).toBe(403);
+
+    const permission = page.getByText(
+      "You do not have permission to rename this project."
+    );
+
+    await permission.waitFor();
+    await expect(
+      page.getByText("Changes could not be confirmed.").count()
+    ).resolves.toBe(0);
+    await page
+      .locator('meta[name="liaison-csrf"]')
+      .evaluate((element) => element.setAttribute("content", ""));
+    const invalid = page.waitForResponse("**/projects/42/rename");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const invalidResponse = await invalid;
+    expect(invalidResponse.status()).toBe(403);
+    await permission.waitFor({ state: "hidden" });
     await page
       .getByRole("alert")
       .filter({ hasText: "Changes could not be confirmed." })

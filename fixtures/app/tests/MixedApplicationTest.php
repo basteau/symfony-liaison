@@ -21,7 +21,29 @@ final class MixedApplicationTest extends FixtureTestCase
 
         $client->request('GET', '/data/projects');
         self::assertResponseStatusCodeSame(401);
+        self::assertResponseHeaderSame('X-Session-Required', 'true');
         self::assertSame('Sign in required.', self::payload($client)['message']);
+    }
+
+    public function testLogoutRequiresCsrfAndRevokesPageAndJsonAccess(): void
+    {
+        $client = self::signIn();
+        $headers = self::writeHeaders($client);
+        $client->request('POST', '/sign-out');
+        self::assertResponseStatusCodeSame(403);
+        self::assertResponseNotHasHeader('X-Project-Denial');
+        $client->request('POST', '/sign-out', server: $headers);
+        self::assertResponseStatusCodeSame(204);
+
+        $client->request('GET', self::DETAIL, server: self::VISIT);
+        self::assertResponseRedirects('/login');
+        $client->jsonRequest('POST', self::RENAME, ['name' => 'Changed'], $headers + self::VISIT);
+        self::assertResponseRedirects('/login');
+        $client->jsonRequest('PATCH', '/data/preferences', ['compact' => true], $headers);
+        self::assertResponseStatusCodeSame(401);
+        self::assertResponseHeaderSame('X-Session-Required', 'true');
+        self::assertSame('Orchard', self::projects()->visibleProject('42')->name);
+        self::assertFalse(self::projects()->isCompact('alice'));
     }
 
     public function testLegacyFlashAndApiAreIndependentOfLiaison(): void
@@ -53,9 +75,10 @@ final class MixedApplicationTest extends FixtureTestCase
         $crawler = $client->request('GET', self::DETAIL);
         self::assertSelectorCount(1, 'div#app');
         self::assertSelectorCount(1, 'script[type="application/json"][data-page="app"]');
-        /** @var array{component:string, props:array<string, mixed>, sharedProps:list<string>, deferredProps:array} $page */
+        /** @var array{component:string, encryptHistory:bool, props:array<string, mixed>, sharedProps:list<string>, deferredProps:array} $page */
         $page = json_decode($crawler->filter('script[data-page]')->text(), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame('Projects/Show', $page['component']);
+        self::assertTrue($page['encryptHistory']);
         self::assertSame('alice', $page['props']['viewer']);
         self::assertContains('viewer', $page['sharedProps']);
         self::assertSame(['id' => '42', 'name' => 'Orchard'], $page['props']['project']);
@@ -74,6 +97,7 @@ final class MixedApplicationTest extends FixtureTestCase
         );
         self::assertResponseHeaderSame('X-Inertia', 'true');
         self::assertContains('X-Inertia', $client->getResponse()->getVary());
+        self::assertTrue(self::payload($client)['encryptHistory'] ?? null);
         self::assertSame(['Created project 42'], self::payload($client)['props']['activity']['items']);
         self::assertArrayNotHasKey('project', self::payload($client)['props']);
         self::assertArrayNotHasKey('viewer', self::payload($client)['props']);
@@ -261,8 +285,12 @@ final class MixedApplicationTest extends FixtureTestCase
     public function testViewerCannotRenameEvenWithValidCsrf(): void
     {
         $client = self::signIn('viewer');
+        $client->jsonRequest('POST', self::RENAME, ['name' => 'Changed'], self::VISIT);
+        self::assertResponseStatusCodeSame(403);
+        self::assertResponseNotHasHeader('X-Project-Denial');
         $client->jsonRequest('POST', self::RENAME, ['name' => 'Changed'], self::writeHeaders($client) + self::VISIT);
         self::assertResponseStatusCodeSame(403);
+        self::assertResponseHeaderSame('X-Project-Denial', 'permission');
         $client->request('GET', self::DETAIL, server: self::VISIT);
         self::assertSame('Orchard', self::payload($client)['props']['project']['name']);
     }

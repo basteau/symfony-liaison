@@ -20,6 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Attribute\MapUploadedFile;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
@@ -63,7 +64,9 @@ final class ProjectsController extends AbstractController
         ?UploadedFile $cover,
         Projects $projects,
     ): RedirectResponse {
-        $this->denyAccessUnlessGranted('ROLE_EDITOR');
+        if (!$this->isGranted('ROLE_EDITOR')) {
+            throw new AccessDeniedHttpException(headers: ['X-Project-Denial' => 'permission']);
+        }
         $projects->rename($id, $input->name);
         if ($cover) {
             $projects->saveCover($id, $cover);
@@ -73,14 +76,11 @@ final class ProjectsController extends AbstractController
         return $this->redirectToRoute('project_show', ['id' => $id]);
     }
 
-    /** The login page uses Twig, so Liaison turns this redirect into a full page load. */
-    #[Route('/sign-out', name: 'sign_out', methods: ['POST'])]
-    public function signOut(Security $security): RedirectResponse
+    #[Route('/sign-out', name: 'sign_out', methods: ['POST'], format: 'json')]
+    public function signOut(Security $security): void
     {
         // Liaison already checked the CSRF token.
         $security->logout(validateCsrfToken: false);
-
-        return $this->redirectToRoute('login');
     }
 
     #[Route('/data/projects', name: 'project_search', methods: ['GET'], format: 'json')]

@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { http, HttpResponseError } from "@inertiajs/core";
 import { Deferred, Head, Link, router } from "@inertiajs/vue3";
-import { useTemplateRef, watch } from "vue";
+import { onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue";
 
 import { useAction, useTranslator, useForm } from "#liaison";
 import index from "#liaison/App/Controller/Projects/ProjectsController/index";
@@ -19,6 +20,25 @@ const form = useForm(() => renameProject({ id: project.id }), {
 });
 
 const coverInput = useTemplateRef("cover-input");
+const denied = ref(false);
+
+let stop: (() => void) | undefined;
+
+onMounted(() => {
+  stop = http.onError((failure) => {
+    if (
+      failure instanceof HttpResponseError &&
+      failure.url &&
+      new URL(failure.url, document.baseURI).href ===
+        renameProject.url({ id: project.id })
+    ) {
+      denied.value =
+        failure.response.headers["x-project-denial"] === "permission";
+    }
+  });
+});
+
+onUnmounted(() => stop?.());
 
 const pickCover = () => {
   form.clearErrors("cover");
@@ -50,7 +70,13 @@ watch(
   <img v-if="cover" :src="cover" alt="" class="cover" />
   <section>
     <form v-bind="form.bind" class="fields" :aria-busy="form.processing">
-      <p v-if="form.failure" role="alert">{{ trans("ui.save_failed") }}</p>
+      <p v-if="form.failure" role="alert">
+        {{
+          form.failure.status === 403 && denied
+            ? trans("ui.rename_denied")
+            : trans("ui.save_failed")
+        }}
+      </p>
       <p v-else-if="form.errors._form" role="alert">{{ form.errors._form }}</p>
       <label for="name">{{ trans("ui.project.name") }}</label>
       <input

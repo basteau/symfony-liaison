@@ -30,6 +30,9 @@ final class LiaisonBundle extends AbstractBundle
         $definition
             ->rootNode()
             ->children()
+            ->booleanNode('encrypt_history')
+            ->defaultFalse()
+            ->end()
             ->scalarNode('csrf_id')
             ->defaultNull()
             ->cannotBeEmpty()
@@ -164,6 +167,7 @@ final class LiaisonBundle extends AbstractBundle
             service(AssetVersion::class),
             tagged_iterator('liaison.shared_props'),
             service('logger')->nullOnInvalid(),
+            $config['encrypt_history'],
         ]);
         // Symfony's exception page is more useful while debugging.
         if ($config['error_page'] !== null && !$container->getParameter('kernel.debug')) {

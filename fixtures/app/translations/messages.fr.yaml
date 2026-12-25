@@ -14,6 +14,7 @@ ui.greeting: Bonjour, %name% !
 ui.about: À propos
 ui.preferences: Préférences
 ui.save_failed: Impossible de confirmer les modifications.
+ui.rename_denied: Vous ne pouvez pas renommer ce projet.
 ui.updated: Enregistré
 ui.navigation: Navigation
 ui.hide: Masquer

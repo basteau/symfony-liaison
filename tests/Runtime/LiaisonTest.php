@@ -89,6 +89,7 @@ final class LiaisonTest extends TestCase
         self::assertSame('true', $response->headers->get('X-Inertia'));
         self::assertContains('X-Inertia', $response->getVary());
         self::assertStringContainsString('"errors":{}', (string) $response->getContent());
+        self::assertStringContainsString('"encryptHistory":false', (string) $response->getContent());
 
         $request->headers->set('X-Inertia-Partial-Component', 'About');
         $request->headers->set('X-Inertia-Partial-Data', 'missing');
