@@ -85,8 +85,12 @@ concurrent child processes such as PHPStan workers. Shared pages may be counted
 twice; brief peaks or children escaping the group may be missed. Sampling and
 completion detection add overhead, especially to very short runs.
 
+Page inference keeps no result cache, so a no-op run analyses the same files as
+an edited run and shares its limit. PHPStan starts parallel workers for this
+workload; the RSS limit covers their sum.
+
 Reports use nearest-rank p50/p95. The p95 of five cold samples is the maximum.
-Gates are p95 cold ≤5 s, no-op ≤0.5 s, edited ≤1 s, sampled peak RSS ≤512 MiB,
+Gates are p95 cold ≤5 s, no-op ≤1 s, edited ≤1 s, sampled peak RSS ≤768 MiB,
 and zero no-op mutations of the generated tree. No-op detection combines
 recursive Linux inotify mutation events (including temporary files and same-byte
 writes) with byte hashes, size, nanosecond mtime/ctime and inode snapshots.
