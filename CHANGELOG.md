@@ -7,7 +7,7 @@ This release changes the documentation and the package contents, not the PHP or 
 - Add liaison with a coding agent. The [README](README.md#add-it-with-a-coding-agent) has a prompt to paste, which points the agent at the docs installed in `vendor/`.
 - Follow the links to example code offline. The composer package now includes the example app in `fixtures/app/`.
 - Find each task on its own page: [existing projects](docs/existing-projects.md), [security](docs/security.md), [deployment](docs/deployment.md) and [troubleshooting](docs/troubleshooting.md) replace the integration and authentication pages.
-- Add liaison to an app that already uses `vite-plugin-symfony`, and keep the styles and head tags of your Twig layout.
+- Keep the styles and head tags of your Twig layout on liaison pages.
 - Look up the setup details that were missing: the files and dependencies Flex adds, `symfony/mime` for upload constraints, and clearing the `prod` cache after a controller change.
 
 ## 0.10.1 (2026-12-25)

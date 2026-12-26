@@ -80,17 +80,4 @@ export default {
 
 `generatedDir` is relative to the Vite root. Keep the entry name `liaison`. This example writes both entries to `public/shared/`, leaving `public/build/` alone. Set `liaison.entrypoints_file` to `'%kernel.project_dir%/public/shared/entrypoints.json'` and deploy that build instead of `public/liaison/`.
 
-If you use `vite-plugin-symfony` with `pentatrion/vite-bundle`, keep it and add the Reprise plugin next to it. Point Reprise at the same directory, and drop `base` and `assetsDir` from the example:
-
-```js
-plugins: [
-  vue(),
-  symfonyPlugin(),
-  symfony({ outputPath: 'public/build', publicPath: '/build/' }),
-  liaison({ projectDir: '.', generatedDir: 'frontend/generated' }),
-],
-```
-
-Then set `liaison.entrypoints_file` to `'%kernel.project_dir%/public/build/entrypoints.json'`. Your Twig pages keep reading `public/build/.vite/entrypoints.json`.
-
 Run your root package scripts instead of the `pnpm --dir frontend` commands in the other pages.
