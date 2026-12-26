@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.2 (2026-12-26)
+
+This release changes the documentation, not the PHP or frontend code.
+
+- Give composer access to the private repository with the command in the [install steps](docs/getting-started.md#install-the-bundle).
+- Install the inertia devtools straight from the chrome or firefox store. [Inspect requests](docs/guide.md#inspect-requests) links to both.
+- Test a form submission in PHP, including its validation errors, with the example in [test a page](docs/guide.md#test-a-page).
+
 ## 0.11.1 (2026-12-26)
 
 This release changes the documentation, not the PHP or frontend code.
