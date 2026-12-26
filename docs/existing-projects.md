@@ -39,7 +39,7 @@ A Liaison page has its own HTML document. It doesn't extend your Twig layout, so
 import '../assets/app.css'
 ```
 
-Rebuild shared navigation as a [frontend layout](guide.md#layout-and-document). For a favicon or other tags in the document head, set `liaison.template` to a template of your own:
+Rebuild shared navigation as a [frontend layout](guide.md#layout-and-document). For a stylesheet in `public/`, a favicon or other tags in the document head, create a template of your own:
 
 ```twig
 {# templates/liaison.html.twig #}
@@ -47,8 +47,17 @@ Rebuild shared navigation as a [frontend layout](guide.md#layout-and-document). 
 
 {% block stylesheets %}
     <link rel="icon" href="/favicon.svg">
+    <link rel="stylesheet" href="/shop.css">
     {{ parent() }}
 {% endblock %}
+```
+
+Then set it in the configuration:
+
+```yaml
+# config/packages/liaison.yaml
+liaison:
+  template: liaison.html.twig
 ```
 
 ## Existing Vite projects

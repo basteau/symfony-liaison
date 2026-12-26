@@ -22,7 +22,7 @@ Basteau\Liaison\LiaisonBundle::class => ['all' => true],
 
 Check that TwigBundle and Symfony's serializer, property info and validation are enabled. Enable sessions for redirect forms. You don't need to register a UX bundle or run a UX export command.
 
-Flex also runs the recipes of two dependencies, `symfony/ux-router` and `symfony/ux-translator`. Liaison doesn't use the files they add. If your app doesn't use them either, delete `assets/router.js`, `assets/translator.js`, `config/packages/ux_router.yaml` and `config/packages/ux_translator.yaml`, and remove both bundles from `config/bundles.php`.
+Flex also runs the recipes of two dependencies, `symfony/ux-router` and `symfony/ux-translator`. Liaison doesn't use the files they add. If your app doesn't use them either, delete `assets/router.js`, `assets/translator.js`, `config/packages/ux_router.yaml` and `config/packages/ux_translator.yaml`, and remove both bundles from `config/bundles.php`. If your app doesn't use Symfony translations, also delete the `config/packages/translation.yaml` and `translations/` that Flex added.
 
 If your project root has a `package.json`, Flex also adds `@symfony/ux-router`, `@symfony/ux-translator` and `intl-messageformat` to it. Composer updates restore these entries if you remove them. Keep them, run your package manager in the root and commit the updated lockfile. In CI, run `composer install` before the root install, because two of the entries point into `vendor/`.
 
