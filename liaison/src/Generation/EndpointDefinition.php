@@ -9,7 +9,7 @@ use Symfony\UX\Router\RouteNormalizer;
 /** @internal Render the JavaScript and the type of a single endpoint. */
 final class EndpointDefinition
 {
-    public static function render(RouteFamily $family, Transport $transport, ?string $fields = null): string
+    public static function render(RouteFamily $family, Transport $transport, ?string $fields): string
     {
         $variables = RouteFamily::variables($family->route);
         $definitions = [];
@@ -37,7 +37,7 @@ final class EndpointDefinition
         RouteFamily $family,
         Transport $transport,
         array $wire,
-        array $enabledLocales = [],
+        array $enabledLocales,
     ): string {
         $contract = ['method: ' . json_encode($transport->verb, JSON_THROW_ON_ERROR), ...$wire];
         if (self::localized($family)) {

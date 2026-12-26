@@ -51,9 +51,7 @@ final class ContractGenerator
             $contracts = $pages->generate($root, $this->layout->analysis, $types, $providers);
             if ($this->layout->errorPage !== null) {
                 // ErrorPageSubscriber renders this page, not a controller that PHPStan can inspect.
-                $contracts['pages/'
-                    . $this->layout->errorPage
-                    . '.d.ts'] ??= "export type Props = { status: number }\n";
+                $contracts["pages/{$this->layout->errorPage}.d.ts"] ??= "export type Props = { status: number }\n";
             }
         }
         self::add($files, $contracts);

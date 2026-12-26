@@ -48,8 +48,7 @@ final class TypeScript
         $files = $this->cases;
         foreach ($this->declarations as $path => $declarations) {
             ksort($declarations);
-            $files[$path] = $this->modules[$path]->imports();
-            $files[$path] .= implode('', $declarations);
+            $files[$path] = $this->modules[$path]->imports() . implode('', $declarations);
         }
         return $files;
     }
@@ -141,8 +140,7 @@ final class TypeScript
             "export type {$mark}$export = "
             . ($types ? implode(' | ', $types) : 'never')
             . "\n"
-            . "export declare const {$mark}$export: "
-            . '{ '
+            . "export declare const {$mark}$export: { "
             . implode('; ', $members)
             . " }\n"
         );

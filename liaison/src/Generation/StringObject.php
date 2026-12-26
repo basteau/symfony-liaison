@@ -20,12 +20,6 @@ final class StringObject
 
     public static function is(string $class): bool
     {
-        foreach (self::CLASSES as $string) {
-            if (is_a($class, $string, true)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any(self::CLASSES, static fn($string): bool => is_a($class, $string, true));
     }
 }

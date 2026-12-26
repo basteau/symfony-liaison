@@ -1,20 +1,17 @@
 <script setup lang="ts">
 import { http, HttpResponseError } from "@inertiajs/core";
 import type { GlobalEvent } from "@inertiajs/core";
-import { Link, router, useHttp, usePage } from "@inertiajs/vue3";
+import { Link, router, usePage } from "@inertiajs/vue3";
 import { useQueryClient } from "@tanstack/vue-query";
 import { onMounted, onUnmounted, ref } from "vue";
 
-import type { ResponseOf } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
+import { useHttp } from "#liaison/inertia";
 import { trans } from "#liaison/translations";
 
 const page = usePage();
 
-const session = useHttp<
-  Record<never, never>,
-  ResponseOf<typeof Projects.signOut>
->();
+const session = useHttp(Projects.signOut(), {});
 
 const queries = useQueryClient();
 const login = new URL("login", Projects.signOut.absolute()).pathname;
@@ -39,7 +36,7 @@ const logout = async () => {
   notice.value = "";
 
   try {
-    await session.submit(Projects.signOut(), {
+    await session.submit({
       onSuccess(data, response) {
         if (response.status === 204 && data === null) {
           leave();

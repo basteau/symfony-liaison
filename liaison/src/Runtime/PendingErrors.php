@@ -14,13 +14,9 @@ final class PendingErrors
     private const LIFETIME = 300;
 
     /** @param array<string, string> $messages */
-    public static function store(Request $request, string $url, array $messages, ?string $bag = null): void
+    public static function store(Request $request, string $url, array $messages): void
     {
         $selection = self::selection($request);
-        $selection['bag'] = $bag ?? $selection['bag'];
-        if ($selection['bag'] === '') {
-            $selection['bag'] = null;
-        }
         $session = $request->getSession();
         /** @var array<string, array> $pending */
         $pending = $session->get(self::KEY, []);

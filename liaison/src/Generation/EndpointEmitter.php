@@ -15,9 +15,9 @@ final class EndpointEmitter
      * @param list<string> $enabledLocales
      */
     public function __construct(
-        private readonly array $components = [],
-        private readonly array $enabledLocales = [],
-        private readonly ?FormFields $fields = null,
+        private readonly array $components,
+        private readonly array $enabledLocales,
+        private readonly FormFields $fields,
     ) {}
 
     /**
@@ -76,7 +76,7 @@ final class EndpointEmitter
             $contract = EndpointDefinition::contract($family, $transport, $wire, $this->enabledLocales);
             // An unsupported input can be recursive. Generation reports that problem instead of its fields.
             $input = $transport->verb === 'get' || $types->problems ? null : $transport->input;
-            $fields = $input === null ? null : $this->fields?->source($input);
+            $fields = $input === null ? null : $this->fields->source($input);
             $code .= "const action$suffix = " . EndpointDefinition::render($family, $transport, $fields) . "\n";
             $declarations .=
                 "type Contract$suffix = $contract\n"
@@ -117,7 +117,7 @@ final class EndpointEmitter
             . "  {$mark}absolute: $arguments => string\n"
             . "  readonly contract?: Contract$suffix\n"
             . ($fields === null ? '' : "  readonly {$mark}fields: " . FormFields::type($fields) . "\n")
-            . "$mark}\n"
+            . "}\n"
         );
     }
 }

@@ -18,9 +18,12 @@ final class PendingErrorsTest extends TestCase
     public function testFormsAndReturnPagesDoNotOverwriteOrConsumeEachOthersErrors(): void
     {
         $request = self::request();
-        PendingErrors::store($request, '/projects/1', ['name' => 'Rename required'], 'rename');
-        PendingErrors::store($request, '/projects/1', ['email' => 'Invite required'], 'invite');
-        PendingErrors::store($request, '/projects/2', ['name' => 'Other project'], 'rename');
+        $request->headers->set('X-Inertia-Error-Bag', 'invite');
+        PendingErrors::store($request, '/projects/1', ['email' => 'Invite required']);
+        $request->headers->set('X-Inertia-Error-Bag', 'rename');
+        PendingErrors::store($request, '/projects/1', ['name' => 'Rename required']);
+        PendingErrors::store($request, '/projects/2', ['name' => 'Other project']);
+        $request->headers->remove('X-Inertia-Error-Bag');
         self::assertNull(PendingErrors::pull($request, '/projects/1', false));
         $request->headers->set('X-Inertia-Error-Bag', 'rename');
         self::assertNull(PendingErrors::pull($request, '/unrelated', false));
@@ -68,16 +71,6 @@ final class PendingErrorsTest extends TestCase
         self::assertSame(['name' => 'Error 32'], PendingErrors::pull($request, '/projects/32', false));
     }
 
-    public function testExplicitBagOverridesTheHeaderAndWrapsExactlyOnce(): void
-    {
-        $request = self::request();
-        $request->headers->set('X-Inertia-Error-Bag', 'header');
-        PendingErrors::store($request, '/projects', ['name' => 'Required'], 'explicit');
-        self::assertNull(PendingErrors::pull($request, '/projects', false));
-        $request->headers->set('X-Inertia-Error-Bag', 'explicit');
-        self::assertSame(['explicit' => ['name' => 'Required']], PendingErrors::pull($request, '/projects', false));
-    }
-
     public function testHeaderBagIsUsedAndOnlyTheSameFormIsReplaced(): void
     {
         $request = self::request();
@@ -122,12 +115,12 @@ final class PendingErrorsTest extends TestCase
         $request->headers->remove('X-Inertia-Partial-Component');
         $request->headers->remove('X-Inertia-Partial-Data');
         self::assertSame(['name' => 'Required'], PendingErrors::pull($request, '/projects/1', false));
-        PendingErrors::store($request, '/projects/1', ['name' => 'Required'], 'rename');
+        $request->headers->set('X-Inertia-Error-Bag', 'rename');
+        PendingErrors::store($request, '/projects/1', ['name' => 'Required']);
         $request->headers->remove('X-Inertia');
         self::assertNull(PendingErrors::pull($request, '/unrelated', false));
         self::assertNull(PendingErrors::pull($request, '/projects/1', false));
         $request->headers->set('X-Inertia', 'true');
-        $request->headers->set('X-Inertia-Error-Bag', 'rename');
         self::assertSame(['rename' => ['name' => 'Required']], PendingErrors::pull($request, '/projects/1', false));
     }
 
