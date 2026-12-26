@@ -243,6 +243,14 @@ Classic placeholders keep their `%` signs. ICU parameters follow the message, fo
 
 The translator loads for the current request; changing locale reloads the document.
 
+## Inspect requests
+
+Install the [Inertia devtools](https://laravel.com/inertia/docs/devtools) extension for Chrome or Firefox and run `pnpm --dir frontend run dev`. Open the browser's developer tools on a Liaison page and choose the Inertia tab. There is nothing to configure.
+
+The timeline shows page visits, deferred props, polls, redirects and JSON endpoints. Select a request to see its props, bodies and route. Links open the controller, the shared props provider or the page component in your editor. They use the paths PHP sees, so they don't work when PHP runs in a container with different paths.
+
+Liaison records requests in debug mode only, except in the `test` environment. It keeps the last 100 in Symfony's cache directory. Anyone who can reach a debug server can read them, as with Symfony's profiler. Fields and headers that look like passwords, tokens, API keys or cookies are stored as `[REDACTED]`; URLs are stored unchanged. Set `liaison.devtools: false` to turn recording off.
+
 ## Test a page
 
 Use `satisfies Props` to type-check component fixtures. Deferred props can be absent. In a component test there is no Symfony request, so set the context that endpoints and translations read:

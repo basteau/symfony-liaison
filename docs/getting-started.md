@@ -116,7 +116,7 @@ Open [the Symfony URL](http://127.0.0.1:8000/liaison-demo). Expect **Hello, Ada!
 
 ## Daily workflow
 
-Keep Symfony running. In another terminal run `pnpm --dir frontend run dev` and refresh the Symfony URL. Vite starts after generation and watches for contract changes. Run `pnpm --dir frontend run typecheck` to regenerate and check without bundling. Rebuild when switching back to static assets.
+Keep Symfony running. In another terminal run `pnpm --dir frontend run dev` and refresh the Symfony URL. Vite starts after generation and watches for contract changes. To see each request's props and route in the browser, use the [Inertia devtools](guide.md#inspect-requests). Run `pnpm --dir frontend run typecheck` to regenerate and check without bundling. Rebuild when switching back to static assets.
 
 If a contract fails, `php bin/console liaison:generate` exits nonzero and keeps the last successful output. Fix the reported source and rerun the command. A running vite server retries on save. Use the same build script in CI so old files cannot mask a broken export. After deployment, run `APP_ENV=prod php bin/console liaison:doctor` to check the client manifest and any globally enabled renderer.
 

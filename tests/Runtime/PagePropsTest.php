@@ -60,7 +60,7 @@ final class PagePropsTest extends TestCase
 
         $page = PageProps::resolve($request, 'Projects', ['total' => 3], providers: [$provider]);
         self::assertSame(['total' => 3], $page->values);
-        self::assertSame(['viewer'], $page->sharedKeys);
+        self::assertSame(['viewer' => $provider::class], $page->shared);
     }
 
     public function testDeferredProviderOnlyRunsForMatchingPartial(): void

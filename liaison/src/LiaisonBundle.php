@@ -7,6 +7,7 @@ namespace Basteau\Liaison;
 use Basteau\Liaison\Generation\ContractGenerator;
 use Basteau\Liaison\Generation\GenerateCommand;
 use Basteau\Liaison\Runtime\AssetVersion;
+use Basteau\Liaison\Runtime\DevTools;
 use Basteau\Liaison\Runtime\DocumentRenderer;
 use Basteau\Liaison\Runtime\ErrorPageSubscriber;
 use Basteau\Liaison\Runtime\LiaisonSubscriber;
@@ -33,6 +34,10 @@ final class LiaisonBundle extends AbstractBundle
             ->children()
             ->booleanNode('encrypt_history')
             ->defaultFalse()
+            ->end()
+            ->booleanNode('devtools')
+            ->info('Record requests for the Inertia browser extension. Defaults to on in debug mode, except in tests.')
+            ->defaultNull()
             ->end()
             ->scalarNode('csrf_id')
             ->defaultNull()
@@ -169,7 +174,22 @@ final class LiaisonBundle extends AbstractBundle
             tagged_iterator('liaison.shared_props'),
             service('logger')->nullOnInvalid(),
             $config['encrypt_history'],
+            service(DevTools::class)->nullOnInvalid(),
         ]);
+        // Entries hold page props of every user, so never record outside debug mode.
+        $record = (bool) ($config['devtools'] ?? $container->getParameter('kernel.environment') !== 'test');
+        if ($record && $container->getParameter('kernel.debug')) {
+            $services
+                ->set(DevTools::class)
+                ->args([
+                    service('router'),
+                    service(ProjectLayout::class),
+                    '%kernel.project_dir%',
+                    '%kernel.cache_dir%/liaison_devtools',
+                    service('logger')->nullOnInvalid(),
+                ])
+                ->tag('kernel.event_subscriber');
+        }
         // Symfony's exception page is more useful while debugging.
         if ($config['error_page'] !== null && !$container->getParameter('kernel.debug')) {
             $services

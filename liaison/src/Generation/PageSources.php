@@ -61,7 +61,7 @@ final readonly class PageSources
     }
 
     /** @return array<string, string> Project-relative files by page name. */
-    private function find(string $root): array
+    public function find(string $root): array
     {
         $found = [];
         foreach ($this->layout->pages as $dir) {

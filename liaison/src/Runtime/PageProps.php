@@ -16,15 +16,17 @@ final readonly class PageProps
     /**
      * @param array<string, mixed> $values
      * @param array<string, mixed> $metadata Fields of the Inertia page object that describe the props.
-     * @param list<string> $sharedKeys
+     * @param array<string, class-string<SharedProps>> $shared The provider of each shared prop.
      * @param array<string, Throwable> $failures Deferred props that could not load.
+     * @param array<array-key, mixed> $definitions Every prop as passed to render() or returned by share().
      */
     private function __construct(
         public array $values,
         public array $metadata,
-        public array $sharedKeys,
+        public array $shared,
         public bool $partial,
         public array $failures,
+        public array $definitions,
     ) {}
 
     /**
@@ -39,7 +41,7 @@ final readonly class PageProps
         ?Closure $normalize = null,
         iterable $providers = [],
     ): self {
-        $sharedKeys = [];
+        $shared = [];
         foreach ($providers as $provider) {
             foreach ($provider->share($request) as $key => $value) {
                 if (array_key_exists($key, $props)) {
@@ -49,11 +51,12 @@ final readonly class PageProps
                         . '::share().',
                     );
                 }
-                $sharedKeys[] = $key;
+                $shared[$key] = $provider::class;
                 $props[$key] = $value;
             }
         }
 
+        $definitions = $props;
         $selection = new PartialSelection($request, $component);
         $deferred = $special = $failures = [];
         foreach ($props as $key => $value) {
@@ -93,9 +96,10 @@ final readonly class PageProps
                 'rescuedProps' => array_keys($failures),
                 ...self::merging($request, array_intersect_key($special, $values), $selection->partial),
             ]),
-            $sharedKeys,
+            $shared,
             $selection->partial,
             $failures,
+            $definitions,
         );
     }
 

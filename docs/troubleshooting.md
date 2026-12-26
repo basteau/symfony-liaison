@@ -12,4 +12,5 @@
 | 403 on save | Check permissions, CSRF meta tag, origin, headers and proxy settings before changing access rules. |
 | 403 from curl or a script | Send the headers a browser sends: an `Origin` that matches the URL, and an `X-CSRF-Token` with the content of the page's `liaison-csrf` meta tag. |
 | Validation gives an exception instead of field errors | Check the mapped DTO, `X-Inertia`, session cookie and `X-Liaison-Page`. The return URL must match a local, participating, non-JSON GET route. |
+| Inertia devtools stay empty | Check that `APP_DEBUG` is on and that the response has an `X-Inertia-Devtools-Id` header. If requests aren't grouped, run the Vite server instead of a static build. |
 | No translator or missing key | Check `domains` and `keys_patterns` under [`translations`](guide.md#translations), locale catalogs and placeholders, then regenerate and reload. |

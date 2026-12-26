@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Basteau\Liaison;
 
 use Basteau\Liaison\Runtime\AssetVersion;
+use Basteau\Liaison\Runtime\DevTools;
 use Basteau\Liaison\Runtime\DocumentRenderer;
 use Basteau\Liaison\Runtime\PageProps;
 use Basteau\Liaison\Runtime\PageSession;
@@ -31,6 +32,7 @@ final readonly class Liaison
         private iterable $sharedProps = [],
         private ?LoggerInterface $logger = null,
         private bool $encryptHistory = false,
+        private ?DevTools $devtools = null,
     ) {}
 
     /** @param array<string, mixed> $props */
@@ -65,7 +67,7 @@ final readonly class Liaison
                 ],
                 ...$selected->values,
             ],
-            'sharedProps' => ['errors', 'liaison', ...$selected->sharedKeys],
+            'sharedProps' => ['errors', 'liaison', ...array_keys($selected->shared)],
             'url' => $url,
             'version' => $version,
             'encryptHistory' => $this->encryptHistory,
@@ -83,6 +85,9 @@ final readonly class Liaison
         $response = $visit
             ? new JsonResponse($page, headers: ['X-Inertia' => 'true'])
             : $this->documents->render($request, $page, $main, $ssr);
+        if ($main) {
+            $this->devtools?->rendered($request, $page, $selected);
+        }
 
         return $this->privateResponse($response);
     }

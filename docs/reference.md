@@ -13,6 +13,7 @@ All options are under `liaison` in `config/packages/liaison.yaml`.
 | `translations` | disabled | [Public `domains` and `keys_patterns`](guide.md#translations) |
 | `template` | `@Liaison/app.html.twig` | HTML shell |
 | `entrypoints_file` | `%kernel.project_dir%/public/liaison/entrypoints.json` | Absolute Reprise manifest path |
+| `devtools` | `true` in debug mode, except in `test` | Record requests for the [Inertia devtools](guide.md#inspect-requests). Never records outside debug mode. |
 | `csrf_id` | unset | Override the default same-origin strategy with Symfony's token manager and this token ID |
 | `encrypt_history` | `false` | Encrypt inertia history in secure browser contexts. [Clear it on confirmed identity changes](security.md#invalidate-history-before-leaving). |
 | `error_page` | unset | Page component receiving `status` outside debug mode |

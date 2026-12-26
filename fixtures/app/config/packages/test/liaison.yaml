@@ -1,3 +1,4 @@
 liaison:
+  devtools: true
   ssr: false
   entrypoints_file: ""
