@@ -46,19 +46,21 @@ Rebuild shared navigation as a [frontend layout](guide.md#layout-and-document). 
 {% extends '@Liaison/app.html.twig' %}
 
 {% block stylesheets %}
-    <link rel="icon" href="/favicon.svg">
-    <link rel="stylesheet" href="/shop.css">
+    <link rel="icon" href="{{ asset('favicon.svg') }}">
+    <link rel="stylesheet" href="{{ asset('shop.css') }}">
     {{ parent() }}
 {% endblock %}
 ```
 
-Then set it in the configuration:
+`asset()` needs `symfony/asset` and keeps the URLs correct when a proxy serves the app under a path such as `/team`. Then set the template in the configuration:
 
 ```yaml
 # config/packages/liaison.yaml
 liaison:
   template: liaison.html.twig
 ```
+
+When you move Twig markup to Vue, keep inline elements such as a label and its button on one line. Vue removes whitespace between elements if it contains a line break, so they lose the gap between them.
 
 ## Existing Vite projects
 

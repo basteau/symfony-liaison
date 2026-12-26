@@ -68,9 +68,10 @@ Pass `ssr: false` to `render()` to skip a page, or set `ssr.enabled: false` and 
 <details>
 <summary>Example: a private renderer on a docker network</summary>
 
-Build from the same release as the PHP app, with the project root as build context.
+Run `build:ssr` before you build the image, in the same workspace as the client build. Save this file in the project root:
 
 ```dockerfile
+# Dockerfile.ssr
 FROM node:24-alpine
 WORKDIR /app
 COPY frontend/package.json ./
@@ -87,7 +88,9 @@ services:
   app:
     networks: [default, rendering]
   ssr:
-    image: my-app-ssr:${RELEASE}
+    build:
+      context: .
+      dockerfile: Dockerfile.ssr
     environment:
       LIAISON_SSR_HOST: 0.0.0.0
     networks: [rendering]
