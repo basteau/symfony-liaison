@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.6 (2026-12-26)
+
+This release changes the documentation and the example app, not the PHP or frontend code.
+
+- Show the saved value again after a failed submit. [Submit a redirect form](docs/guide.md#submit-a-redirect-form) explains which two `Form` props you need.
+- Keep the gap between inline elements when you move Twig markup to React as well as Vue. [Shared styles](docs/existing-projects.md#shared-styles) has the fix for each.
+- Copy the [Vue editor](fixtures/app/frontend/components/ProjectEditor.vue) without losing field values. Its inputs stay enabled before hydration, so they reset correctly and keep text that a visitor types early.
+
 ## 0.11.5 (2026-12-26)
 
 This release changes the documentation, not the PHP or frontend code.
