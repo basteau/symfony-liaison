@@ -31,11 +31,33 @@ For React or Svelte, map that framework and its Inertia adapter instead, as in t
 
 After changing roots, review the installer diff for `tsconfig.json` includes and the Vite plugin's `watch` list. Add custom PHP, serializer metadata and Twig roots there. Keep the frontend and any existing asset build in separate output directories. If moving `public/liaison/`, update Vite's base, Reprise's `publicPath` and `outputPath`, `liaison.entrypoints_file` and your ignore rules together.
 
+## Shared styles
+
+A Liaison page has its own HTML document. It doesn't extend your Twig layout, so it starts without that layout's styles, scripts and markup. Import the styles that both kinds of page need in `frontend/app.ts` (`app.tsx` for React):
+
+```ts
+import '../assets/app.css'
+```
+
+Rebuild shared navigation as a [frontend layout](guide.md#layout-and-document). For a favicon or other tags in the document head, set `liaison.template` to a template of your own:
+
+```twig
+{# templates/liaison.html.twig #}
+{% extends '@Liaison/app.html.twig' %}
+
+{% block stylesheets %}
+    <link rel="icon" href="/favicon.svg">
+    {{ parent() }}
+{% endblock %}
+```
+
 ## Existing Vite projects
+
+A separate build is the default and leaves your existing build untouched. Choose one root build if you want a single dev server and shared chunks.
 
 For a separate build, choose a `frontend_dir` of its own. A Vite config at the Symfony root doesn't interfere with installation in `frontend/`. In the target directory, `vite.config.js`, `.mjs`, `.cjs`, `.ts` or `.cts` stops installation before any files are written. The installer won't create a competing `vite.config.mts`. It leaves an existing `.mts` and other edited files intact and prints proposed diffs. Rerunning with identical files leaves their timestamps unchanged.
 
-For **one root build**, keep your existing `package.json` and Vite config. Skip the installer and use the `vue`, `react` or `svelte` starter in `vendor/basteau/symfony-liaison/frontend/` as a reference. Copy its `app.ts` (or `app.tsx`) into `frontend/`, keep the default `frontend_dir: frontend`, and merge the starter's dependencies into your root package. Add a `generate` script running `php bin/console liaison:generate` and run `node --run generate` before starting Vite or type-checking. In the root TypeScript config include your pages, entry and generated sources. Map the two Liaison aliases above to `./frontend/generated/` instead of `./generated/`.
+For **one root build**, keep your existing `package.json` and Vite config. Skip the installer and use the `vue`, `react` or `svelte` starter in `vendor/basteau/symfony-liaison/frontend/` as a reference. Copy its `app.ts` (or `app.tsx`) into `frontend/`, keep the default `frontend_dir: frontend`, and merge the starter's dependencies into your root package. Add a `generate` script running `php bin/console liaison:generate` and run `node --run generate` before starting Vite or type-checking. If the root has no `tsconfig.json`, start from the starter's. In the root TypeScript config include your pages, entry and generated sources. Map the two Liaison aliases above to `./frontend/generated/` instead of `./generated/`.
 
 Merge these settings into the root Vite config, keeping your existing entries and only one instance of each plugin. Replace `vue()` with your framework's plugin:
 
@@ -56,4 +78,19 @@ export default {
 }
 ```
 
-`generatedDir` is relative to the Vite root. Keep the entry name `liaison`. This example writes both entries to `public/shared/`, leaving `public/build/` alone. Set `liaison.entrypoints_file` to `'%kernel.project_dir%/public/shared/entrypoints.json'` and deploy that build instead of `public/liaison/`. Run your root package scripts instead of the `pnpm --dir frontend` commands in the other pages.
+`generatedDir` is relative to the Vite root. Keep the entry name `liaison`. This example writes both entries to `public/shared/`, leaving `public/build/` alone. Set `liaison.entrypoints_file` to `'%kernel.project_dir%/public/shared/entrypoints.json'` and deploy that build instead of `public/liaison/`.
+
+If you use `vite-plugin-symfony` with `pentatrion/vite-bundle`, keep it and add the Reprise plugin next to it. Point Reprise at the same directory, and drop `base` and `assetsDir` from the example:
+
+```js
+plugins: [
+  vue(),
+  symfonyPlugin(),
+  symfony({ outputPath: 'public/build', publicPath: '/build/' }),
+  liaison({ projectDir: '.', generatedDir: 'frontend/generated' }),
+],
+```
+
+Then set `liaison.entrypoints_file` to `'%kernel.project_dir%/public/build/entrypoints.json'`. Your Twig pages keep reading `public/build/.vite/entrypoints.json`.
+
+Run your root package scripts instead of the `pnpm --dir frontend` commands in the other pages.

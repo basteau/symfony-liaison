@@ -24,9 +24,11 @@ Check that TwigBundle and Symfony's serializer, property info and validation are
 
 Flex also runs the recipes of two dependencies, `symfony/ux-router` and `symfony/ux-translator`. Liaison doesn't use the files they add. If your app doesn't use them either, delete `assets/router.js`, `assets/translator.js`, `config/packages/ux_router.yaml` and `config/packages/ux_translator.yaml`, and remove both bundles from `config/bundles.php`.
 
+If your project root has a `package.json`, Flex also adds `@symfony/ux-router`, `@symfony/ux-translator` and `intl-messageformat` to it. Composer updates restore these entries if you remove them. Keep them, run your package manager in the root and commit the updated lockfile. In CI, run `composer install` before the root install, because two of the entries point into `vendor/`.
+
 ## Create the frontend
 
-The defaults use `frontend/` for source and `public/liaison/` for assets. [Choose other roots](existing-projects.md#project-layout) before installing if those paths are taken. To keep one existing root vite build, [integrate the plugin manually](existing-projects.md#existing-vite-projects) instead of running the installer.
+The defaults use `frontend/` for source and `public/liaison/` for assets. [Choose other roots](existing-projects.md#project-layout) before installing if those paths are taken. To keep one existing root vite build, [integrate the plugin manually](existing-projects.md#existing-vite-projects) instead of running the installer. A new page doesn't use your Twig layout, so [import the styles it needs](existing-projects.md#shared-styles).
 
 Choose `vue`, `react` or `svelte`. The installer asks when you leave it out.
 
