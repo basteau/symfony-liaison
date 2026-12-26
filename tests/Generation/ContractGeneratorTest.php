@@ -28,7 +28,7 @@ final class ContractGeneratorTest extends TestCase
 {
     private function path(string $class, string $method = ''): string
     {
-        return str_replace('\\', '/', $class) . ($method ? '/' . $method : '') . '.ts';
+        return str_replace('\\', '/', $class) . ($method ? '/' . $method : '') . '.d.ts';
     }
 
     public function testPageRoutesAreIndependentOfRenderExpressions(): void
@@ -39,8 +39,8 @@ final class ContractGeneratorTest extends TestCase
         $routes->add('other', new Route('/other'));
         $files = (new ContractGenerator())->generate($routes);
         $source = $files[$this->path(Blog::class, 'show')];
-        self::assertStringContainsString('"name":"post_show"', $source);
-        self::assertStringContainsString('endpoint<{ method: "get"; params: { id: number };', $source);
+        self::assertStringContainsString('Blog::show (post_show)', $source);
+        self::assertStringContainsString('type Contract = { method: "get"; params: { id: number };', $source);
         self::assertStringNotContainsString('post_preview', implode('', $files));
         self::assertArrayNotHasKey('api.ts', $files);
         self::assertArrayNotHasKey('contracts.ts', $files);
@@ -74,11 +74,11 @@ final class ContractGeneratorTest extends TestCase
             $files[$this->path(State::class)],
         );
         self::assertStringContainsString(
-            'endpoint<{ method: "post"; params: { id: string }; body: RenameInput }>',
+            'type Contract = { method: "post"; params: { id: string }; body: RenameInput }',
             $files[$this->path(Blog::class, 'rename')],
         );
         self::assertStringContainsString(
-            'endpoint<{ method: "get"; query: FilterInput; result: History }>',
+            'type Contract = { method: "get"; query: FilterInput; result: History }',
             $files[$this->path(Blog::class, 'search')],
         );
     }
@@ -163,9 +163,13 @@ final class ContractGeneratorTest extends TestCase
             $files[$this->path(Blog::class, 'find')],
         );
         self::assertStringContainsString(' query?: { status?: Status };', $files[$this->path(Blog::class, 'recent')]);
-        self::assertSame(
-            "export type Status = 0\nexport const Status = {\"Pending\":0} as const\n",
+        self::assertStringStartsWith(
+            "export type Status = 0\nexport declare const Status: { readonly Pending: 0 }\n",
             $files[$this->path(Status::class)],
+        );
+        self::assertSame(
+            "export const Status = {\"Pending\":0}\n",
+            $files[str_replace('.d.ts', '.js', $this->path(Status::class))],
         );
         self::assertStringContainsString(
             'body: RenameInput[]; result: null',
@@ -214,9 +218,13 @@ final class ContractGeneratorTest extends TestCase
         $routes = new RouteCollection();
         $routes->add('status', $this->route('status', 'GET', '/status')->setDefault('_format', 'json'));
         $files = (new ContractGenerator())->generate($routes);
-        self::assertSame(
-            "export type Status = 0\nexport const Status = {\"Pending\":0} as const\n",
+        self::assertStringStartsWith(
+            "export type Status = 0\nexport declare const Status: { readonly Pending: 0 }\n",
             $files[$this->path(Status::class)],
+        );
+        self::assertSame(
+            "export const Status = {\"Pending\":0}\n",
+            $files[str_replace('.d.ts', '.js', $this->path(Status::class))],
         );
     }
 

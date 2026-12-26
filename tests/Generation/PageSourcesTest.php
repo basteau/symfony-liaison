@@ -39,7 +39,7 @@ final class PageSourcesTest extends TestCase
         }
         $contracts = [];
         foreach ($rendered as $name) {
-            $contracts["pages/$name.ts"] = self::PROPS;
+            $contracts["pages/$name.d.ts"] = self::PROPS;
         }
         $layout = new ProjectLayout('ui/web', pages: ['ui/web/pages', 'modules/*/Pages']);
 

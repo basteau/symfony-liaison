@@ -5,7 +5,7 @@
   "type": "module",
   "imports": {
     "#liaison": "./frontend/generated/liaison.ts",
-    "#liaison/*": "./frontend/generated/*.ts"
+    "#liaison/*": "./frontend/generated/*.js"
   },
   "scripts": {
     "serve": "php -S 127.0.0.1:8000 -t public",

@@ -87,8 +87,8 @@ final class WireTypesTest extends TestCase
 
     public function testJsonResultsCanBeListsOrEmpty(): void
     {
-        self::assertStringContainsString('result: Post[] }>', $this->generate('posts')[$this->path('Gallery/posts')]);
-        self::assertStringContainsString('result: null }>', $this->generate('nothing')[$this->path('Gallery/nothing')]);
+        self::assertStringContainsString('result: Post[] }', $this->generate('posts')[$this->path('Gallery/posts')]);
+        self::assertStringContainsString('result: null }', $this->generate('nothing')[$this->path('Gallery/nothing')]);
     }
 
     public function testReportsEveryUnsupportedTypeAtOnce(): void
@@ -146,7 +146,7 @@ final class WireTypesTest extends TestCase
 
     private function path(string $name): string
     {
-        return str_replace('\\', '/', __NAMESPACE__) . "/$name.ts";
+        return str_replace('\\', '/', __NAMESPACE__) . "/$name.d.ts";
     }
 }
 

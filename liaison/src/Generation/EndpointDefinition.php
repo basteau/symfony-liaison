@@ -6,47 +6,56 @@ namespace Basteau\Liaison\Generation;
 
 use Symfony\UX\Router\RouteNormalizer;
 
-/** @internal Render a single endpoint without retaining sibling methods. */
+/** @internal Render the JavaScript and the type of a single endpoint. */
 final class EndpointDefinition
 {
+    public static function render(RouteFamily $family, Transport $transport, ?string $fields = null): string
+    {
+        $variables = RouteFamily::variables($family->route);
+        $definitions = [];
+        foreach ($family->variants as $key => $variant) {
+            $definitions[$key] = (new RouteNormalizer())->normalize($variant);
+        }
+        $endpoint = [
+            'name' => $family->name,
+            'method' => $transport->verb,
+            'variables' => array_keys($variables),
+            'localized' => self::localized($family),
+            'routes' => $definitions,
+        ];
+        $data = json_encode($endpoint, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $source = "/* @__PURE__ */ endpoint($data)";
+
+        return $fields === null ? $source : "/* @__PURE__ */ Object.assign($source, { fields: $fields })";
+    }
+
     /**
      * @param list<string> $wire
      * @param list<string> $enabledLocales
      */
-    public static function render(
+    public static function contract(
         RouteFamily $family,
         Transport $transport,
         array $wire,
         array $enabledLocales = [],
-        ?string $fields = null,
     ): string {
-        $name = $family->name;
-        $verb = $transport->verb;
-        $variables = RouteFamily::variables($family->route);
-        $definitions = [];
-        $localized = false;
-        foreach ($family->variants as $key => $variant) {
-            $definitions[$key] = (new RouteNormalizer())->normalize($variant);
-            $localized =
-                $localized
-                || $variant->hasDefault('_locale')
-                || in_array('_locale', $variant->compile()->getVariables(), true);
-        }
-        $endpoint = [
-            'name' => $name,
-            'method' => $verb,
-            'variables' => array_keys($variables),
-            'localized' => $localized,
-            'routes' => $definitions,
-        ];
-        $data = json_encode($endpoint, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $contract = ['method: ' . json_encode($verb, JSON_THROW_ON_ERROR), ...$wire];
-        if ($localized) {
+        $contract = ['method: ' . json_encode($transport->verb, JSON_THROW_ON_ERROR), ...$wire];
+        if (self::localized($family)) {
             $contract[] = 'locale: ' . self::localeType($family, $enabledLocales);
         }
-        $source = '/* @__PURE__ */ endpoint<{ ' . implode('; ', $contract) . " }>($data)";
 
-        return $fields === null ? $source : "/* @__PURE__ */ Object.assign($source, { fields: $fields } as const)";
+        return '{ ' . implode('; ', $contract) . ' }';
+    }
+
+    private static function localized(RouteFamily $family): bool
+    {
+        foreach ($family->variants as $variant) {
+            if ($variant->hasDefault('_locale') || in_array('_locale', $variant->compile()->getVariables(), true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @param list<string> $enabledLocales */

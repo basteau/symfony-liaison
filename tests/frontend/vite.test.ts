@@ -174,7 +174,7 @@ describe("Vite development server", () => {
         'export const facade = "facade";'
       );
       await writeFile(
-        path.join(root, "generated/App/Controller/Projects.ts"),
+        path.join(root, "generated/App/Controller/Projects.js"),
         'export const action = "action";'
       );
       await writeFile(
@@ -380,7 +380,7 @@ describe("Vite development server", () => {
 
     const generated = path.join(
       project,
-      "frontend/generated/Reports/download.ts"
+      "frontend/generated/Reports/download.d.ts"
     );
 
     await expect(readFile(generated)).rejects.toMatchObject({ code: "ENOENT" });

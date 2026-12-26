@@ -9,7 +9,7 @@
     "types": ["node", "vite/client"],
     "paths": {
       "#liaison": ["./generated/liaison.ts"],
-      "#liaison/*": ["./generated/*.ts"],
+      "#liaison/*": ["./generated/*"],
       "@inertiajs/core": ["./node_modules/@inertiajs/core"],
       "@symfony/ux-router": ["./node_modules/@symfony/ux-router"],
       "@symfony/ux-translator": ["./node_modules/@symfony/ux-translator"],

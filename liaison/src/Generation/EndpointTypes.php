@@ -43,7 +43,7 @@ final class EndpointTypes
             }
         }
         if ($mapping?->files) {
-            $files = self::files($mapping->files);
+            $files = self::files($mapping->files, $types);
             $body = $body === 'undefined' ? $files : "$body & $files";
         }
         $result = match ($transport->kind) {
@@ -51,7 +51,7 @@ final class EndpointTypes
             'query', 'mutation' => $types->member($controller, $module),
             'page' => $components
                 ? implode(' | ', array_map(static fn(string $page): string => $module->reference(
-                    "pages/$page.ts",
+                    "pages/$page.d.ts",
                     'Props',
                 ), $components))
                 : 'unknown',
@@ -79,14 +79,14 @@ final class EndpointTypes
             $type = self::scalar($parameter, $types, $module);
             $omit = MappingAttribute::optional($parameter);
             $optional = $optional && $omit;
-            $fields[] = TypeModule::field($name, $type, $omit);
+            $fields[] = TypeModule::field($name, $type, $omit, $types->locations->of($parameter));
         }
 
         return '{ ' . implode('; ', $fields) . ' }' . ($optional ? ' | undefined' : '');
     }
 
     /** @param non-empty-array<string, ReflectionParameter> $files */
-    private static function files(array $files): string
+    private static function files(array $files, TypeScript $types): string
     {
         $fields = [];
         foreach ($files as $field => $parameter) {
@@ -96,6 +96,7 @@ final class EndpointTypes
                 $field,
                 $many ? 'File[]' : 'File | null',
                 $parameter->allowsNull() || $parameter->isOptional(),
+                $types->locations->of($parameter),
             );
         }
 
@@ -118,7 +119,12 @@ final class EndpointTypes
         $arguments = array_column($family->controller->getParameters(), null, 'name');
         foreach (RouteFamily::variables($family->route) as $variable => $optional) {
             $type = isset($arguments[$variable]) ? self::scalar($arguments[$variable], $types, $module) : 'string';
-            $parameters[] = TypeModule::field($variable, $type === 'boolean' ? 'string' : $type, $optional);
+            $parameters[] = TypeModule::field(
+                $variable,
+                $type === 'boolean' ? 'string' : $type,
+                $optional,
+                $types->locations->of($arguments[$variable] ?? $family->controller),
+            );
         }
 
         return $parameters ? '{ ' . implode('; ', $parameters) . ' }' : 'undefined';

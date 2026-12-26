@@ -21,7 +21,7 @@ For pages outside the frontend package, ensure TypeScript can resolve the same d
 ```json
 {
   "#liaison": ["./generated/liaison.ts"],
-  "#liaison/*": ["./generated/*.ts"],
+  "#liaison/*": ["./generated/*"],
   "vue": ["./node_modules/vue"],
   "@inertiajs/vue3": ["./node_modules/@inertiajs/vue3"]
 }

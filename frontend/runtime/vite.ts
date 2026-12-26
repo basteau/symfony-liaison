@@ -84,7 +84,7 @@ export const liaison = ({
           alias: [
             {
               find: /^#liaison\/(?<module>.+)$/u,
-              replacement: `${generated}/$1.ts`,
+              replacement: `${generated}/$1`,
             },
             { find: "#liaison", replacement: `${generated}/liaison.ts` },
           ],

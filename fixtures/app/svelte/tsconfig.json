@@ -5,7 +5,7 @@
     "types": ["node", "vite/client", "svelte"],
     "paths": {
       "#liaison": ["./generated/liaison.ts"],
-      "#liaison/*": ["./generated/*.ts"]
+      "#liaison/*": ["./generated/*"]
     }
   },
   "include": ["**/*.ts", "**/*.tsx", "**/*.svelte"],

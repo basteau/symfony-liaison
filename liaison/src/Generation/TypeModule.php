@@ -20,11 +20,15 @@ final class TypeModule
         private readonly string $local,
     ) {}
 
-    public static function field(string $name, string $type, bool $optional = false): string
+    /** @param ?string $location PHP source that "go to definition" opens for this member. */
+    public static function field(string $name, string $type, bool $optional = false, ?string $location = null): string
     {
         $key = preg_match('/^[a-zA-Z_]\w*$/D', $name) ? $name : json_encode($name, JSON_THROW_ON_ERROR);
 
-        return $key . ($optional ? '?: ' : ': ') . $type;
+        // TypeScript resolves a position without a mark to the next one, so close the member as well.
+        $mark = DeclarationMap::mark($location);
+
+        return $mark . $key . ($optional ? '?: ' : ': ') . $type . $mark;
     }
 
     public static function checkExport(string $name, string $location): void
@@ -41,7 +45,7 @@ final class TypeModule
         if ($target === $this->path) {
             return $export;
         }
-        $relative = substr(Path::makeRelative('/' . $target, '/' . dirname($this->path)), 0, -3);
+        $relative = substr(Path::makeRelative('/' . $target, '/' . dirname($this->path)), 0, -5);
         if (!str_starts_with($relative, '../')) {
             $relative = './' . $relative;
         }
@@ -50,7 +54,7 @@ final class TypeModule
         while (true) {
             $symbol = $alias === $export ? $export : "$export as $alias";
             $import = "import type { $symbol } from '$relative'";
-            $local = $alias === $this->local || $alias === $this->local . 'Input';
+            $local = preg_match("~^$this->local(?:Input|\d*)$~D", $alias) === 1;
             if (!$local && (!isset($this->imports[$alias]) || $this->imports[$alias] === $import)) {
                 break;
             }

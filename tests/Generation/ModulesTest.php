@@ -34,9 +34,9 @@ final class ModulesTest extends TestCase
         );
     }
 
-    private function module(string $method): string
+    private function module(string $method, string $extension = '.js'): string
     {
-        return str_replace('\\', '/', ModuleController::class) . '/' . $method . '.ts';
+        return str_replace('\\', '/', ModuleController::class) . '/' . $method . $extension;
     }
 
     public function testStableImportsAliasesAndInvokable(): void
@@ -59,7 +59,7 @@ final class ModulesTest extends TestCase
         self::assertStringContainsString('"archive": action0', $files[$this->module('show')]);
         self::assertStringContainsString('"new_name": action1', $files[$this->module('show')]);
         self::assertStringNotContainsString('hidden', $files[$this->module('show')]);
-        $exports = $files[str_replace('\\', '/', ModuleController::class) . '.ts'];
+        $exports = $files[str_replace('\\', '/', ModuleController::class) . '.js'];
         self::assertStringContainsString("export { default } from './ModuleController/__invoke'", $exports);
         foreach (['new', 'delete', 'show'] as $method) {
             self::assertStringContainsString(
@@ -86,13 +86,13 @@ final class ModulesTest extends TestCase
         $files = (new ContractGenerator())->generate($routes);
         foreach (['binary', 'stream'] as $method) {
             self::assertStringContainsString(
-                'endpoint<{ method: "get"; params: { id: string } }>',
-                $files[$this->module($method)],
+                'type Contract = { method: "get"; params: { id: string } }',
+                $files[$this->module($method, '.d.ts')],
             );
         }
-        $upload = $files[$this->module('upload')];
+        $upload = $files[$this->module('upload', '.d.ts')];
         self::assertStringContainsString('photo: File', $upload);
-        self::assertStringContainsString('image: File', $files[$this->module('withPayload')]);
+        self::assertStringContainsString('image: File', $files[$this->module('withPayload', '.d.ts')]);
     }
 
     public function testUploadsRequireAParameterThatCanReceiveFiles(): void
@@ -121,13 +121,13 @@ final class ModulesTest extends TestCase
         $family = (new Discovery())->discover($routes)['item'];
         $transport = Transport::forFamily($family);
         self::assertInstanceOf(Transport::class, $transport);
-        $source = EndpointDefinition::render($family, $transport, ['result: unknown'], ['de', 'fr_CA']);
-        self::assertStringContainsString('result: unknown; locale: "fr" | "fr_CA" }>', $source);
+        $source = EndpointDefinition::contract($family, $transport, ['result: unknown'], ['de', 'fr_CA']);
+        self::assertStringContainsString('result: unknown; locale: "fr" | "fr_CA" }', $source);
 
         $routes = new RouteCollection();
         $routes->add('free', $this->route()->setPath('/{_locale}/items/{id}'));
         $source = (new ContractGenerator())->generate($routes, 'en', ['en', 'fr']);
-        self::assertStringContainsString('locale: string }>', $source[$this->module('show')]);
+        self::assertStringContainsString('locale: string }', $source[$this->module('show', '.d.ts')]);
     }
 
     public function testServiceIdAndOptOutWithoutLeakingControllerDefaults(): void
@@ -176,20 +176,20 @@ final class ModulesTest extends TestCase
         $base = str_replace('\\', '/', __NAMESPACE__);
         self::assertStringContainsString(
             'tests/Generation/ModulesTest.php:',
-            $files["$base/SliceController/compare.ts"],
+            $files["$base/SliceController/compare.d.ts"],
         );
-        self::assertArrayHasKey("$base/Frontend/Blog/Feed.ts", $files);
+        self::assertArrayHasKey("$base/Frontend/Blog/Feed.d.ts", $files);
         self::assertStringContainsString('defaultLocale: "nl"', $files['liaison.ts']);
-        self::assertStringContainsString("import type { View } from './Billing/View'", $files["$base/Comparison.ts"]);
+        self::assertStringContainsString("import type { View } from './Billing/View'", $files["$base/Comparison.d.ts"]);
         self::assertStringContainsString(
             "import type { View as View_2 } from './Catalog/View'",
-            $files["$base/Comparison.ts"],
+            $files["$base/Comparison.d.ts"],
         );
         self::assertStringContainsString(
             'billing: View; catalog: View_2; previous: Comparison | null',
-            $files["$base/Comparison.ts"],
+            $files["$base/Comparison.d.ts"],
         );
-        self::assertStringNotContainsString('import type', $files["$base/Catalog/View.ts"]);
+        self::assertStringNotContainsString('import type', $files["$base/Catalog/View.d.ts"]);
     }
 
     public function testAmbiguousMappingsAndOpaqueWritesRetainTheirOwnDiagnostics(): void

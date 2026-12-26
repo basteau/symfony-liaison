@@ -23,11 +23,13 @@ final class TypeScript
     /** @var array<string, array<string, string>> */
     private array $declarations = [];
 
-    /** @var array<string, string> Enum cases as values, by module path. */
+    /** @var array<string, string> Enum cases as JavaScript values, by module path. */
     private array $cases = [];
 
     /** @var array<string, TypeModule> */
     private array $modules = [];
+
+    public readonly SourceLocation $locations;
 
     private readonly TypeResolver $resolver;
 
@@ -36,19 +38,18 @@ final class TypeScript
         private readonly DtoFields $fields,
         private readonly NameConverterInterface $names,
     ) {
+        $this->locations = new SourceLocation($projectDir);
         $this->resolver = TypeResolver::create();
     }
 
     /** @return array<string, string> */
     public function modules(): array
     {
-        $files = [];
+        $files = $this->cases;
         foreach ($this->declarations as $path => $declarations) {
             ksort($declarations);
             $files[$path] = $this->modules[$path]->imports();
-            foreach ($declarations as $export => $type) {
-                $files[$path] .= "export type $export = $type\n" . ($this->cases[$path] ?? '');
-            }
+            $files[$path] .= implode('', $declarations);
         }
         return $files;
     }
@@ -98,7 +99,7 @@ final class TypeScript
     {
         $class = new ReflectionClass($name);
         $short = $class->getShortName();
-        $path = str_replace('\\', '/', $class->name) . '.ts';
+        $path = str_replace('\\', '/', $class->name) . '.d.ts';
         $export = $short . ($input && !$class->isEnum() ? 'Input' : '');
         TypeModule::checkExport($export, $class->name);
         $alias = $from?->reference($path, $export) ?? $export;
@@ -111,18 +112,40 @@ final class TypeScript
         // Reserve both the module and its export before following recursive references.
         $module = $this->modules[$path] ??= new TypeModule($path, $short);
         $this->declarations[$path][$export] = '';
-        if (is_subclass_of($name, BackedEnum::class)) {
-            $values = array_column($name::cases(), 'value', 'name');
-            $literals = array_map(json_encode(...), $values);
-            $this->declarations[$path][$export] = $literals ? implode(' | ', $literals) : 'never';
-            $cases = json_encode($values, JSON_THROW_ON_ERROR | JSON_FORCE_OBJECT);
-            $this->cases[$path] = "export const $export = $cases as const\n";
-
-            return $alias;
-        }
-        $this->declarations[$path][$export] = $this->fields($class, $module, $input);
+        $mark = DeclarationMap::mark($this->locations->of($class));
+        $this->declarations[$path][$export] = is_subclass_of($name, BackedEnum::class)
+            ? $this->enum($name, $path, $mark)
+            : "export type {$mark}$export = " . $this->fields($class, $module, $input) . "\n";
 
         return $alias;
+    }
+
+    /** @param class-string<BackedEnum> $name */
+    private function enum(string $name, string $path, string $mark): string
+    {
+        $class = new ReflectionClass($name);
+        $export = $class->getShortName();
+        $values = array_column($name::cases(), 'value', 'name');
+        $types = array_map(static fn(int|string $value): string => json_encode($value, JSON_THROW_ON_ERROR), $values);
+        $members = [];
+        foreach ($class->getReflectionConstants() as $case) {
+            if (isset($types[$case->name])) {
+                $location = $this->locations->of($case);
+                $members[] = 'readonly ' . TypeModule::field($case->name, $types[$case->name], location: $location);
+            }
+        }
+        $cases = json_encode($values, JSON_THROW_ON_ERROR | JSON_FORCE_OBJECT);
+        $this->cases[substr($path, 0, -5) . '.js'] = "export const $export = $cases\n";
+
+        return (
+            "export type {$mark}$export = "
+            . ($types ? implode(' | ', $types) : 'never')
+            . "\n"
+            . "export declare const {$mark}$export: "
+            . '{ '
+            . implode('; ', $members)
+            . " }\n"
+        );
     }
 
     /** @param ReflectionClass<object> $class */
@@ -149,6 +172,7 @@ final class TypeScript
                 $wire,
                 $this->member($member, $module, $input),
                 $input && DtoFields::isOptional($class, $name),
+                $this->locations->of($member),
             );
         }
         if ($unsupported) {

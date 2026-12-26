@@ -22,7 +22,7 @@ All options are under `liaison` in `config/packages/liaison.yaml`.
 | `ssr.url` | `http://127.0.0.1:13714` | Private renderer origin, without `/render` |
 | `ssr.timeout` | `1.0` | Total time budget in seconds, including queueing (minimum `0.01`) |
 
-`liaison:install vue|react|svelte` creates missing frontend files. `liaison:generate` owns `<frontend_dir>/generated/`. `#liaison` resolves to `generated/liaison.ts`; `#liaison/*` resolves to `generated/*.ts` with the **full** PHP namespace. The Vite plugin's `projectDir` points to Symfony, `watch` lists project-relative roots, `generatedDir` is relative to Vite and `command` defaults to Node running the `generate` script.
+`liaison:install vue|react|svelte` creates missing frontend files. `liaison:generate` owns `<frontend_dir>/generated/`. `#liaison` resolves to `generated/liaison.ts`; `#liaison/*` resolves to the module with that name in `generated/`, with the **full** PHP namespace. The Vite plugin's `projectDir` points to Symfony, `watch` lists project-relative roots, `generatedDir` is relative to Vite and `command` defaults to Node running the `generate` script.
 
 ## Routes and endpoints
 

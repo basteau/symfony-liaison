@@ -31,7 +31,7 @@ final readonly class PageSources
     {
         $found = $this->find($root);
         foreach (array_keys($contracts) as $path) {
-            $name = substr($path, 6, -3);
+            $name = substr($path, 6, -5);
             if (str_starts_with($path, 'pages/') && !isset($found[$name])) {
                 throw new LogicException("Cannot find page '$name'. Check render() and liaison.page_dirs.");
             }
@@ -41,7 +41,7 @@ final readonly class PageSources
         foreach ($found as $name => $file) {
             $import = "import('" . Path::makeRelative($file, $this->layout->generated) . "')";
             $pages .= "  '$name': () => $import,\n";
-            if (isset($contracts["pages/$name.ts"])) {
+            if (isset($contracts["pages/$name.d.ts"])) {
                 $checks .= "  Check<typeof $import.default, import('./pages/$name').Props & Shared>, // $name\n";
             }
         }

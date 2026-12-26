@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Basteau\Liaison\Tests\Generation;
 
+use Basteau\Liaison\Generation\DeclarationMap;
 use Basteau\Liaison\Generation\DtoFields;
 use Basteau\Liaison\Generation\TypeScript;
 use Basteau\Liaison\Runtime\MappedInput;
@@ -38,8 +39,11 @@ final class SerializerParityTest extends TestCase
         $types->dto(Profile::class);
         $types->dto(Profile::class, input: true);
         self::assertSame([], $types->problems);
-        self::assertSame("export type Profile = { display: string; note: string | null }\n"
-        . "export type ProfileInput = { display: string; note?: string | null }\n", implode('', $types->modules()));
+        self::assertSame(
+            "export type Profile = { display: string; note: string | null }\n"
+            . "export type ProfileInput = { display: string; note?: string | null }\n",
+            DeclarationMap::strip(implode('', $types->modules())),
+        );
     }
 
     public function testOnlyActiveUnsupportedMetadataIsReported(): void

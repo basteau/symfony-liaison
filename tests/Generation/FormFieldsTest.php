@@ -60,12 +60,12 @@ final class FormFieldsTest extends TestCase
                 'address: { city: { name: "address.city", required: true } }',
                 // Symfony doesn't validate an object without Valid, but still converts its types.
                 'billing: { city: { name: "billing.city" } }',
-                'team_members: (index: number) => ({ '
+                'team_members: (index) => ({ '
                     . 'email: { name: `team_members.${index}.email`, required: true }, '
-                    . 'phones: (index2: number) => ({ '
+                    . 'phones: (index2) => ({ '
                     . 'number: { name: `team_members.${index}.phones.${index2}.number`, type: "number", required: true } '
                     . '}) })',
-                'labels: (key: string) => ({ name: `labels.${key}` })',
+                'labels: (key) => ({ name: `labels.${key}` })',
                 'tags: { name: "tags[]" }',
             ],
             $this->fields('nested'),
@@ -115,8 +115,8 @@ final class FormFieldsTest extends TestCase
             new Route('/', ['_controller' => FormActions::class . "::$action", '_liaison' => true], methods: ['POST']),
         );
         $files = (new ContractGenerator(new ProjectLayout(), $root))->generate($routes);
-        $source = $files[str_replace('\\', '/', FormActions::class) . "/$action.ts"];
-        self::assertSame(1, preg_match('/\{ fields: \{ (.*) \} \} as const\)$/m', $source, $match), $source);
+        $source = $files[str_replace('\\', '/', FormActions::class) . "/$action.js"];
+        self::assertSame(1, preg_match('/\{ fields: \{ (.*) \} \}\)$/m', $source, $match), $source);
         // Split between the members of the outer object.
         preg_match_all('/\w+: (?:\(.*?\) => )?(\((?:[^()]|(?1))*\)|\{(?:[^{}]|(?1)|(?R))*\})/', $match[1], $members);
 

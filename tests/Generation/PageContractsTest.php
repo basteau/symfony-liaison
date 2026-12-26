@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Basteau\Liaison\Tests\Generation;
 
+use Basteau\Liaison\Generation\DeclarationMap;
 use Basteau\Liaison\Generation\DtoFields;
 use Basteau\Liaison\Generation\InferredType;
 use Basteau\Liaison\Generation\InferredValue;
@@ -67,8 +68,8 @@ final class PageContractsTest extends TestCase
             throw new \RuntimeException('Controllers must never be executed.');
             PHP);
         $types = $this->types();
-        $files = (new PageContracts())->generate($this->root, [], $types);
-        $page = $files['pages/Projects/Show.ts'];
+        $files = self::plain((new PageContracts())->generate($this->root, [], $types));
+        $page = $files['pages/Projects/Show.d.ts'];
         self::assertStringContainsString('dto: PageOutput', $page);
         self::assertStringContainsString('lazy: PageOutput', $page);
         self::assertStringContainsString('nullable: string | null', $page);
@@ -81,7 +82,7 @@ final class PageContractsTest extends TestCase
         self::assertStringContainsString('conditional?: true', $page);
         self::assertStringContainsString('nested: { count: number; empty: [] }', $page);
         self::assertFileDoesNotExist($this->root . '/src/EXECUTED');
-        $dto = $types->modules()['Basteau/Liaison/Tests/Generation/PageOutput.ts'];
+        $dto = self::plain($types->modules())['Basteau/Liaison/Tests/Generation/PageOutput.d.ts'];
         self::assertStringContainsString('display_name: string', $dto);
         self::assertStringNotContainsString('secret', $dto);
     }
@@ -103,10 +104,10 @@ final class PageContractsTest extends TestCase
             }
             PHP);
         $contracts = new PageContracts();
-        $files = $contracts->generate($this->root, ['src'], $this->types());
+        $files = self::plain($contracts->generate($this->root, ['src'], $this->types()));
         self::assertSame(
             "export type Props = { common: \"one\" | 1 | null; first?: true; second?: false }\n",
-            $files['pages/Projects/Show.ts'],
+            $files['pages/Projects/Show.d.ts'],
         );
         self::assertSame(
             [
@@ -136,10 +137,10 @@ final class PageContractsTest extends TestCase
                 }
             }
             PHP);
-        $files = (new PageContracts())->generate($this->root, [], $this->types());
+        $files = self::plain((new PageContracts())->generate($this->root, [], $this->types()));
         self::assertStringContainsString(
             "    flashDataType: { created?: PageOutput; message?: string; saved?: true }\n",
-            $files['shared.ts'],
+            $files['shared.d.ts'],
         );
     }
 
@@ -160,13 +161,13 @@ final class PageContractsTest extends TestCase
             }
             file_put_contents(__DIR__ . '/EXECUTED', 'bad');
             PHP);
-        $files = (new PageContracts())->generate($this->root, [], $this->types());
+        $files = self::plain((new PageContracts())->generate($this->root, [], $this->types()));
         self::assertStringContainsString(
             'SharedProps = { getOnly?: true; viewer: string | null }',
-            $files['shared.ts'],
+            $files['shared.d.ts'],
         );
-        self::assertSame(1, substr_count($files['shared.ts'], "declare module '@inertiajs/core'"));
-        self::assertSame("export type Props = {  }\n", $files['pages/About.ts']);
+        self::assertSame(1, substr_count($files['shared.d.ts'], "declare module '@inertiajs/core'"));
+        self::assertSame("export type Props = {  }\n", $files['pages/About.d.ts']);
         self::assertFileDoesNotExist($this->root . '/src/EXECUTED');
     }
 
@@ -237,7 +238,7 @@ final class PageContractsTest extends TestCase
             PHP);
         self::assertSame(
             "export type Props = { name: \"Ada\" }\n",
-            (new PageContracts())->generate($this->root, [], $this->types())['pages/About.ts'],
+            self::plain((new PageContracts())->generate($this->root, [], $this->types()))['pages/About.d.ts'],
         );
     }
 
@@ -326,20 +327,25 @@ final class PageContractsTest extends TestCase
         // A broken file that renders only Twig templates is none of our business.
         $file('Legacy', 'final class Legacy { function show($twig) { $twig->render("legacy.html.twig"); }');
         self::assertSame(
-            ['pages/FromTrait.ts', 'pages/Inherited.ts', 'props.ts', 'shared.ts'],
+            ['pages/FromTrait.d.ts', 'pages/Inherited.d.ts', 'props.ts', 'shared.d.ts'],
             array_keys(
-                $files = (new PageContracts())->generate($this->root, [], $this->types(), ['InferenceFixture\\Viewer']),
+                $files = self::plain((new PageContracts())->generate(
+                    $this->root,
+                    [],
+                    $this->types(),
+                    ['InferenceFixture\\Viewer'],
+                )),
             ),
         );
-        self::assertStringContainsString('title: number', $files['pages/FromTrait.ts']);
-        self::assertStringContainsString('viewer: 1', $files['shared.ts']);
+        self::assertStringContainsString('title: number', $files['pages/FromTrait.d.ts']);
+        self::assertStringContainsString('viewer: 1', $files['shared.d.ts']);
     }
 
     public function testAppsWithoutPagesSkipTheAnalysis(): void
     {
         $this->source('final class Controller { public function show(): void {} }');
         self::assertSame(
-            ['props.ts', 'shared.ts'],
+            ['props.ts', 'shared.d.ts'],
             array_keys((new PageContracts())->generate($this->root, [], $this->types())),
         );
         self::assertDirectoryDoesNotExist($this->root . '/var');
@@ -361,11 +367,11 @@ final class PageContractsTest extends TestCase
             }
             PHP);
         $contracts = new PageContracts();
-        $files = $contracts->generate($this->root, [], $this->types(), ['InferenceFixture\\Registered']);
-        self::assertStringContainsString('viewer: "name"', $files['shared.ts']);
-        self::assertStringNotContainsString('unregistered', $files['shared.ts']);
-        $empty = $contracts->generate($this->root, [], $this->types(), []);
-        self::assertStringContainsString('SharedProps = {  }', $empty['shared.ts']);
+        $files = self::plain($contracts->generate($this->root, [], $this->types(), ['InferenceFixture\\Registered']));
+        self::assertStringContainsString('viewer: "name"', $files['shared.d.ts']);
+        self::assertStringNotContainsString('unregistered', $files['shared.d.ts']);
+        $empty = self::plain($contracts->generate($this->root, [], $this->types(), []));
+        self::assertStringContainsString('SharedProps = {  }', $empty['shared.d.ts']);
         $this->expectExceptionMessage("Registered SharedProps implementation 'MissingProvider' was not found");
         $contracts->generate($this->root, [], $this->types(), ['MissingProvider']);
     }
@@ -375,7 +381,7 @@ final class PageContractsTest extends TestCase
         $types = $this->types();
         (new InferredType(
             $types,
-            new TypeModule('pages/Show.ts', 'Props'),
+            new TypeModule('pages/Show.d.ts', 'Props'),
             'src/Controller.php:9',
         ))->of(InferredValue::from(['class' => UnknownPageOutput::class]));
         self::assertNotEmpty($types->problems);
@@ -388,16 +394,27 @@ final class PageContractsTest extends TestCase
         $root = dirname(__DIR__, 2) . '/fixtures/app';
         require $root . '/vendor/autoload.php';
         $types = $this->types($root);
-        $files = (new PageContracts())->generate($root, ['src'], $types);
+        $files = self::plain((new PageContracts())->generate($root, ['src'], $types));
         self::assertSame(
-            ['pages/About.ts', 'pages/Projects/Index.ts', 'pages/Projects/Show.ts', 'props.ts', 'shared.ts'],
+            ['pages/About.d.ts', 'pages/Projects/Index.d.ts', 'pages/Projects/Show.d.ts', 'props.ts', 'shared.d.ts'],
             array_keys($files),
         );
-        self::assertStringContainsString('activity?: ActivityList', $files['pages/Projects/Show.ts']);
-        self::assertStringContainsString('cover: string | null', $files['pages/Projects/Show.ts']);
-        self::assertStringContainsString('project: ProjectView', $files['pages/Projects/Show.ts']);
-        self::assertStringContainsString('viewer: string | null', $files['shared.ts']);
-        self::assertArrayHasKey('App/Dto/Frontend/ProjectView.ts', $types->modules());
+        self::assertStringContainsString('activity?: ActivityList', $files['pages/Projects/Show.d.ts']);
+        self::assertStringContainsString('cover: string | null', $files['pages/Projects/Show.d.ts']);
+        self::assertStringContainsString('project: ProjectView', $files['pages/Projects/Show.d.ts']);
+        self::assertStringContainsString('viewer: string | null', $files['shared.d.ts']);
+        self::assertArrayHasKey('App/Dto/Frontend/ProjectView.d.ts', $types->modules());
+    }
+
+    /**
+     * Leave out the PHP locations.
+     *
+     * @param array<string, string> $files
+     * @return array<string, string>
+     */
+    private static function plain(array $files): array
+    {
+        return array_map(DeclarationMap::strip(...), $files);
     }
 
     private function source(string $source): void

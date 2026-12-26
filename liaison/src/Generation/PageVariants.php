@@ -95,6 +95,7 @@ final readonly class PageVariants
             $name,
             $fields[$name]['type'],
             $fields[$name]['optional'],
+            $fields[$name]['location'],
         ), array_keys($fields));
         return '{ ' . implode('; ', $members) . ' }';
     }

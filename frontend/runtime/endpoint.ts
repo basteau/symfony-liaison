@@ -28,7 +28,7 @@ type OptionsArgs<C> =
     ? [options?: Options<C>]
     : [options: Options<C>];
 
-type Args<C> = C extends { params: infer P }
+export type Args<C> = C extends { params: infer P }
   ? Record<never, never> extends P & Options<C>
     ? [params?: P, options?: Options<C>]
     : [params: P, ...options: OptionsArgs<C>]

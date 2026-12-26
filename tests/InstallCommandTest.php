@@ -33,7 +33,7 @@ final class InstallCommandTest extends TestCase
         self::assertIsArray($package['imports']);
         self::assertIsArray($package['scripts']);
         self::assertSame('./generated/liaison.ts', $package['imports']['#liaison']);
-        self::assertSame('./generated/*.ts', $package['imports']['#liaison/*']);
+        self::assertSame('./generated/*.js', $package['imports']['#liaison/*']);
         self::assertStringContainsString(
             'import { createInertiaApp } from "@inertiajs/vue3";',
             (new Filesystem())->readFile($this->project . '/frontend/app.ts'),

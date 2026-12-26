@@ -222,9 +222,9 @@ fi
 pnpm --dir "$ui" install --no-frozen-lockfile
 pnpm --dir "$ui" run build
 test -s public/liaison/entrypoints.json
-test -s "$ui/generated/App/Controller/ProjectsController.ts"
+test -s "$ui/generated/App/Controller/ProjectsController.js"
 test ! -e "$ui/generated/translations.ts"
-grep -q 'name:' "$ui/generated/pages/Catalog/Show.ts"
+grep -q 'name:' "$ui/generated/pages/Catalog/Show.d.ts"
 pnpm --dir "$ui" run build:ssr
 test -s "$ui/dist/ssr/ssr.js"
 

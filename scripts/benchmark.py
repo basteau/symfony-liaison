@@ -268,18 +268,18 @@ def verify_output(output, revision):
     """Check that the timed command actually exported the synthetic workload."""
     dto = output / "App/Dto/Frontend/Benchmark"
     controllers = output / "App/Controller/Benchmark"
-    if len(list(dto.glob("Dto*.ts"))) != 200 or len(list(controllers.glob("Controller*.ts"))) != 100:
+    if len(list(dto.glob("Dto*.d.ts"))) != 200 or len(list(controllers.glob("Controller*.js"))) != 100:
         raise RuntimeError("Synthetic DTO/controller output is incomplete")
-    endpoints = list(controllers.glob("Controller*/*.ts"))
+    endpoints = list(controllers.glob("Controller*/*.js"))
     if len(endpoints) != 500:
         raise RuntimeError(f"Expected 500 synthetic endpoint modules, got {len(endpoints)}")
-    for controller in controllers.glob("Controller*.ts"):
+    for controller in controllers.glob("Controller*.js"):
         exports = controller.read_text().splitlines()
         for method in range(5):
             action = f"action{method}"
             if f"export {{ default as {action} }} from './{controller.stem}/{action}'" not in exports:
                 raise RuntimeError(f"Missing static export {controller.stem}.{action}")
-    if f"revision{revision:04d}" not in (dto / "Dto000.ts").read_text():
+    if f"revision{revision:04d}" not in (dto / "Dto000.d.ts").read_text():
         raise RuntimeError("Edited DTO output is stale")
     translations = output / "translations"
     # UX versions have changed dump layout; look in locale-named JS/TS/JSON files.

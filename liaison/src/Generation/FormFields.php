@@ -26,12 +26,23 @@ final readonly class FormFields
         private DtoFields $fields,
         private NameConverterInterface $names,
         private FieldRules $rules,
+        private SourceLocation $locations,
         private bool $camelCase = false,
     ) {
         $this->resolver = TypeResolver::create();
     }
 
-    /** A TypeScript object, or null when the action receives no fields. */
+    /** The TypeScript type of the object that source() returns. */
+    public static function type(string $source): string
+    {
+        return (string) preg_replace(
+            ['~\((index\d*)\) =>~', '~\((key\d*)\) =>~', '~\$\{index\d*\}~', '~\$\{key\d*\}~'],
+            ['($1: number) =>', '($1: string) =>', '${number}', '${string}'],
+            $source,
+        );
+    }
+
+    /** A JavaScript object, or null when the action receives no fields. */
     public function source(MappedInput $input): ?string
     {
         $fields = [];
@@ -40,10 +51,11 @@ final readonly class FormFields
         }
         foreach ($input->files as $name => $parameter) {
             $attributes = UploadAttributes::of($parameter);
-            $fields[] = TypeModule::field($name, $this->control(
-                isset($attributes['multiple']) ? $name . '[]' : $name,
-                $attributes,
-            ));
+            $fields[] = TypeModule::field(
+                $name,
+                $this->control(isset($attributes['multiple']) ? $name . '[]' : $name, $attributes),
+                location: $this->locations->of($parameter),
+            );
         }
 
         return $fields ? '{ ' . implode(', ', $fields) . ' }' : null;
@@ -68,7 +80,7 @@ final readonly class FormFields
             $type = $this->resolver->resolve($member);
             $field = $this->field($type, ltrim("$path.$wire", '.'), $constraints, $nested, $depth);
             if ($field !== null) {
-                $members[] = TypeModule::field($wire, $field);
+                $members[] = TypeModule::field($wire, $field, location: $this->locations->of($member));
             }
         }
 
@@ -116,7 +128,7 @@ final readonly class FormFields
         $argument = ($map ? 'key' : 'index') . ($depth === 1 ? '' : $depth);
         $field = $this->field($value, "$path.\${{$argument}}", [], $nested, $depth + 1);
 
-        return $field === null ? null : "($argument: " . ($map ? 'string' : 'number') . ") => ($field)";
+        return $field === null ? null : "($argument) => ($field)";
     }
 
     /** Whether one control holds the object: a backed enum, date or UID. */

@@ -3,7 +3,7 @@
   "type": "module",
   "imports": {
     "#liaison": "./generated/liaison.ts",
-    "#liaison/*": "./generated/*.ts"
+    "#liaison/*": "./generated/*.js"
   },
   "scripts": {
     "generate": "php ../bin/console liaison:generate",

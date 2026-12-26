@@ -51,22 +51,24 @@ final class ContractGenerator
             $contracts = $pages->generate($root, $this->layout->analysis, $types, $providers);
             if ($this->layout->errorPage !== null) {
                 // ErrorPageSubscriber renders this page, not a controller that PHPStan can inspect.
-                $contracts['pages/' . $this->layout->errorPage . '.ts'] ??= "export type Props = { status: number }\n";
+                $contracts['pages/'
+                    . $this->layout->errorPage
+                    . '.d.ts'] ??= "export type Props = { status: number }\n";
             }
         }
         self::add($files, $contracts);
         $sources = new PageSources($this->layout);
         self::add($files, $sources->modules($root, $contracts));
         $framework = $sources->framework($root);
-        if ($framework !== null && isset($contracts['shared.ts'])) {
+        if ($framework !== null && isset($contracts['shared.d.ts'])) {
             $module = (string) file_get_contents(__DIR__ . "/../../../frontend/inertia/$framework.ts");
             self::add($files, ['inertia.ts' => $module]);
         }
         $validation = $this->validation ?? Validation::createValidatorBuilder()
             ->enableAttributeMapping()
             ->getValidator();
-        $fields = new FormFields($dtos, $names, new FieldRules($validation), $framework === 'react');
-        $emitter = new EndpointEmitter($root, $pages->components, $enabledLocales, $fields);
+        $fields = new FormFields($dtos, $names, new FieldRules($validation), $types->locations, $framework === 'react');
+        $emitter = new EndpointEmitter($pages->components, $enabledLocales, $fields);
         $discovery = new Discovery();
         self::add($files, $emitter->emit($discovery->discover($routes), $types));
         array_push($types->problems, ...$discovery->unenrolled($routes, $pages->components));
@@ -76,6 +78,11 @@ final class ContractGenerator
             );
         }
         self::add($files, $types->modules());
+        foreach ($files as $path => $source) {
+            $files[$path] = str_ends_with($path, '.d.ts')
+                ? DeclarationMap::embed($source, $root, "$root/{$this->layout->generated}/$path")
+                : DeclarationMap::strip($source);
+        }
         ksort($files);
         return $files;
     }

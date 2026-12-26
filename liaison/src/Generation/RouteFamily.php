@@ -14,6 +14,7 @@ final class RouteFamily
     /** @var array<string, Route> */
     public array $variants = [];
 
+    /** @param class-string $class */
     public function __construct(
         public readonly string $name,
         public readonly string $class,

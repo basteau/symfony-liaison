@@ -22,20 +22,21 @@ final class PageContracts
         $this->components = [];
         $data = (new PageInference())->collect($root, $directories, $providers);
         $variants = new PageVariants($types, $root);
-        $module = new TypeModule('shared.ts', 'SharedProps');
+        $module = new TypeModule('shared.d.ts', 'SharedProps');
         $shared = (new SharedContracts($variants))->fields($data['shared'], $data['providers'], $providers, $module);
         $flash = $variants->merge($data['flash'], $module);
-        $files = ['shared.ts' => SharedContracts::source($module, $shared, $flash)];
+        $files = ['shared.d.ts' => SharedContracts::source($module, $shared, $flash)];
         $names = array_keys($shared);
         foreach ($this->pages($data['renders'], $root) as $name => $rows) {
-            $path = "pages/$name.ts";
+            $path = "pages/$name.d.ts";
             $module = new TypeModule($path, 'Props');
             $page = $variants->merge($rows, $module);
             foreach (array_intersect_key($page, $shared) as $key => $field) {
                 throw new LogicException("{$field['location']}: page '$name' collides with shared prop '$key'.");
             }
             array_push($names, ...array_keys($page));
-            $files[$path] = $module->imports() . 'export type Props = ' . PageVariants::shape($page) . "\n";
+            $mark = DeclarationMap::mark($rows[0]->location($root));
+            $files[$path] = $module->imports() . "export type {$mark}Props = " . PageVariants::shape($page) . "\n";
         }
         if ($types->problems) {
             throw new LogicException(
