@@ -101,6 +101,9 @@ final class CsrfTest extends FixtureTestCase
         // Twig still requires the cookie it validated on the first submit.
         $client->request('GET', '/legacy');
         $client->submitForm('Add notice');
-        self::assertResponseRedirects('/login');
+        // Symfony 7.4 asks for a login here, and 8.2 answers with a 403.
+        self::assertFalse($client->getResponse()->isRedirect('/legacy'));
+        $client->request('GET', '/legacy');
+        self::assertStringNotContainsString('A Twig message.', (string) $client->getResponse()->getContent());
     }
 }
