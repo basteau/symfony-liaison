@@ -1,14 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (2026-12-26)
 
-This release changes the frontend API. Import forms and partial reloads from `#liaison/inertia` instead of the adapter.
+This release types forms, flash messages and partial reloads from your PHP code. Import forms and `reload` from `#liaison/inertia` to get their types. Imports from the inertia adapter work as before.
+
+Generation now fails when a route renders a page but doesn't set `_liaison`.
 
 - Get the draft, errors and result of a form from its endpoint: `<Form :action="Projects.rename({ id })">` and `useForm(Projects.rename({ id }), draft)` need no type arguments. A misspelled field, error, reset name or partial reload fails the type check, and a draft can't be sent to another endpoint. `#liaison/inertia` exports inertia's own functions; only their types differ.
 - Name controls with `Projects.rename.fields.name`. It contains the serialized name and attributes such as `required`, `maxlength` and `accept` from your PHP types and constraints, also for nested objects and lists. See [name controls with fields](docs/guide.md#name-controls-with-fields).
 - Start with a `Field` component for a label, input and error. `liaison:install` writes it to your own code.
-- Show Symfony's validation messages before the visitor submits. The starter's `Field` checks itself when the visitor leaves it, and `validate('name')` does the same for your own controls. Your action doesn't run, requests from another origin are refused, and the submit keeps its CSRF check. See [validate before submit](docs/guide.md#validate-before-submit) and [the security rules](docs/security.md#live-validation-requests).
-- Read flash messages with their PHP type. `page.flash.saved` follows from `addFlash('liaison', ['saved' => true])`. Remove `flashDataType` from your own `inertia.d.ts`.
+- Show Symfony's validation messages before the visitor submits. The starter's `Field` checks itself when the visitor changes it and then leaves it, and `validate('name')` does the same for your own controls. Your action doesn't run, requests from another origin are refused, and the submit keeps its CSRF check. See [validate before submit](docs/guide.md#validate-before-submit) and [the security rules](docs/security.md#live-validation-requests).
+- Read flash messages with their PHP type. `page.flash.saved` follows from `addFlash('liaison', ['saved' => true])`. Remove `flashDataType` from your own `inertia.d.ts`, because it hides the inferred type.
 - Use the cases of a backed enum in the frontend, as in `project.status === ProjectStatus.Active`, or list them with `Object.values(ProjectStatus)`.
 - Translate a composed key such as ``trans(`ui.status.${project.status}`)``. The type check requires a message for every value and refuses keys that need parameters. See [translations](docs/guide.md#translations).
 - Find silent mistakes earlier:
@@ -16,7 +18,7 @@ This release changes the frontend API. Import forms and partial reloads from `#l
   - Generation warns about keys that have no message in one of the locales. The Vite server shows the warning too.
   - The type check says that a translation key is unknown, instead of asking for parameters.
   - The browser console names a refused field that has no control in the form, during development only.
-- Go to the PHP source from your editor. "Go to definition" on an endpoint, prop, field or enum case opens the controller, DTO property or `render()` call behind it, in Vue, React and Svelte. Generated modules are now JavaScript with declaration files, so map `#liaison/*` to `./generated/*` if you added [TypeScript paths](docs/existing-projects.md#project-layout) yourself.
+- Go to the PHP source from your editor. "Go to definition" on an endpoint, prop, field or enum case opens the controller, DTO property or `render()` call behind it, in Vue, React and Svelte. Generated modules are now JavaScript with declaration files.
 - Test a form in one call: `self::submit($client, 'POST', '/projects/42/rename', ['name' => ''])` sends the CSRF token and headers, follows the redirect and returns the page with its errors. See [test a page](docs/guide.md#test-a-page).
 - Read typed JSON for a query library with `request(target, { signal })`.
 - Use number, checkbox, select and date inputs in a `Form` without a transform. A redirect action now converts HTML values when no file is selected, as it already did for a form with a file. JSON endpoints stay strict. See [form values](docs/guide.md#upload-files).
