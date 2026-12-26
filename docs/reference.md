@@ -26,7 +26,7 @@ All options are under `liaison` in `config/packages/liaison.yaml`.
 
 ## Routes and endpoints
 
-Enroll routes with `defaults: { _liaison: true }`. `options: { expose: false }` skips export. For a service ID, supply `options: { liaison_controller: 'App\Controller\ProjectsController::show' }`. Declare one HTTP verb. Writes are POST, PUT, PATCH or DELETE.
+Enroll routes with `defaults: { _liaison: true }`. Generation fails when an action renders a page on a route without this default. Set it to `false` if every visit to that page should reload the document. `options: { expose: false }` skips export. For a service ID, supply `options: { liaison_controller: 'App\Controller\ProjectsController::show' }`. Declare one HTTP verb. Writes are POST, PUT, PATCH or DELETE.
 
 | Method | Route format | Declared return | Use |
 | --- | --- | --- | --- |

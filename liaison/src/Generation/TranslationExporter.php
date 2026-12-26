@@ -28,6 +28,7 @@ final class TranslationExporter
      * @param list<MessageCatalogueInterface> $catalogues Include every exported locale, with its Symfony fallbacks.
      * @param list<string> $includedDomains
      * @param list<string> $keysPatterns UX glob patterns: '*' wildcard, leading '!' exclusion.
+     * @return array<string, non-empty-list<string>> The keys by locale for which visitors see another language.
      */
     public function dump(
         array $catalogues,
@@ -35,7 +36,7 @@ final class TranslationExporter
         array $includedDomains,
         array $keysPatterns,
         string $defaultLocale,
-    ): void {
+    ): array {
         if (!$includedDomains || !$keysPatterns) {
             throw new InvalidArgumentException('Public translations require explicit domain and key allowlists.');
         }
@@ -69,6 +70,8 @@ final class TranslationExporter
             keysPatterns: $keysPatterns,
             defaultLocale: $defaultLocale,
         );
+
+        return MissingTranslations::find($catalogues, $locales, $includedDomains, $include, $exclude);
     }
 
     /**

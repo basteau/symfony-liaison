@@ -41,20 +41,20 @@ final class GenerateCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $errors = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
         try {
             $files = $this->generator->generate(
                 $this->router->getRouteCollection(),
                 $this->defaultLocale,
                 $this->locales,
             );
-            $files += $this->catalogues();
+            $files += $this->catalogues($errors);
             GeneratedFiles::write($this->projectDir . '/' . $this->layout->generated, $files);
         } catch (LogicException $error) {
             if ($output->isVerbose()) {
                 throw $error;
             }
             // The message says what to change. Vite also shows it in the browser.
-            $errors = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
             $errors->writeln($error->getMessage(), OutputInterface::OUTPUT_RAW);
 
             return self::FAILURE;
@@ -66,7 +66,7 @@ final class GenerateCommand extends Command
     }
 
     /** @return array<string, string> */
-    private function catalogues(): array
+    private function catalogues(OutputInterface $errors): array
     {
         $translations = $this->layout->translations;
         if ($translations === null) {
@@ -86,13 +86,21 @@ final class GenerateCommand extends Command
         );
         $directory = sys_get_temp_dir() . '/liaison-' . bin2hex(random_bytes(12));
         try {
-            $exporter->dump(
+            $missing = $exporter->dump(
                 array_map($this->translator->getCatalogue(...), $this->locales ?: [$this->defaultLocale]),
                 $directory,
                 $translations['domains'],
                 $translations['keys_patterns'],
                 $this->defaultLocale,
             );
+            // Not an error: a fallback is legitimate while a translation is in progress.
+            foreach ($missing as $locale => $keys) {
+                $more = count($keys) > 5 ? ' and ' . (count($keys) - 5) . ' more' : '';
+                $errors->writeln(
+                    "Warning: $locale shows another language for " . implode(', ', array_slice($keys, 0, 5)) . "$more.",
+                    OutputInterface::OUTPUT_RAW,
+                );
+            }
             $files = [];
             foreach ((new Finder())->files()->in($directory) as $file) {
                 $files['translations/' . str_replace('\\', '/', $file->getRelativePathname())] = $file->getContents();

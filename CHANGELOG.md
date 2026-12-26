@@ -11,6 +11,11 @@ This release changes the frontend API. Import forms and partial reloads from `#l
 - Read flash messages with their PHP type. `page.flash.saved` follows from `addFlash('liaison', ['saved' => true])`. Remove `flashDataType` from your own `inertia.d.ts`.
 - Use the cases of a backed enum in the frontend, as in `project.status === ProjectStatus.Active`, or list them with `Object.values(ProjectStatus)`.
 - Translate a composed key such as ``trans(`ui.status.${project.status}`)``. The type check requires a message for every value and refuses keys that need parameters. See [translations](docs/guide.md#translations).
+- Find silent mistakes earlier:
+  - Generation fails when a page is rendered on a route without `_liaison: true`, because each visit to it would reload the document.
+  - Generation warns about keys that have no message in one of the locales. The Vite server shows the warning too.
+  - The type check says that a translation key is unknown, instead of asking for parameters.
+  - The browser console names a refused field that has no control in the form, during development only.
 - Read typed JSON for a query library with `request(target, { signal })`.
 - Use number, checkbox, select and date inputs in a `Form` without a transform. A redirect action now converts HTML values when no file is selected, as it already did for a form with a file. JSON endpoints stay strict. See [form values](docs/guide.md#upload-files).
 

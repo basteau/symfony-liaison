@@ -13,7 +13,7 @@ import { loadTranslations } from "./translations/loader.js";
 // UX supplies the schemas; generation validates that every locale agrees.
 type Catalog = Awaited<ReturnType<typeof loadTranslations>>["messages"];
 type Domain = RemoveIntlIcuSuffix<DomainsOf<Catalog[keyof Catalog]>> & string;
-type KeysIn<D extends string> = {
+type TranslationKey<D extends string> = {
   [K in keyof Catalog]: D extends RemoveIntlIcuSuffix<DomainsOf<Catalog[K]>>
     ? K
     : never;
@@ -41,13 +41,17 @@ type WithParameters<K extends keyof Catalog, D extends string> =
     : never;
 
 // A union of keys, such as `status.${status}`, must be narrowed first when one of its messages has parameters.
-type Translate<D extends string> = <K extends KeysIn<D>>(
-  id: K,
-  ...args: true extends IsUnion<K>
-    ? [WithParameters<NoInfer<K>, D>] extends [never]
+type Args<K extends keyof Catalog, D extends string> =
+  true extends IsUnion<K>
+    ? [WithParameters<K, D>] extends [never]
       ? []
       : [never]
-    : TranslationArgs<ParametersIn<NoInfer<K>, D>>
+    : TranslationArgs<ParametersIn<K, D>>;
+
+// Accept any string at first, so that the error for a misspelled key is about the key and not about its parameters.
+type Translate<D extends string> = <const K extends string>(
+  id: K extends TranslationKey<D> ? K : TranslationKey<D>,
+  ...args: [K] extends [TranslationKey<D>] ? Args<NoInfer<K>, D> : [parameters?: object]
 ) => string;
 
 // Symfony underscore parents and unknown-locale default fallback are handled by

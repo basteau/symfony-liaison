@@ -19,7 +19,10 @@ const normalizePath = (file: string) => file.replaceAll("\\", "/");
 // Structural types deliberately avoid resolving Vite from the Composer vendor
 // directory, both when loading this file and when the host runs vue-tsc.
 interface LiaisonServer {
-  config: { root: string; logger: { error: (message: string) => void } };
+  config: {
+    root: string;
+    logger: Record<"error" | "warn", (message: string) => void>;
+  };
   watcher: {
     add: (paths: string[]) => void;
     on: (event: "all", listener: (event: string, file: string) => void) => void;
@@ -128,6 +131,7 @@ export const liaison = ({
       let closed = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let failure: string | undefined;
+      let warning = "";
 
       const showFailure = () => {
         if (failure) {
@@ -140,7 +144,15 @@ export const liaison = ({
 
       const generate = async (): Promise<void> => {
         try {
-          await run(command[0], command.slice(1), { cwd: config.root });
+          const { stderr } = await run(command[0], command.slice(1), {
+            cwd: config.root,
+          });
+
+          if (stderr.trim() && stderr !== warning) {
+            config.logger.warn(stderr.trim());
+          }
+
+          warning = stderr;
 
           if (!closed && failure) {
             ws.send({ type: "full-reload" });

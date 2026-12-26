@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Basteau\Liaison\Tests\Generation;
 
 use Basteau\Liaison\Generation\ContractGenerator;
+use Basteau\Liaison\Generation\Discovery;
 use Basteau\Liaison\Liaison;
 use Basteau\Liaison\ProjectLayout;
 use LogicException;
@@ -174,6 +175,19 @@ final class ContractGeneratorTest extends TestCase
             'query: { notify: boolean }; body: RenameInput; result: null',
             $files[$this->path(Blog::class, 'notify')],
         );
+    }
+
+    public function testReportsAPageOnARouteThatInertiaCannotVisit(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('enrolled', $this->route('browse', 'GET', '/a'));
+        $routes->add('forgotten', new Route('/b', ['_controller' => Blog::class . '::browse']));
+        $routes->add('deliberate', new Route('/c', ['_controller' => Blog::class . '::browse', '_liaison' => false]));
+        $routes->add('twig', new Route('/d', ['_controller' => Blog::class . '::archive']));
+        $routes->add('closure', new Route('/e', ['_controller' => static fn(): null => null]));
+        $problems = (new Discovery())->unenrolled($routes, [Blog::class . '::browse' => ['Blog/Browse']]);
+        self::assertCount(1, $problems);
+        self::assertStringContainsString("Route 'forgotten' renders the page 'Blog/Browse'", $problems[0]);
     }
 
     public function testUnsupportedInputsReportEveryInvalidRoute(): void

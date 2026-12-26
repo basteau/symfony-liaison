@@ -5,6 +5,7 @@ import type { QueryValue, RequestContext } from "@symfony/ux-router";
 import { hasContext, setContext } from "./context.js";
 import type { Context } from "./context.js";
 import { signWrites } from "./csrf.js";
+import { reportHiddenErrors } from "./errors.js";
 
 type RequestData = Partial<RequestContext> & { locale: string };
 
@@ -82,6 +83,10 @@ export const createLiaison = ({ pages, defaultLocale, createTrans }: App) => {
 
       if (typeof window !== "undefined") {
         signWrites();
+
+        if (import.meta.env?.DEV) {
+          reportHiddenErrors();
+        }
       }
     }
 

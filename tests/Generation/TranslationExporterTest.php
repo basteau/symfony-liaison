@@ -142,6 +142,24 @@ final class TranslationExporterTest extends TestCase
         );
     }
 
+    public function testReportsPublicMessagesThatFallBackToAnotherLanguage(): void
+    {
+        $en = new MessageCatalogue('en', [
+            'messages' => ['ui.save' => 'Save', 'ui.color' => 'Color', 'private.key' => 'Secret'],
+            'messages+intl-icu' => ['ui.count' => '{count, number}'],
+        ]);
+        $fr = new MessageCatalogue('fr', ['messages' => ['ui.color' => 'Couleur', 'ui.french' => 'Bonjour']]);
+        $fr->addFallbackCatalogue($en);
+        // A region only holds what differs from its language.
+        $british = new MessageCatalogue('en_GB', ['messages' => ['ui.color' => 'Colour', 'ui.french' => 'Hello']]);
+        $british->addFallbackCatalogue($en);
+
+        $missing = $this->exporter->dump([$fr, $british, $en], $this->directory, ['messages'], ['ui.*'], 'en');
+        self::assertSame(['fr', 'en'], array_keys($missing));
+        self::assertEqualsCanonicalizing(['messages/ui.save', 'messages/ui.count'], $missing['fr']);
+        self::assertSame(['messages/ui.french'], $missing['en']);
+    }
+
     public function testFallbackSchemasAreValidated(): void
     {
         $en = new MessageCatalogue('en', ['messages' => ['ui.hello' => '%name%']]);

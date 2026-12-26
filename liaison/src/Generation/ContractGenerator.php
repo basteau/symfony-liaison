@@ -67,7 +67,9 @@ final class ContractGenerator
             ->getValidator();
         $fields = new FormFields($dtos, $names, new FieldRules($validation), $framework === 'react');
         $emitter = new EndpointEmitter($root, $pages->components, $enabledLocales, $fields);
-        self::add($files, $emitter->emit((new Discovery())->discover($routes), $types));
+        $discovery = new Discovery();
+        self::add($files, $emitter->emit($discovery->discover($routes), $types));
+        array_push($types->problems, ...$discovery->unenrolled($routes, $pages->components));
         if ($types->problems) {
             throw new LogicException(
                 "Cannot generate Liaison contracts:\n- " . implode("\n- ", array_unique($types->problems)),

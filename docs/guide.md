@@ -204,7 +204,7 @@ const save = () => form.submit({ preserveScroll: true })
 
 Bind `v-model="form.name"` and read `form.errors.name`. Disable edits while saving. The draft belongs to that endpoint, so `submit()` takes only options. If the route parameters can change while the form is mounted, pass a function: `useForm(() => Projects.rename({ id: project.id }), draft)`.
 
-An error can arrive for a field that your form doesn't show. Render those in a summary with `Object.entries(form.errors)`. For an external draft, [the Formisch example](../fixtures/app/tests/browser/formisch.ts) maps parsed data and errors using `router.visit()`.
+An error can arrive for a field that your form doesn't have, for example after someone adds a property to the DTO. During development the browser console names that field. To show such errors to visitors, render them in a summary with `Object.entries(form.errors)`. For an external draft, [the Formisch example](../fixtures/app/tests/browser/formisch.ts) maps parsed data and errors using `router.visit()`.
 
 ## JSON without navigation
 
@@ -333,7 +333,7 @@ project.status === ProjectStatus.Active // 'active', from the PHP case
 const options = Object.values(ProjectStatus)
 ```
 
-Classic placeholders keep their `%` signs. ICU parameters follow the message, for example `{ count: 2 }` for a plural. Keep names and types consistent across locales and don't mix classic and ICU definitions for the same key. Narrow ambiguous keys before calling `trans`.
+Classic placeholders keep their `%` signs. ICU parameters follow the message, for example `{ count: 2 }` for a plural. A key without a message in one of the locales falls back to another language, and generation prints a warning with those keys. Keep names and types consistent across locales and don't mix classic and ICU definitions for the same key. Narrow ambiguous keys before calling `trans`.
 
 The translator loads for the current request; changing locale reloads the document.
 

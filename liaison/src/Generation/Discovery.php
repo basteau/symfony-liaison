@@ -40,6 +40,29 @@ final class Discovery
         return $families;
     }
 
+    /**
+     * Inertia can only visit an enrolled route. Any other one reloads the document and loses the layout's state.
+     *
+     * @param array<string, list<string>> $components Component names by FQCN::method.
+     * @return list<string>
+     */
+    public function unenrolled(RouteCollection $routes, array $components): array
+    {
+        $problems = [];
+        foreach ($routes as $name => $route) {
+            // An explicit false says that a full page load is intended.
+            [$class, $method] = $route->hasDefault('_liaison') ? [null, null] : self::controller($route);
+            $pages = $components["$class::$method?->name"] ?? $components["$method?->class::$method?->name"] ?? null;
+            if ($pages !== null) {
+                $problems[] =
+                    "Route '$name' renders the page '$pages[0]' without the default _liaison: true. "
+                    . 'Add it, or set it to false to reload the document on every visit.';
+            }
+        }
+
+        return $problems;
+    }
+
     /** @return array{class-string, ReflectionMethod}|null */
     private static function controller(Route $route): ?array
     {
