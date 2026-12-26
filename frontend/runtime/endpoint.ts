@@ -4,7 +4,7 @@ import { getContext } from "./context.js";
 
 /** What Symfony declares about one route. Members without a declaration are absent. */
 export interface Contract {
-  method: string;
+  method: "get" | "post" | "put" | "patch" | "delete";
   params?: object;
   query?: object;
   body?: unknown;
@@ -34,9 +34,33 @@ type Args<C> = C extends { params: infer P }
     : [params: P, ...options: OptionsArgs<C>]
   : OptionsArgs<C>;
 
+/** The URL and method that Inertia expects. The type also remembers what the endpoint receives and returns. */
+export interface Target<C extends Contract = Contract> {
+  url: string;
+  method: C["method"];
+  /** Types only. This property never exists at runtime. */
+  readonly contract?: C;
+}
+
+/** The name of a control and the attributes that follow from its PHP type and constraints. */
+export interface FieldAttributes {
+  readonly name: string;
+  readonly type?: string;
+  readonly required?: boolean;
+  readonly minlength?: number;
+  readonly maxlength?: number;
+  readonly minLength?: number;
+  readonly maxLength?: number;
+  readonly min?: number;
+  readonly max?: number;
+  readonly step?: string;
+  readonly accept?: string;
+  readonly multiple?: boolean;
+}
+
 export interface Endpoint<C extends Contract = Contract> {
   /** The URL and method, for Inertia's Link, Form, useForm, useHttp and router. */
-  (...args: Args<C>): { url: string; method: C["method"] };
+  (...args: Args<C>): Target<C>;
   /** The full URL, for sharing or a canonical link. */
   absolute: (...args: Args<C>) => string;
   /** Types only. This property never exists at runtime. */

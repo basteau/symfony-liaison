@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { http, HttpResponseError } from "@inertiajs/core";
+import { HttpResponseError } from "@inertiajs/core";
 import { Link } from "@inertiajs/vue3";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { computed, ref, watch } from "vue";
 
-import type { ResponseOf } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
+import { request } from "#liaison/inertia";
 import { trans } from "#liaison/translations";
 
 const term = ref("");
@@ -21,25 +21,12 @@ watch(trimmed, (value, _, cleanup) => {
   cleanup(() => clearTimeout(timer));
 });
 
-const { data, error, isFetching, refetch } = useQuery<
-  ResponseOf<typeof Projects.search>
->(() => {
-  const { method, url } = Projects.search({
-    query: { q: trimmed.value },
-  });
+const { data, error, isFetching, refetch } = useQuery(() => {
+  const target = Projects.search({ query: { q: trimmed.value } });
 
   return {
-    queryKey: ["projects", "search", url],
-    queryFn: async ({ signal }) => {
-      const response = await http.getClient().request({
-        method,
-        url,
-        signal,
-        headers: { Accept: "application/json" },
-      });
-
-      return JSON.parse(response.data);
-    },
+    queryKey: ["projects", "search", target.url],
+    queryFn: ({ signal }) => request(target, { signal }),
     enabled:
       !import.meta.env.SSR && !!trimmed.value && ready.value === trimmed.value,
     placeholderData: trimmed.value ? keepPreviousData : undefined,

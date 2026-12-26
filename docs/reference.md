@@ -31,9 +31,9 @@ Enroll routes with `defaults: { _liaison: true }`. `options: { expose: false }` 
 | Method | Route format | Declared return | Use |
 | --- | --- | --- | --- |
 | GET | page | `Response` | Inertia `<Link>` |
-| Write | page | `RedirectResponse` | Inertia `Form` or `useForm` |
-| GET | `json` | DTO, list or scalar | Inertia `useHttp` or `http.getClient()` |
-| Write | `json` | DTO, list, scalar or `void` | Inertia `useHttp` for objects or `http.getClient()` |
+| Write | page | `RedirectResponse` | `Form` or `useForm` |
+| GET | `json` | DTO, list or scalar | `request()` or `useHttp` |
+| Write | `json` | DTO, list, scalar or `void` | `useHttp` for objects or Inertia's `http.getClient()` |
 
 - **Query:** GET accepts one `#[MapQueryString]` DTO (`key: 'filter'` nests it under `query.filter`) or separate `#[MapQueryParameter]` scalars and backed enums. Writes support `#[MapQueryParameter]` alongside the body, not `#[MapQueryString]`. Pass mapped query fields in the endpoint's `query` option. Endpoints without a query mapping take no `query` option.
 - **Body:** Omit the mapping for a bodyless command. Otherwise declare one required, non-nullable `#[MapRequestPayload]` DTO. Make individual properties optional, not the payload argument. JSON writes also accept `#[MapRequestPayload(type: Item::class)] array $items` for a root list. Pass the list itself, even when empty.
@@ -56,6 +56,7 @@ type Saved = ResponseOf<typeof Projects.updatePreferences>
 - Call an endpoint anywhere after the page starts: in a component, a store or a plain function. A call while a module loads throws, because the request's base URL and locale aren't known yet. In a test, call `start({ locale })` from `#liaison` first.
 - Import the controller module by its full PHP namespace. Named exports correspond to methods; `__invoke` is the default export. For multiple routes on one method, select a single endpoint by route name, e.g. `Projects.show['project_show']({ id })`.
 - Pass route parameters first, then options (`query`, `fragment`, and `locale` on localized routes). Without route variables, options are the only argument. A localized route uses the current request's locale unless you pass another. Use the `query` option rather than Inertia's broad `Link.data`.
+- `Projects.rename.fields` names the controls of a write action. See [name controls with fields](guide.md#name-controls-with-fields).
 - `RequestOf` describes GET query fields or the write body; `QueryOf` gives the query independently of the verb.
 - For direct controller renders, `ResponseOf` gives the mounted page props, or a union if that method renders different components. A method that delegates rendering to another service has no inferred page response. Import the page's `Props` directly in the component.
 
@@ -79,10 +80,13 @@ Inject `Basteau\Liaison\Liaison`. Use prop helpers at the top level of the props
 | `#liaison` | `resolve` for Inertia's `createInertiaApp()`, `start` for tests and the endpoint types |
 | `#liaison/<PHP namespace>` | Endpoints per controller and types per DTO |
 | `#liaison/pages/<name>` | `Props` of each page Symfony renders |
+| `#liaison/inertia` | Inertia's `Form`, `useForm`, `useHttp`, `Deferred` and `usePoll`, plus `reload` and `request`, typed by your endpoints and props |
 | `#liaison/translations` | `trans(id, parameters)` and `trans.inDomain(domain)`, when [translations](guide.md#translations) are configured |
 | `#liaison/server` | `serve(app, render)`, only for the [SSR entry](deployment.md#server-rendering) |
 
-Everything else comes from Inertia. Import `Form`, `useForm`, `useHttp`, `usePoll`, `Link` and `router` from the adapter for your framework. See [forms and requests](guide.md#submit-a-redirect-form). A poll that waits for each response and stops in a hidden tab needs both options:
+`Form`, `useForm` and `useHttp` take an endpoint's target and infer the draft, errors and result from it. `Deferred`, `reload` and `usePoll` accept only the names of page and shared props, or a path inside one. Liaison picks the adapter from the extension of your page files.
+
+Everything else comes from Inertia. Import `Link`, `Head` and `router` from the adapter for your framework. A poll that waits for each response and stops in a hidden tab needs both options:
 
 ```ts
 usePoll(30_000, { only: ['projects'] }, { background: 'pause', mode: 'rest' })

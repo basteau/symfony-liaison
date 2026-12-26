@@ -12,7 +12,7 @@ projects:
 
 Don't import that directory twice. Keep unrelated controllers outside this import.
 
-The frontend examples use Vue. Endpoints, props, translations and types are the same in React and Svelte; import `Form`, `useForm` and the other Inertia helpers from `@inertiajs/react` or `@inertiajs/svelte` instead. Their `Form` props are camelCase, such as `resetOnSuccess` and `errorBag`. The fixture has the same pages in [React](../fixtures/app/react/pages/Projects/) and [Svelte](../fixtures/app/svelte/pages/Projects/).
+The frontend examples use Vue. Endpoints, props, translations and types are the same in React and Svelte; import `Head`, `Link` and other components without a contract from `@inertiajs/react` or `@inertiajs/svelte` instead. Their `Form` props are camelCase, such as `resetOnSuccess` and `errorBag`. The fixture has the same pages in [React](../fixtures/app/react/pages/Projects/) and [Svelte](../fixtures/app/svelte/pages/Projects/).
 
 ## Render a page
 
@@ -87,11 +87,14 @@ In `frontend/components/ProjectEditor.vue`:
 
 ```vue
 <script setup lang="ts">
-import { Form } from '@inertiajs/vue3'
 import * as Projects from '#liaison/App/Controller/Projects/ProjectsController'
+import { Form } from '#liaison/inertia'
 import type { Props } from '#liaison/pages/Projects/Show'
 
+import Field from './Field.vue'
+
 const { project } = defineProps<{ project: Props['project'] }>()
+const { fields } = Projects.rename
 </script>
 
 <template>
@@ -99,20 +102,50 @@ const { project } = defineProps<{ project: Props['project'] }>()
         :reset-on-success="['cover']" disable-while-processing
         v-slot="{ errors, processing }">
     <p v-if="errors._form" role="alert">{{ errors._form }}</p>
-    <label>Name <input name="name" :value.attr="project.name" /></label>
-    <p role="alert">{{ errors.name }}</p>
-    <label>Cover <input type="file" name="cover" accept="image/*" /></label>
-    <p role="alert">{{ errors.cover }}</p>
+    <Field :of="fields.name" label="Name" :initial="project.name" />
+    <Field :of="fields.cover" label="Cover" />
     <button :disabled="processing">Save</button>
   </Form>
 </template>
 ```
 
-The target supplies the method and URL. `:value.attr` sets the input's initial value without overwriting an edit when validation rerenders the form. If you use [server rendering](deployment.md#server-rendering), keep the button disabled until the page hydrates. See the [working editor](../fixtures/app/frontend/components/ProjectEditor.vue) for accessible field associations and HTTP failures.
+The target supplies the method and URL, and the types of `errors` and the reset names. `#liaison/inertia` exports inertia's own functions with stricter types, so [inertia's documentation](https://inertiajs.com/docs/v3/the-basics/forms) applies.
+
+`Field` is a component in your own code, written by `liaison:install`. It renders a label, an input and its error; change it to fit your design. If you use [server rendering](deployment.md#server-rendering), keep the button disabled until the page hydrates. See the [working editor](../fixtures/app/frontend/components/ProjectEditor.vue) for HTTP failures.
+
+### Name controls with fields
+
+Every write action has `fields`: the serialized name of each control, and the HTML attributes that follow from its PHP type and constraints. Spread them on any control. Renaming the PHP property then fails the type check instead of breaking the form.
+
+```vue
+<textarea v-bind="Projects.rename.fields.name" />
+```
+
+| PHP | Attributes |
+| --- | --- |
+| `NotBlank`, or an `int`, `float`, enum or date that isn't nullable | `required` |
+| `Length` | `minlength`, `maxlength` |
+| `Email`, `Url` | `type` |
+| `int`, `float` | `type="number"`, with `min` and `max` from `Range`, `Positive` and comparisons |
+| `bool` | `type="checkbox"`, with `required` from `IsTrue` |
+| `File`, `Image` | `type="file"`, `accept`, `multiple` |
+
+The browser checks these before it sends the form and shows its own messages. Add `novalidate` to `Form` to show only Symfony's messages. Symfony always validates the request again. Constraints in a validation group count when `#[MapRequestPayload]` names that group, and those of a nested object count when its property has `#[Assert\Valid]`.
+
+A list or map of objects is a function that takes the index or key. A list of plain values has a name with brackets, for a group of checkboxes or a multiple select:
+
+```ts
+fields.members(0).email.name // members.0.email
+fields.tags.name // tags[]
+```
+
+A control's name without brackets is also the key of its error.
+
+### Show errors
 
 Symfony translates constraint messages. A failed session-backed inertia write redirects back with 303. Inertia reads the first message per field from `props.errors` and calls `onError`.
 
-Use `errors['members.0.email']` for nested violations, the serialized name for an alias, and `_form` for a violation without a path. For a cross-field constraint, use `atPath('name')` when one field can fix it. Use `error-bag="rename"` on `Form` or `errorBag: 'rename'` in visit options to explicitly scope errors. No manual session handling is needed.
+Use `errors['members.0.email']` for nested violations and `_form` for a violation without a path. For a cross-field constraint, use `atPath('name')` when one field can fix it. Use `error-bag="rename"` on `Form` or `errorBag: 'rename'` in visit options to explicitly scope errors. No manual session handling is needed.
 
 After a failed submit, `Form` keeps what the user typed. To show the saved value again, as a Twig form that renders the stored value does, add `reset-on-error` and `set-defaults-on-success`. Without the second, a reset after a successful save brings back the value from before that save. A field that is disabled when the form mounts resets to empty, so disable only the button until hydration.
 
@@ -121,88 +154,80 @@ With several forms on one page, such as one per row, each `Form` keeps its own `
 ```vue
 <Form v-for="project in projects" :key="project.id"
       :action="Projects.rename({ id: project.id })" :error-bag="`rename-${project.id}`">
-  <input name="name" :value.attr="project.name" aria-label="Name" />
+  <input v-bind="Projects.rename.fields.name" :value.attr="project.name" aria-label="Name" />
   <p role="alert">{{ $page.props.errors[`rename-${project.id}`]?.name }}</p>
   <button>Save</button>
 </Form>
 ```
 
-In React and Svelte, read the same `props.errors` from `usePage()`.
+`:value.attr` sets the initial value without overwriting an edit when the form renders again. In React and Svelte use `defaultValue`, and read the same `props.errors` from `usePage()`.
 
 ### Upload files
 
 Use a POST action. Inertia reads named controls, sends JSON when no file is selected, and builds multipart data when a file is present. Don't set the boundary or attach a change handler.
 
-For multiple files use `<input type="file" name="pages[]" multiple>` with `#[MapUploadedFile] array $pages`. For a required single file, use a non-nullable `UploadedFile` and `required` on the input. Use `?UploadedFile` for an optional file. A mixed DTO and file action must accept both `json` and `form` if you restrict `acceptFormat`.
+For multiple files use `#[MapUploadedFile] array $pages`, for a required file `UploadedFile` and for an optional file `?UploadedFile`. `fields` gives the input the matching name and attributes. A mixed DTO and file action must accept both `json` and `form` if you restrict `acceptFormat`.
 
 Native controls only send strings. A redirect action converts them to the types of its DTO, with or without a file: `"3"` becomes an integer, `"on"` becomes `true`, and an empty string becomes `null` for a nullable property that isn't a string. A `format: 'json'` action, and any payload that contains a number or boolean, keeps JSON's strict types.
 
-An unchecked checkbox sends nothing, so give its property a default: `public bool $archived = false`. An empty number field fails for a non-nullable `int`; use `required` on the input or make the property nullable. Multipart can't distinguish null from an empty string, or an empty list from a missing one. If an upload form needs that difference, model it explicitly in the application.
+An unchecked checkbox sends nothing, so give its property a default: `public bool $archived = false`. An empty number field fails for a non-nullable `int`, so `fields` marks it as required; make the property nullable to allow it. Multipart can't distinguish null from an empty string, or an empty list from a missing one. If an upload form needs that difference, model it explicitly in the application.
 
 ### Reactive drafts
 
-Use inertia's `useForm` when javascript owns the draft. Initialize every editable key, including optional fields. In a reactive draft an existing picker or dropzone must assign the selected `File` to `form.cover`.
+Use `useForm` when javascript owns the draft. Pass the target first, then every editable key, including optional fields. In a reactive draft an existing picker or dropzone must assign the selected `File` to `form.cover`.
 
 ```ts
-import { useForm } from '@inertiajs/vue3'
-import type { RequestOf } from '#liaison'
+import { useForm } from '#liaison/inertia'
 
-const form = useForm<RequestOf<typeof Projects.rename>>({ name: project.name, cover: null })
-const save = () => form.submit(Projects.rename({ id: project.id }), { preserveScroll: true })
+const form = useForm(Projects.rename({ id: project.id }), { name: project.name, cover: null })
+const save = () => form.submit({ preserveScroll: true })
 ```
 
-Bind `v-model="form.name"` and read `form.errors.name`. Disable edits while saving. To type the declarative form's slot errors, use `createForm<RequestOf<typeof Projects.rename>>()` from `@inertiajs/vue3`.
+Bind `v-model="form.name"` and read `form.errors.name`. Disable edits while saving. The draft belongs to that endpoint, so `submit()` takes only options. If the route parameters can change while the form is mounted, pass a function: `useForm(() => Projects.rename({ id: project.id }), draft)`.
 
-Generics check the data, not HTML names or the destination of a later submit. Typed errors can omit `_form` and optional array paths. Render unhandled messages in a summary with `Object.entries(form.errors)`. For an external draft, [the Formisch example](../fixtures/app/tests/browser/formisch.ts) maps parsed data and errors using `router.visit()`.
+An error can arrive for a field that your form doesn't show. Render those in a summary with `Object.entries(form.errors)`. For an external draft, [the Formisch example](../fixtures/app/tests/browser/formisch.ts) maps parsed data and errors using `router.visit()`.
 
 ## JSON without navigation
 
 For a `format: 'json'` action returning a typed DTO, name the `useHttp` instance after the resource. This example uses the [fixture's preferences action](../fixtures/app/src/Controller/Projects/ProjectsController.php).
 
 ```ts
-import { useHttp } from '@inertiajs/vue3'
-import type { RequestOf, ResponseOf } from '#liaison'
 import * as Projects from '#liaison/App/Controller/Projects/ProjectsController'
+import { useHttp } from '#liaison/inertia'
 
-type Update = typeof Projects.updatePreferences
-const preferences = useHttp<RequestOf<Update>, ResponseOf<Update>>({ compact: false })
+const preferences = useHttp(Projects.updatePreferences(), { compact: false })
 
 function save() {
-  return preferences.submit(Projects.updatePreferences(), {
+  return preferences.submit({
     onSuccess(data) { preferences.compact = data.compact },
   })
 }
 ```
 
-Read `preferences.processing` and `preferences.errors.compact`. A mapped validation failure returns 422 with message arrays. Inertia shows the first message by default. `preferences.withAllErrors()` retains the arrays at runtime.
+Pass an empty draft, `{}`, for an action without a body. Read `preferences.processing` and `preferences.errors.compact`. A mapped validation failure returns 422 with message arrays. Inertia shows the first message by default. `preferences.withAllErrors()` retains the arrays at runtime.
 
 Use `onSuccess` to confirm a save: a validation failure can resolve the promise without a result. Handle rejected requests separately, as in the [preferences editor](../fixtures/app/frontend/pages/Projects/Index.vue). Don't retry writes automatically.
 
 ## Share cached reads across components
 
-Let your query library own state and cancellation. Call the endpoint once per options evaluation, include its URL without the fragment in the key, and pass the library's signal to inertia. The [search example](../fixtures/app/frontend/components/ProjectSearch.vue) handles debouncing and 422 feedback.
+Let your query library own state and cancellation. `request()` reads a JSON endpoint and returns its typed result. Call the endpoint once per options evaluation, include its URL without the fragment in the key, and pass the library's signal along. The [search example](../fixtures/app/frontend/components/ProjectSearch.vue) handles debouncing and 422 feedback.
 
 ```ts
-import { http } from '@inertiajs/core'
 import { useQuery } from '@tanstack/vue-query'
+import { request } from '#liaison/inertia'
 
-const search = useQuery<ResponseOf<typeof Projects.search>>(() => {
-  const { method, url } = Projects.search({ query: { q: term.value } })
+const search = useQuery(() => {
+  const target = Projects.search({ query: { q: term.value } })
   return {
-    queryKey: ['projects', 'search', url],
+    queryKey: ['projects', 'search', target.url],
     enabled: !import.meta.env.SSR && !!term.value,
     retry: false,
-    async queryFn({ signal }) {
-      const response = await http.getClient().request({
-        method, url, signal, headers: { Accept: 'application/json' },
-      })
-      return JSON.parse(response.data)
-    },
+    queryFn: ({ signal }) => request(target, { signal }),
   }
 })
 ```
 
-Use a per-app cache and clear it on [account changes](security.md#state-your-app-owns). For root JSON lists use the low-level client with the list as `data` and `Content-Type: application/json` rather than a reactive object draft.
+A failed response rejects with inertia's `HttpResponseError`. Use a per-app cache and clear it on [account changes](security.md#state-your-app-owns). To write a root JSON list, use inertia's `http.getClient()` with the list as `data` and `Content-Type: application/json` rather than a reactive object draft.
 
 ## Layout and document
 

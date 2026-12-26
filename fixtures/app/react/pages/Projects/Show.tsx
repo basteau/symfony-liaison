@@ -1,10 +1,14 @@
-import { Deferred, Form, Head } from "@inertiajs/react";
+import { Head } from "@inertiajs/react";
 
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
+import { Deferred, Form } from "#liaison/inertia";
 import type { Props } from "#liaison/pages/Projects/Show";
 import { trans } from "#liaison/translations";
 
+import Field from "../../components/Field";
 import { useHydrated } from "../../hydrated";
+
+const { fields } = Projects.rename;
 
 export default function Show({ project, cover, activity }: Props) {
   const ready = useHydrated();
@@ -19,18 +23,14 @@ export default function Show({ project, cover, activity }: Props) {
         resetOnSuccess={["cover"]}
         setDefaultsOnSuccess
       >
-        {({ errors, processing }) => (
+        {({ processing }) => (
           <>
-            <label htmlFor="name">{trans("ui.project.name")}</label>
-            <input id="name" name="name" defaultValue={project.name} />
-            <p id="name-error" role="alert">
-              {errors.name}
-            </p>
-            <label htmlFor="cover">{trans("ui.cover")}</label>
-            <input id="cover" name="cover" type="file" />
-            <p id="cover-error" role="alert">
-              {errors.cover}
-            </p>
+            <Field
+              of={fields.name}
+              label={trans("ui.project.name")}
+              defaultValue={project.name}
+            />
+            <Field of={fields.cover} label={trans("ui.cover")} />
             <button type="submit" disabled={!ready || processing}>
               {trans("ui.save")}
             </button>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Deferred, Head, Link, router } from "@inertiajs/vue3";
+import { Head, Link } from "@inertiajs/vue3";
 
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
+import { Deferred, reload } from "#liaison/inertia";
 import type { Props } from "#liaison/pages/Projects/Show";
 import { trans } from "#liaison/translations";
 
@@ -34,7 +35,7 @@ const { project, cover, activity } = defineProps<Props>();
         <button
           type="button"
           :disabled="reloading"
-          @click="router.reload({ only: ['activity'] })"
+          @click="reload({ only: ['activity'] })"
         >
           {{ trans("ui.try_again") }}
         </button>

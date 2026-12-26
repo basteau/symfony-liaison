@@ -25,6 +25,7 @@ final class PageContracts
         $module = new TypeModule('shared.ts', 'SharedProps');
         $shared = (new SharedContracts($variants))->fields($data['shared'], $data['providers'], $providers, $module);
         $files = ['shared.ts' => SharedContracts::source($module, $shared)];
+        $names = array_keys($shared);
         foreach ($this->pages($data['renders'], $root) as $name => $rows) {
             $path = "pages/$name.ts";
             $module = new TypeModule($path, 'Props');
@@ -32,6 +33,7 @@ final class PageContracts
             foreach (array_intersect_key($page, $shared) as $key => $field) {
                 throw new LogicException("{$field['location']}: page '$name' collides with shared prop '$key'.");
             }
+            array_push($names, ...array_keys($page));
             $files[$path] = $module->imports() . 'export type Props = ' . PageVariants::shape($page) . "\n";
         }
         if ($types->problems) {
@@ -39,6 +41,12 @@ final class PageContracts
                 "Cannot generate page contracts:\n- " . implode("\n- ", array_unique($types->problems)),
             );
         }
+        sort($names);
+        // A partial reload can ask for the props of any page.
+        $files['props.ts'] =
+            'export type PropName = '
+            . (implode(' | ', array_map(json_encode(...), array_unique($names))) ?: 'never')
+            . "\n";
         $this->normalizeComponents();
         ksort($files);
         return $files;

@@ -1,17 +1,15 @@
 <script lang="ts">
-  import { Link, useHttp, usePoll } from "@inertiajs/svelte";
+  import { Link } from "@inertiajs/svelte";
   import { onMount } from "svelte";
 
-  import type { RequestOf, ResponseOf } from "#liaison";
   import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
+  import { useHttp, usePoll } from "#liaison/inertia";
   import type { Props } from "#liaison/pages/Projects/Index";
   import { trans } from "#liaison/translations";
 
-  type Save = typeof Projects.updatePreferences;
-
   const { projects, compact }: Props = $props();
 
-  usePoll(30_000, { only: ["projects"] satisfies (keyof Props)[] });
+  usePoll(30_000, { only: ["projects"] });
 
   let ready = $state(false);
 
@@ -20,7 +18,7 @@
   });
 
   // svelte-ignore state_referenced_locally
-  const preferences = useHttp<RequestOf<Save>, ResponseOf<Save>>({ compact });
+  const preferences = useHttp(Projects.updatePreferences(), { compact });
 </script>
 
 <svelte:head>
@@ -37,7 +35,7 @@
 <form
   onsubmit={(event) => {
     event.preventDefault();
-    void preferences.submit(Projects.updatePreferences());
+    void preferences.submit();
   }}
 >
   <label>

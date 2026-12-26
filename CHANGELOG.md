@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+This release changes the frontend API. Import forms and partial reloads from `#liaison/inertia` instead of the adapter.
+
+- Get the draft, errors and result of a form from its endpoint: `<Form :action="Projects.rename({ id })">` and `useForm(Projects.rename({ id }), draft)` need no type arguments. A misspelled field, error, reset name or partial reload fails the type check, and a draft can't be sent to another endpoint. `#liaison/inertia` exports inertia's own functions; only their types differ.
+- Name controls with `Projects.rename.fields.name`. It contains the serialized name and attributes such as `required`, `maxlength` and `accept` from your PHP types and constraints, also for nested objects and lists. See [name controls with fields](docs/guide.md#name-controls-with-fields).
+- Start with a `Field` component for a label, input and error. `liaison:install` writes it to your own code.
+- Read typed JSON for a query library with `request(target, { signal })`.
 - Use number, checkbox, select and date inputs in a `Form` without a transform. A redirect action now converts HTML values when no file is selected, as it already did for a form with a file. JSON endpoints stay strict. See [form values](docs/guide.md#upload-files).
 
 ## 0.11.6 (2026-12-26)

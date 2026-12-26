@@ -10,7 +10,11 @@ export default defineConfig({
   extends: [core, vue, vitest, antiSlop],
   overrides: [
     {
-      files: ["**/*.{vue,svelte}", "**/pages/**/*.tsx", "**/AppLayout.tsx"],
+      files: [
+        "**/*.{vue,svelte}",
+        "**/{components,pages}/**/*.tsx",
+        "**/AppLayout.tsx",
+      ],
       rules: { "unicorn/filename-case": ["error", { case: "pascalCase" }] },
     },
     {
@@ -20,9 +24,19 @@ export default defineConfig({
       rules: react.rules,
     },
     {
-      files: ["**/frontend/pages/**/*.vue"],
-      // Deferred props are absent until Inertia loads them.
+      files: ["**/frontend/pages/**/*.vue", "**/components/Field.vue"],
+      // Deferred props are absent until Inertia loads them, and an attribute without a value isn't rendered.
       rules: { "vue/require-default-prop": "off" },
+    },
+    {
+      // These modules only give Inertia's own functions stricter types. The fixtures' contracts check the result.
+      files: ["frontend/inertia/*.ts"],
+      rules: {
+        "anti-slop/no-chained-type-assertions": "off",
+        "anti-slop/no-unknown-parameters": "off",
+        "anti-slop/no-unknown-returns": "off",
+        "anti-slop/require-safety-comment-for-type-assertion": "off",
+      },
     },
   ],
   ignorePatterns: [

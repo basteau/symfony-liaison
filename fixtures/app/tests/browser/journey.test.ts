@@ -151,10 +151,13 @@ describe("Mixed Symfony application", () => {
     ).resolves.toBe(1);
     await expect(page.locator("img.cover").count()).resolves.toBe(0);
     const name = page.getByLabel("Project name");
-    await name.fill("");
+    // The browser itself refuses an empty field, but Symfony also trims it.
+    await expect(name.getAttribute("required")).resolves.toBe("");
+    await expect(name.getAttribute("maxlength")).resolves.toBe("120");
+    await name.fill(" ");
     await page.getByRole("button", { name: "Save" }).click();
     await page.getByText("Enter a project name.").waitFor();
-    await page.locator('input#name[aria-invalid="true"]').waitFor();
+    await page.locator('input[name=name][aria-invalid="true"]').waitFor();
     const title = "Test project Maple";
     await name.fill(title);
     await page.getByRole("button", { name: "Save" }).click();
@@ -167,7 +170,7 @@ describe("Mixed Symfony application", () => {
       buffer: Buffer.from("text"),
     });
     await page.getByRole("button", { name: "Save" }).click();
-    await page.locator("input#cover[aria-invalid=true]").waitFor();
+    await page.locator("input[name=cover][aria-invalid=true]").waitFor();
     await cover.setInputFiles({
       name: "pixel.gif",
       mimeType: "image/gif",
@@ -285,15 +288,16 @@ describe("Mixed Symfony application", () => {
       "/projects/43/rename"
     );
     await expect(form.getAttribute("method")).resolves.toBe("post");
+    const error = form.locator("[role=alert]").first();
     await expect(name.getAttribute("aria-describedby")).resolves.toBe(
-      "name-error"
+      await error.getAttribute("id")
     );
     await expect(name.inputValue()).resolves.toBe("Grove");
     // A native document navigation would destroy this marker.
     await page.evaluate(() => {
       document.documentElement.dataset.journey = "bound";
     });
-    await name.fill("");
+    await name.fill(" ");
 
     const invalid = page.waitForRequest(
       (request) => request.url() === `${origin}/projects/43/rename`
@@ -305,14 +309,14 @@ describe("Mixed Symfony application", () => {
     expect(invalidRequest.headers()["content-type"]).toContain(
       "application/json"
     );
-    expect(invalidRequest.postDataJSON()).toStrictEqual({ name: "" });
+    expect(invalidRequest.postDataJSON()).toStrictEqual({ name: " " });
     const submission = invalidRequest.headers()["x-liaison-submission"];
     expect(submission).toBeTruthy();
     const redirect = await invalidRequest.response();
     expect(redirect?.status()).toBe(303);
     await page.getByText("Enter a project name.", { exact: true }).waitFor();
     await expect(name.getAttribute("aria-invalid")).resolves.toBe("true");
-    await expect(name.inputValue()).resolves.toBe("");
+    await expect(name.inputValue()).resolves.toBe(" ");
     await expect(
       page.getByRole("heading", { name: "Grove" }).count()
     ).resolves.toBe(1);
@@ -330,7 +334,7 @@ describe("Mixed Symfony application", () => {
     );
     await page.getByRole("heading", { name: "Corrected Grove" }).waitFor();
     await expect(name.getAttribute("aria-invalid")).resolves.toBe("false");
-    await expect(page.locator("#name-error").textContent()).resolves.toBe("");
+    await expect(error.textContent()).resolves.toBe("");
     await expect(
       page.evaluate(() => document.documentElement.dataset.journey)
     ).resolves.toBe("bound");

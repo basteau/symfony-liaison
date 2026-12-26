@@ -121,7 +121,7 @@ final class ModulesTest extends TestCase
         $family = (new Discovery())->discover($routes)['item'];
         $transport = Transport::forFamily($family);
         self::assertInstanceOf(Transport::class, $transport);
-        $source = EndpointDefinition::render($family, $transport, 'action', ['result: unknown'], ['de', 'fr_CA']);
+        $source = EndpointDefinition::render($family, $transport, ['result: unknown'], ['de', 'fr_CA']);
         self::assertStringContainsString('result: unknown; locale: "fr" | "fr_CA" }>', $source);
 
         $routes = new RouteCollection();

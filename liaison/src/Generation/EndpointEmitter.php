@@ -19,6 +19,7 @@ final class EndpointEmitter
         private readonly string $projectDir,
         private readonly array $components = [],
         private readonly array $enabledLocales = [],
+        private readonly ?FormFields $fields = null,
     ) {}
 
     /**
@@ -70,7 +71,11 @@ final class EndpointEmitter
             $action = $family->controller->getDeclaringClass()->name . '::' . $family->controller->name;
             $wire = EndpointTypes::render($family, $transport, $types, $module, $this->components[$action] ?? []);
             $parts[] = '/** ' . str_replace('*/', '* /', $doc) . ' */';
-            $parts[] = EndpointDefinition::render($family, $transport, $symbol, $wire, $this->enabledLocales);
+            // An unsupported input can be recursive. Generation reports that problem instead of its fields.
+            $input = $transport->verb === 'get' || $types->problems ? null : $transport->input;
+            $fields = $input === null ? null : $this->fields?->source($input);
+            $source = EndpointDefinition::render($family, $transport, $wire, $this->enabledLocales, $fields);
+            $parts[] = "const $symbol = $source\n";
             $entries[] = json_encode($name, JSON_THROW_ON_ERROR) . ": $symbol";
         }
         $parts[] = $single ? 'export default action' : 'export default { ' . implode(', ', $entries) . ' } as const';

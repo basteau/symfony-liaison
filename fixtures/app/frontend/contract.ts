@@ -1,9 +1,23 @@
 // Compiled, never imported by the application.
 import type { UrlMethodPair } from "@inertiajs/core";
-import { createForm, useForm, useHttp } from "@inertiajs/vue3";
 
-import type { Endpoint, ParamsOf, RequestOf, ResponseOf } from "#liaison";
+import type {
+  Endpoint,
+  FieldAttributes,
+  ParamsOf,
+  RequestOf,
+  ResponseOf,
+} from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
+import {
+  Deferred,
+  Form,
+  reload,
+  request,
+  useForm,
+  useHttp,
+  usePoll,
+} from "#liaison/inertia";
 import type { Checks } from "#liaison/pages.check";
 import type { Props } from "#liaison/pages/Projects/Show";
 
@@ -27,6 +41,11 @@ declare const requiredQuery: Endpoint<{
 declare const either:
   | Endpoint<{ method: "get"; params: { id: string } }>
   | Endpoint<{ method: "get"; params: { slug: string } }>;
+
+declare const invite: Endpoint<{
+  method: "post";
+  body: { members?: { email: string }[] | null; tags: string[] };
+}>;
 
 export const routingContract = () => {
   // Inertia's <Link>, <Form> and router accept this pair.
@@ -93,33 +112,88 @@ export const errorsContract = ({ errors }: Checks[number]) => {
   errors satisfies Record<string, number>;
 };
 
-export const useBindingContract = () => {
-  createForm<RequestOf<typeof Projects.rename>>();
+export const fieldsContract = () => {
+  const { fields } = Projects.rename;
+  fields.name.name satisfies "name";
+  fields.name satisfies FieldAttributes;
+  // @ts-expect-error Fields come from the mapped DTO.
+  void fields.nmae;
+  // @ts-expect-error A read has no form fields.
+  void Projects.show.fields;
+};
 
-  const form = useForm<RequestOf<typeof Projects.rename>>({
-    name: "Oak",
-    cover: null,
-  });
+export const formContract = () => {
+  const action = Projects.rename({ id: "42" });
+  void new Form({ action, resetOnSuccess: ["cover"] });
+  // @ts-expect-error Reset names come from the mapped DTO.
+  void new Form({ action, resetOnSuccess: ["covre"] });
+  // @ts-expect-error A URL has no contract.
+  void new Form({ action: action.url });
+
+  const nested = new Form({ action: invite(), resetOnError: ["tags[]"] });
+
+  type Slot = Parameters<NonNullable<(typeof nested)["$slots"]["default"]>>[0];
+
+  return ({ errors, clearErrors }: Slot) => {
+    errors._form satisfies string | undefined;
+    // An optional list still has fields.
+    errors["members.0.email"] satisfies string | undefined;
+    clearErrors("members.0.email", "tags");
+    // @ts-expect-error The item has no such field.
+    void errors["members.0.emial"];
+    // @ts-expect-error Errors use the key of the list, not the name of its control.
+    void errors["tags[]"];
+  };
+};
+
+export const useBindingContract = () => {
+  const target = Projects.rename({ id: "42" });
+  const form = useForm(target, { name: "Oak", cover: null });
 
   form.cover = new File([], "oak.png");
   // @ts-expect-error A single upload is not a list.
   form.cover = [new File([], "oak.png")];
   // @ts-expect-error Fields come from the mapped DTO.
   form.clearErrors("nmae");
-  form.submit(Projects.rename({ id: "42" }), { preserveScroll: true });
+  form.errors._form satisfies string | undefined;
+  form.submit({ preserveScroll: true });
+  // @ts-expect-error The draft belongs to the endpoint it was created for.
+  form.submit(Projects.updatePreferences());
+  // @ts-expect-error The draft misses a required field.
+  useForm(target, { cover: null });
+  // The parameters can change while the form is mounted.
+  useForm(() => target, { name: "Oak" });
 
-  type Save = typeof Projects.updatePreferences;
-
-  const preferences = useHttp<RequestOf<Save>, ResponseOf<Save>>({
-    compact: false,
-  });
+  const preferences = useHttp(Projects.updatePreferences(), { compact: false });
 
   preferences.compact = true;
   // @ts-expect-error JSON booleans cannot be strings.
   preferences.compact = "1";
-  void preferences.submit(Projects.updatePreferences(), {
+  void preferences.submit({
     onSuccess(data) {
       data.compact satisfies boolean;
     },
   });
+  // @ts-expect-error Without a draft, Inertia would send the target itself.
+  useHttp(Projects.signOut());
+  void useHttp(Projects.signOut(), {}).submit();
+};
+
+export const requestContract = async () => {
+  const { items } = await request(Projects.search({ query: { q: "oak" } }));
+  items satisfies { id: string; name: string }[];
+  // @ts-expect-error A write needs its form or useHttp.
+  await request(Projects.updatePreferences());
+};
+
+export const partialReloadContract = () => {
+  reload({ only: ["activity", "project.name"] });
+  usePoll(1000, { only: ["projects"] });
+  void new Deferred({ data: "activity" });
+  // @ts-expect-error No page has this prop.
+  reload({ only: ["actvity"] });
+  // @ts-expect-error No page has this prop.
+  usePoll(1000, { only: ["project_list"] });
+  // @ts-expect-error No page has this prop.
+  void new Deferred({ data: "actvity" });
 };

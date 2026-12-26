@@ -16,9 +16,9 @@ final class EndpointDefinition
     public static function render(
         RouteFamily $family,
         Transport $transport,
-        string $symbol,
         array $wire,
         array $enabledLocales = [],
+        ?string $fields = null,
     ): string {
         $name = $family->name;
         $verb = $transport->verb;
@@ -44,7 +44,9 @@ final class EndpointDefinition
         if ($localized) {
             $contract[] = 'locale: ' . self::localeType($family, $enabledLocales);
         }
-        return "const $symbol = /* @__PURE__ */ endpoint<{ " . implode('; ', $contract) . " }>($data)\n";
+        $source = '/* @__PURE__ */ endpoint<{ ' . implode('; ', $contract) . " }>($data)";
+
+        return $fields === null ? $source : "/* @__PURE__ */ Object.assign($source, { fields: $fields } as const)";
     }
 
     /** @param list<string> $enabledLocales */

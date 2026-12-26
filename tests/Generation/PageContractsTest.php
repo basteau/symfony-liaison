@@ -300,7 +300,7 @@ final class PageContractsTest extends TestCase
         // A broken file that renders only Twig templates is none of our business.
         $file('Legacy', 'final class Legacy { function show($twig) { $twig->render("legacy.html.twig"); }');
         self::assertSame(
-            ['pages/FromTrait.ts', 'pages/Inherited.ts', 'shared.ts'],
+            ['pages/FromTrait.ts', 'pages/Inherited.ts', 'props.ts', 'shared.ts'],
             array_keys(
                 $files = (new PageContracts())->generate($this->root, [], $this->types(), ['InferenceFixture\\Viewer']),
             ),
@@ -312,7 +312,10 @@ final class PageContractsTest extends TestCase
     public function testAppsWithoutPagesSkipTheAnalysis(): void
     {
         $this->source('final class Controller { public function show(): void {} }');
-        self::assertSame(['shared.ts'], array_keys((new PageContracts())->generate($this->root, [], $this->types())));
+        self::assertSame(
+            ['props.ts', 'shared.ts'],
+            array_keys((new PageContracts())->generate($this->root, [], $this->types())),
+        );
         self::assertDirectoryDoesNotExist($this->root . '/var');
     }
 
@@ -361,7 +364,7 @@ final class PageContractsTest extends TestCase
         $types = $this->types($root);
         $files = (new PageContracts())->generate($root, ['src'], $types);
         self::assertSame(
-            ['pages/About.ts', 'pages/Projects/Index.ts', 'pages/Projects/Show.ts', 'shared.ts'],
+            ['pages/About.ts', 'pages/Projects/Index.ts', 'pages/Projects/Show.ts', 'props.ts', 'shared.ts'],
             array_keys($files),
         );
         self::assertStringContainsString('activity?: ActivityList', $files['pages/Projects/Show.ts']);

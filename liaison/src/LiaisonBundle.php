@@ -235,6 +235,7 @@ final class LiaisonBundle extends AbstractBundle
             service('serializer.mapping.class_metadata_factory'),
             service('serializer.name_converter.metadata_aware')->nullOnInvalid(),
             tagged_locator('liaison.shared_props'),
+            service('validator'),
         ]);
         $services
             ->set(GenerateCommand::class)

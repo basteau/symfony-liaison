@@ -101,6 +101,12 @@ final class InstallCommandTest extends TestCase
             self::assertFileExists("$this->project/ui/$framework/ssr.ts");
             self::assertFileExists("$this->project/ui/$framework/.gitignore");
             self::assertFileExists("$this->project/ui/$framework/pages/About.$extension");
+            // The example app runs the component that the installer writes.
+            $example = $framework === 'vue' ? 'frontend' : $framework;
+            self::assertFileEquals(
+                dirname(__DIR__) . "/fixtures/app/$example/components/Field.$extension",
+                "$this->project/ui/$framework/components/Field.$extension",
+            );
         }
     }
 

@@ -187,8 +187,9 @@ final class InstallCommand extends Command
             $this->layout->frontend . '/tsconfig.json' => $this->json($typescript) . "\n",
             $this->layout->frontend . '/vite.config.mts' => $vite,
         ];
-        foreach ([...(glob("$starter/*.ts*") ?: []), "$starter/.gitignore"] as $file) {
-            $files[$this->layout->frontend . '/' . basename($file)] ??= $filesystem->readFile($file);
+        $sources = [...(glob("$starter/*.ts*") ?: []), ...(glob("$starter/components/*") ?: []), "$starter/.gitignore"];
+        foreach ($sources as $file) {
+            $files[$this->layout->frontend . substr($file, strlen($starter))] ??= $filesystem->readFile($file);
         }
         // Never invent a module name for a wildcard page root.
         $roots = array_filter($this->layout->pages, static fn(string $dir): bool => !str_contains($dir, '*'));

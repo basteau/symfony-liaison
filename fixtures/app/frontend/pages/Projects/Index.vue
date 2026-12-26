@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Head, Link, useHttp, usePoll, useProp } from "@inertiajs/vue3";
+import { Head, Link, useProp } from "@inertiajs/vue3";
 import { onMounted, ref } from "vue";
 
-import type { RequestOf, ResponseOf } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
+import { useHttp, usePoll } from "#liaison/inertia";
 import type { Props } from "#liaison/pages/Projects/Index";
 import { trans } from "#liaison/translations";
 
@@ -12,7 +12,7 @@ import ProjectSearch from "../../components/ProjectSearch.vue";
 const { projects, compact: initialCompact } = defineProps<Props>();
 const { loading } = useProp("projects");
 
-usePoll(30_000, { only: ["projects"] satisfies (keyof Props)[] });
+usePoll(30_000, { only: ["projects"] });
 
 const compact = ref(initialCompact);
 const failure = ref("");
@@ -22,10 +22,7 @@ onMounted(() => {
   hydrated.value = true;
 });
 
-const preferences = useHttp<
-  RequestOf<typeof Projects.updatePreferences>,
-  ResponseOf<typeof Projects.updatePreferences>
->({
+const preferences = useHttp(Projects.updatePreferences(), {
   compact: initialCompact,
 });
 
@@ -34,7 +31,7 @@ const save = async () => {
   preferences.clearErrors();
 
   try {
-    await preferences.submit(Projects.updatePreferences(), {
+    await preferences.submit({
       onSuccess(data) {
         compact.value = data.compact;
         preferences.compact = data.compact;

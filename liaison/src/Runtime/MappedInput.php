@@ -22,6 +22,7 @@ final readonly class MappedInput
      * @param array<string, ReflectionParameter> $query Scalars by query key.
      * @param list<int> $validationStatuses HTTP wrappers used by Symfony's payload resolver.
      * @param class-string|null $dto
+     * @param mixed $groups The validation groups that the DTO's mapping attribute declares.
      */
     private function __construct(
         public array $files,
@@ -31,6 +32,7 @@ final readonly class MappedInput
         public ?string $key = null,
         public bool $list = false,
         public bool $optional = false,
+        public mixed $groups = null,
     ) {}
 
     /** Retain the declared DTO shape even when deserialization could not construct it. */
@@ -135,6 +137,7 @@ final readonly class MappedInput
             $key,
             $list,
             !($map->mapWhenEmpty ?? false) && MappingAttribute::optional($parameter),
+            $map->validationGroups,
         );
     }
 }

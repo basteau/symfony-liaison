@@ -12,6 +12,8 @@ use Symfony\Component\Serializer\Mapping\Factory\ClassMetadataFactoryInterface;
 use Symfony\Component\Serializer\Mapping\Loader\AttributeLoader;
 use Symfony\Component\Serializer\NameConverter\MetadataAwareNameConverter;
 use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
+use Symfony\Component\Validator\Mapping\Factory\MetadataFactoryInterface;
+use Symfony\Component\Validator\Validation;
 use Symfony\Contracts\Service\ServiceProviderInterface;
 
 /** @internal Validate the complete output before any file is written. */
@@ -23,6 +25,7 @@ final class ContractGenerator
         private readonly ClassMetadataFactoryInterface $metadata = new ClassMetadataFactory(new AttributeLoader()),
         private readonly ?NameConverterInterface $names = null,
         private readonly ?ServiceProviderInterface $providers = null,
+        private readonly ?MetadataFactoryInterface $validation = null,
     ) {}
 
     /**
@@ -32,11 +35,9 @@ final class ContractGenerator
     public function generate(RouteCollection $routes, string $defaultLocale = 'en', array $enabledLocales = []): array
     {
         $root = $this->projectDir ?: (string) getcwd();
-        $types = new TypeScript(
-            $root,
-            new DtoFields($this->metadata),
-            $this->names ?? new MetadataAwareNameConverter($this->metadata),
-        );
+        $dtos = new DtoFields($this->metadata);
+        $names = $this->names ?? new MetadataAwareNameConverter($this->metadata);
+        $types = new TypeScript($root, $dtos, $names);
         foreach ($this->layout->dtos as $dir) {
             foreach (Source::dtos($root, $dir) as $class) {
                 $types->dto($class);
@@ -54,8 +55,18 @@ final class ContractGenerator
             }
         }
         self::add($files, $contracts);
-        self::add($files, (new PageSources($this->layout))->modules($root, $contracts));
-        $emitter = new EndpointEmitter($root, $pages->components, $enabledLocales);
+        $sources = new PageSources($this->layout);
+        self::add($files, $sources->modules($root, $contracts));
+        $framework = $sources->framework($root);
+        if ($framework !== null && isset($contracts['shared.ts'])) {
+            $module = (string) file_get_contents(__DIR__ . "/../../../frontend/inertia/$framework.ts");
+            self::add($files, ['inertia.ts' => $module]);
+        }
+        $validation = $this->validation ?? Validation::createValidatorBuilder()
+            ->enableAttributeMapping()
+            ->getValidator();
+        $fields = new FormFields($dtos, $names, new FieldRules($validation), $framework === 'react');
+        $emitter = new EndpointEmitter($root, $pages->components, $enabledLocales, $fields);
         self::add($files, $emitter->emit((new Discovery())->discover($routes), $types));
         if ($types->problems) {
             throw new LogicException(
@@ -97,7 +108,7 @@ final class ContractGenerator
                     IMPORT
                     export const { resolve, start } = createLiaison({ pages, defaultLocale: LOCALETRANS })
                     export type {
-                      Endpoint, ParamsOf, QueryOf, RequestOf, ResponseOf,
+                      Endpoint, FieldAttributes, ParamsOf, QueryOf, RequestOf, ResponseOf, Target,
                     } from './runtime/index'
 
                     TS,

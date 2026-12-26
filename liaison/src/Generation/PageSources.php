@@ -62,6 +62,22 @@ final readonly class PageSources
         return $modules;
     }
 
+    /** The adapter that renders these pages. A Vue or Svelte app can also have JSX pages. */
+    public function framework(string $root): ?string
+    {
+        $extensions = array_map(static fn(string $file): string => pathinfo(
+            $file,
+            PATHINFO_EXTENSION,
+        ), $this->find($root));
+
+        return match (true) {
+            in_array('vue', $extensions, true) => 'vue',
+            in_array('svelte', $extensions, true) => 'svelte',
+            $extensions !== [] => 'react',
+            default => null,
+        };
+    }
+
     /** @return array<string, string> Project-relative files by page name. */
     public function find(string $root): array
     {

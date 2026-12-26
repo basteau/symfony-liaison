@@ -94,7 +94,9 @@ describe.each(["react", "svelte"])("%s", (framework) => {
     await expect(page.locator("#clicks").textContent()).resolves.toBe("1");
     const name = page.getByLabel("Project name");
     const save = page.getByRole("button", { name: "Save" });
-    await name.fill("");
+    // The browser itself refuses an empty field, but Symfony also trims it.
+    await expect(name.getAttribute("maxlength")).resolves.toBe("120");
+    await name.fill(" ");
 
     const [redirect] = await Promise.all([
       page.waitForResponse("**/rename"),
@@ -102,10 +104,7 @@ describe.each(["react", "svelte"])("%s", (framework) => {
     ]);
 
     expect(redirect.status()).toBe(303);
-    await page
-      .locator("#name-error")
-      .getByText("Enter a project name.")
-      .waitFor();
+    await page.getByRole("alert").getByText("Enter a project name.").waitFor();
     await name.fill("Maple");
     await save.click();
     await page.getByRole("heading", { name: "Maple" }).waitFor();
@@ -118,7 +117,7 @@ describe.each(["react", "svelte"])("%s", (framework) => {
     });
     await save.click();
     await expect
-      .poll(() => page.locator("#cover-error").textContent())
+      .poll(() => cover.locator("~ [role=alert]").textContent())
       .toBeTruthy();
     await cover.setInputFiles({
       name: "p.gif",

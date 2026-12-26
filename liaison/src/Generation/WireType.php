@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace Basteau\Liaison\Generation;
 
 use Closure;
-use DateInterval;
-use DateTimeInterface;
-use DateTimeZone;
 use phpDocumentor\Reflection\Types\ContextFactory;
 use PHPStan\PhpDocParser\Parser\PhpDocParser;
 use ReflectionClass;
@@ -32,14 +29,6 @@ final readonly class WireType
         'null' => 'null',
         // Liaison answers a void action with an empty response.
         'void' => 'null',
-    ];
-
-    /** Symfony's serializer reads and writes these classes as strings. */
-    private const STRINGS = [
-        DateTimeInterface::class,
-        DateTimeZone::class,
-        DateInterval::class,
-        'Symfony\Component\Uid\AbstractUid',
     ];
 
     /** @param Closure(string): string $report Record a problem and return a placeholder type. */
@@ -80,10 +69,8 @@ final readonly class WireType
 
     public function object(string $class): string
     {
-        foreach (self::STRINGS as $string) {
-            if (is_a($class, $string, true)) {
-                return 'string';
-            }
+        if (StringObject::is($class)) {
+            return 'string';
         }
         if (class_exists($class)) {
             $reflection = new ReflectionClass($class);

@@ -1,18 +1,16 @@
-import { Head, Link, useHttp, usePoll } from "@inertiajs/react";
+import { Head, Link } from "@inertiajs/react";
 
-import type { RequestOf, ResponseOf } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
+import { useHttp, usePoll } from "#liaison/inertia";
 import type { Props } from "#liaison/pages/Projects/Index";
 import { trans } from "#liaison/translations";
 
 import { useHydrated } from "../../hydrated";
 
-type Save = typeof Projects.updatePreferences;
-
 export default function Index({ projects, compact }: Props) {
-  usePoll(30_000, { only: ["projects"] satisfies (keyof Props)[] });
+  usePoll(30_000, { only: ["projects"] });
   const ready = useHydrated();
-  const preferences = useHttp<RequestOf<Save>, ResponseOf<Save>>({ compact });
+  const preferences = useHttp(Projects.updatePreferences(), { compact });
 
   return (
     <>
@@ -33,7 +31,7 @@ export default function Index({ projects, compact }: Props) {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void preferences.submit(Projects.updatePreferences());
+          void preferences.submit();
         }}
       >
         <label>
