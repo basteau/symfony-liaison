@@ -90,6 +90,9 @@ usePoll(30_000, { only: ['projects'] }, { background: 'pause', mode: 'rest' })
 
 For mapped DTO and upload violations, liaison recognizes the attribute's `validationFailedStatusCode` and returns JSON 422 with all messages per path or redirects an eligible inertia write with 303 and one-shot field errors. An invalid page query without a form, an ordinary HTTP exception or a controller error retains symfony's behavior.
 
+- **Missing properties:** A property without a default that isn't nullable must be in the request. If it's missing or `null`, its error is Symfony's type message, such as "This value should be of type string." Symfony then skips the constraints on the whole DTO, so other invalid fields show no message yet. To return your own message, give the property a default such as `''` and add `#[Assert\NotBlank]`. The default makes the field optional in TypeScript.
+- **Error bags:** With `errorBag: 'rename'`, the page's `props.errors` nests the messages under that name: `props.errors.rename.name`. The `errors` of `Form` and `useForm` and the argument of `onError` stay flat: `errors.name`.
+
 ## Limitations
 
 - Use static page names and statically known named props. `errors` and `liaison` are reserved. Inference combines render sites for a page: differing values form unions; absent, conditional and deferred fields are optional. A required nullable field can be `null` but isn't absent. `Props` describes a mounted page, not a partial response.
