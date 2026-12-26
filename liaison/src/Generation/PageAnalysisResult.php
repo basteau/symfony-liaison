@@ -48,7 +48,13 @@ final class PageAnalysisResult
         if (!is_array($rows)) {
             throw new LogicException('PHPStan returned invalid contract rows.');
         }
-        return array_values(array_map(PageContractRow::from(...), $rows));
+        $rows = array_map(PageContractRow::from(...), $rows);
+        // PHPStan's parallel workers finish in any order, and the first row decides what "go to definition" opens.
+        usort(
+            $rows,
+            static fn(PageContractRow $a, PageContractRow $b): int => [$a->file, $a->line] <=> [$b->file, $b->line],
+        );
+        return $rows;
     }
 
     /** @return list<string> */
