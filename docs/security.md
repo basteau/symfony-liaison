@@ -10,8 +10,31 @@ Share only what the browser needs. The [shared props provider](../fixtures/app/s
 
 - Authorize every read and write in Symfony, including partial reloads, deferred data and search. Exported routes and catalogs are public. Hiding a link or excluding a route from generation does not protect it. Use explicit DTOs rather than exposing entities or sensitive getters.
 - Keep the app same-origin. On unsafe Liaison requests the server checks CSRF. The client sends the `liaison-csrf` meta value as `X-CSRF-Token` and the current path and query as `X-Liaison-Page`. Preserve `X-Liaison-Submission` through inertia writes and their redirects so errors belong to one attempt. Never forward these headers to another origin. Configure trusted hosts and proxies for the browser's actual scheme, host, port and base path.
-- By default Liaison uses Symfony's same-origin protection. For session tokens, enable Symfony CSRF protection, set `liaison.csrf_id: liaison_form` and keep that ID out of `stateless_token_ids`. Redirect validation needs a session regardless of CSRF strategy.
 - Preserve private, no-store page responses and `Vary: X-Inertia` through proxies. Never share request-specific routing, translations or user state between [server-rendered (SSR)](deployment.md#server-rendering) requests.
+
+## Choose a CSRF strategy
+
+Liaison checks every write to a `_liaison` route before your controller runs, and the client sends what the check needs. Both strategies come from Symfony:
+
+| Strategy | Accepts a write when | Use it when |
+| --- | --- | --- |
+| Stateless (default) | `Sec-Fetch-Site` is `same-origin`. Browsers that don't send it need an `Origin` or `Referer` that matches the app. | In most apps. Behind a proxy, configure [trusted proxies](deployment.md#build-and-deploy) so that the `Origin` check knows the public URL. |
+| Session token | `X-CSRF-Token` holds the token from the user's session. | Your policy requires tokens, or a proxy removes or changes the origin headers. |
+
+For session tokens, choose a token ID and keep it out of `framework.csrf_protection.stateless_token_ids`:
+
+```yaml
+# config/packages/liaison.yaml
+framework:
+  csrf_protection: true
+
+liaison:
+  csrf_id: liaison_form
+```
+
+The page reads its token once, when the document loads. Signing out, or signing in as another user, ends that token, so writes from a tab that was already open get a `403` until it reloads. The stateless check doesn't have this limit. Redirect validation needs a session with either strategy.
+
+When you move a Twig form, remove its `_token` field and the controller's `isCsrfTokenValid()` call or `#[IsCsrfTokenValid]` attribute. Liaison doesn't send `_token`, so they would reject every write. Keep them on routes without `_liaison`.
 
 ## Choose the response by request type
 

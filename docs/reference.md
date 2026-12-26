@@ -14,7 +14,7 @@ All options are under `liaison` in `config/packages/liaison.yaml`.
 | `template` | `@Liaison/app.html.twig` | HTML shell |
 | `entrypoints_file` | `%kernel.project_dir%/public/liaison/entrypoints.json` | Absolute Reprise manifest path |
 | `devtools` | `true` in debug mode, except in `test` | Record requests for the [Inertia devtools](guide.md#inspect-requests). Never records outside debug mode. |
-| `csrf_id` | unset | Override the default same-origin strategy with Symfony's token manager and this token ID |
+| `csrf_id` | unset | Check session tokens with this token ID instead of the browser's `Sec-Fetch-Site` or `Origin` header. [Compare the strategies](security.md#choose-a-csrf-strategy). |
 | `encrypt_history` | `false` | Encrypt inertia history in secure browser contexts. [Clear it on confirmed identity changes](security.md#invalidate-history-before-leaving). |
 | `error_page` | unset | Page component receiving `status` outside debug mode |
 | `ssr` | `false` | Set `true` for a local renderer or supply the settings below. [Deployment guide](deployment.md#server-rendering) |

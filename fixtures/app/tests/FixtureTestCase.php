@@ -34,9 +34,12 @@ abstract class FixtureTestCase extends WebTestCase
         }
     }
 
-    protected static function signIn(string $username = 'alice', bool $debug = true): KernelBrowser
-    {
-        $client = self::createClient(['debug' => $debug]);
+    protected static function signIn(
+        string $username = 'alice',
+        bool $debug = true,
+        string $environment = 'test',
+    ): KernelBrowser {
+        $client = self::createClient(['debug' => $debug, 'environment' => $environment]);
         $client->setServerParameter('HTTP_SEC_FETCH_SITE', 'same-origin');
         $client->request('GET', '/login');
         $client->submitForm('Sign in', ['_username' => $username, '_password' => self::DEMO_LOGIN]);

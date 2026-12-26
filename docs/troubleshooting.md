@@ -11,7 +11,7 @@
 | Wrong or blank page | Check `php bin/console router:match /your-path`, page filename case, browser asset requests and `public/liaison/entrypoints.json`. Rebuild after stopping Vite. |
 | Page source has no `data-server-rendered` | Search the app log for `Liaison SSR failed`, which gives the reason. Then run `php bin/console liaison:doctor --ssr` where the app runs. |
 | 500 in `prod` after a code change | Run `APP_ENV=prod php bin/console cache:clear`. Any `prod` command, including `liaison:doctor`, caches the container, and `prod` doesn't rebuild it when controllers change. |
-| 403 on save | Check permissions, CSRF meta tag, origin, headers and proxy settings before changing access rules. |
+| 403 on save | Remove a leftover `isCsrfTokenValid()` check from the controller. Then check permissions, the CSRF meta tag, origin, headers and proxy settings before you change access rules. With [session tokens](security.md#choose-a-csrf-strategy), reload a tab that was open during a sign-in. |
 | 403 from curl or a script | Send the headers a browser sends: an `Origin` that matches the URL, and an `X-CSRF-Token` with the content of the page's `liaison-csrf` meta tag. |
 | Validation gives an exception instead of field errors | Check the mapped DTO, `X-Inertia`, session cookie and `X-Liaison-Page`. The return URL must match a local, participating, non-JSON GET route. |
 | Inertia devtools stay empty | Check that `APP_DEBUG` is on and that the response has an `X-Inertia-Devtools-Id` header. If requests aren't grouped, run the Vite server instead of a static build. |

@@ -53,6 +53,40 @@ final class CsrfTest extends FixtureTestCase
         self::assertResponseIsSuccessful();
     }
 
+    public function testSessionTokensReplaceTheOriginCheckAndEndWithTheSession(): void
+    {
+        $client = self::signIn(environment: 'session_csrf');
+        $token = self::writeHeaders($client);
+        $save = static fn(array $headers) => $client->jsonRequest(
+            'PATCH',
+            '/data/preferences',
+            ['compact' => true],
+            $headers,
+        );
+
+        // The same-origin header from signIn() isn't enough on its own or with a wrong token.
+        foreach ([[], array_map(strrev(...), $token)] as $headers) {
+            $save($headers);
+            self::assertResponseStatusCodeSame(403);
+        }
+
+        $client->setServerParameters([]);
+        foreach ([1, 2] as $_) {
+            $client->getHistory()->clear();
+            $save($token);
+            self::assertResponseIsSuccessful();
+        }
+
+        $client->jsonRequest('POST', '/sign-out', server: $token);
+        self::assertResponseIsSuccessful();
+        $client->request('GET', '/login');
+        $client->submitForm('Sign in', ['_username' => 'alice', '_password' => self::DEMO_LOGIN]);
+        $save($token);
+        self::assertResponseStatusCodeSame(403);
+        $save(self::writeHeaders($client));
+        self::assertResponseIsSuccessful();
+    }
+
     public function testTwigDoubleSubmitDoesNotChangeLiaisonOrLoseItsProtection(): void
     {
         $client = self::signIn();

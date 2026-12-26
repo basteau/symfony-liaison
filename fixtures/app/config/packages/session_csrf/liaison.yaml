@@ -1,0 +1,10 @@
+# The test environment with session CSRF tokens instead of the stateless check.
+imports:
+  - { resource: ../test/ }
+  - { resource: ../../services_test.yaml }
+
+liaison:
+  csrf_id: liaison_form
+
+framework:
+  csrf_protection: true
