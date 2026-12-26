@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 (2026-12-26)
+
+- See every page visit, deferred prop, redirect and JSON request in the browser with the [inertia devtools](docs/guide.md#inspect-requests) extension. Its links open the controller, shared props provider or page component in your editor. Liaison records requests in debug mode without any setup; set `liaison.devtools: false` to turn that off.
+
 ## 0.10.2 (2026-12-26)
 
 This release changes the documentation and the package contents, not the PHP or frontend code.
