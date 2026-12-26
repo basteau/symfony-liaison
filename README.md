@@ -50,7 +50,7 @@ Keep every other page and the existing build working. The moved page must look t
 Add this line to AGENTS.md:
 Before changing a Liaison page, form or endpoint, read the matching file in vendor/basteau/symfony-liaison/docs/. Afterwards run the frontend's `typecheck` script.
 
-You're done when the frontend build and `APP_ENV=prod php bin/console liaison:doctor` pass, the page and its form work in a browser with valid and invalid input, and the other pages still load. Tell me what you couldn't check.
+You're done when the frontend build and `APP_ENV=prod php bin/console liaison:doctor` pass, the page and its form work in a browser with valid and invalid input, and the other pages still load. Tell me what you couldn't check, and how to inspect the page with the Inertia devtools (see "Inspect requests" in docs/guide.md).
 ```
 
 ## Install it yourself
