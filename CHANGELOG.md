@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.3 (2026-12-26)
+
+This release improves [server rendering](docs/deployment.md#server-rendering) in production.
+
+- Find out why a page wasn't rendered on the server. Failed renders are logged as errors, because Symfony's default production logger drops warnings.
+- Stop the renderer at once in docker. It now exits on `SIGTERM` and `SIGINT`; before, docker waited 10 seconds and then killed it.
+- Build the renderer image from compose with the complete [docker example](docs/deployment.md#server-rendering).
+- Serve [shared styles](docs/existing-projects.md#shared-styles) under a path prefix such as `/team` with `asset()`.
+- Look up what a missing property returns and how an error bag changes `props.errors` in the [reference](docs/reference.md#frontend-modules).
+
 ## 0.11.2 (2026-12-26)
 
 This release changes the documentation, not the PHP or frontend code.
