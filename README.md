@@ -57,7 +57,7 @@ You're done when the frontend build and `APP_ENV=prod php bin/console liaison:do
 
 Requires PHP `^8.4.1` and Symfony `^7.4` or `^8.2`. Builds use PHPStan, Node.js and the application's frontend dependencies. Production needs Node.js only for optional server rendering.
 
-The repository is private, so Composer needs read access to it. Replace `vue` with `react` or `svelte` if you prefer:
+The repository is private, so [give Composer read access](docs/getting-started.md#install-the-bundle) first. Replace `vue` with `react` or `svelte` if you prefer:
 
 ```sh
 composer config repositories.liaison vcs https://github.com/basteau/symfony-liaison

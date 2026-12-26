@@ -4,7 +4,13 @@ These steps assume a Symfony `^7.4` or `^8.2` app with attribute routes, PHP `^8
 
 ## Install the bundle
 
-Give Composer read access to the private repository locally and in CI. Keep credentials outside the project, for example in Composer's global auth file or a masked `COMPOSER_AUTH` secret.
+Give Composer read access to the private repository. Create a [fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new) with read-only access to the repository's contents, and store it outside the project:
+
+```sh
+composer config --global github-oauth.github.com <token>
+```
+
+In CI, pass the token in a masked `COMPOSER_AUTH` secret: `{"github-oauth": {"github.com": "<token>"}}`. Then install the package:
 
 ```sh
 composer config repositories.liaison vcs https://github.com/basteau/symfony-liaison

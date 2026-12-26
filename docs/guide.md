@@ -189,7 +189,7 @@ Use a per-app cache and clear it on [account changes](security.md#state-your-app
 
 ## Layout and document
 
-`frontend/app.ts` calls Inertia's own `createInertiaApp()`, so every [Inertia option](https://inertiajs.com/docs/v3/installation/client-side-setup) works as documented. Liaison supplies only `resolve`. A Vue layout renders a `<slot />`:
+`frontend/app.ts` calls Inertia's own `createInertiaApp()`, so every [Inertia option](https://inertiajs.com/docs/v3/installation/client-side-setup) works as documented. Liaison supplies only `resolve`. A Vue layout renders a `<slot />`; a React or Svelte layout renders its `children`:
 
 ```ts
 import { createInertiaApp } from '@inertiajs/vue3'
@@ -245,7 +245,7 @@ The translator loads for the current request; changing locale reloads the docume
 
 ## Inspect requests
 
-Install the [Inertia devtools](https://laravel.com/inertia/docs/devtools) extension for Chrome or Firefox and run `pnpm --dir frontend run dev`. Open the browser's developer tools on a Liaison page and choose the Inertia tab. There is nothing to configure.
+Install the Inertia devtools extension for [Chrome](https://chromewebstore.google.com/detail/inertiajs-devtools/cbaffpghpcbmgbnlpamegieokkpdlnih) or [Firefox](https://addons.mozilla.org/en-US/firefox/addon/inertia-js-devtools/) and run `pnpm --dir frontend run dev`. Open the browser's developer tools on a Liaison page and choose the Inertia tab. There is nothing to configure.
 
 The timeline shows page visits, deferred props, polls, redirects and JSON endpoints. Select a request to see its props, bodies and route. Links open the controller, the shared props provider or the page component in your editor. They use the paths PHP sees, so they don't work when PHP runs in a container with different paths.
 
@@ -273,6 +273,28 @@ public function testProject(): void
     $client->request('GET', '/projects/42');
     self::assertPage($client->getResponse(), 'Projects/Show', ['project.name' => 'Orchard']);
     self::assertArrayNotHasKey('activity', self::page($client->getResponse())['props']);
+}
+```
+
+To test a form, send the headers that the browser sends. Load the page first to read its version and CSRF token. Validation errors come back on the visit after the redirect:
+
+```php
+public function testRename(): void
+{
+    $client = self::createClient();
+    $crawler = $client->request('GET', '/projects/42');
+    $visit = [
+        'HTTP_X_INERTIA' => 'true',
+        'HTTP_X_INERTIA_VERSION' => self::page($client->getResponse())['version'],
+        'HTTP_X_CSRF_TOKEN' => $crawler->filter('meta[name="liaison-csrf"]')->attr('content'),
+        'HTTP_X_LIAISON_PAGE' => '/projects/42',
+        'HTTP_ORIGIN' => 'http://localhost',
+    ];
+
+    $client->jsonRequest('POST', '/projects/42/rename', ['name' => ''], $visit);
+    self::assertResponseRedirects('/projects/42');
+    $client->followRedirect();
+    self::assertPage($client->getResponse(), 'Projects/Show', ['errors.name' => 'Enter a name.']);
 }
 ```
 

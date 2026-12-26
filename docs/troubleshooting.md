@@ -2,6 +2,7 @@
 
 | Symptom | First check |
 | --- | --- |
+| Composer fails to clone the repository or asks for GitHub credentials | Store a token with read access, as in the [install steps](getting-started.md#install-the-bundle). |
 | Unknown command | Check `config/bundles.php`, then `php bin/console list liaison`. |
 | Missing controller import | Run `php bin/console debug:router <name>`. Check `_liaison`, exposure, full namespace and duplicate imports. |
 | Missing `Props` or stale types | Run `php bin/console liaison:generate -v`. Check `vendor/bin/phpstan`, `analysis_dirs`, static render names and the reported source line. |
