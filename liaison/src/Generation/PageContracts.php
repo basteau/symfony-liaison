@@ -24,7 +24,8 @@ final class PageContracts
         $variants = new PageVariants($types, $root);
         $module = new TypeModule('shared.ts', 'SharedProps');
         $shared = (new SharedContracts($variants))->fields($data['shared'], $data['providers'], $providers, $module);
-        $files = ['shared.ts' => SharedContracts::source($module, $shared)];
+        $flash = $variants->merge($data['flash'], $module);
+        $files = ['shared.ts' => SharedContracts::source($module, $shared, $flash)];
         $names = array_keys($shared);
         foreach ($this->pages($data['renders'], $root) as $name => $rows) {
             $path = "pages/$name.ts";

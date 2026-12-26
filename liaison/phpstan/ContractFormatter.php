@@ -13,10 +13,11 @@ final class ContractFormatter implements ErrorFormatter
 {
     public function formatErrors(AnalysisResult $analysisResult, Output $output): int
     {
-        $rows = ['renders' => [], 'shared' => [], 'providers' => []];
+        $rows = ['renders' => [], 'flash' => [], 'shared' => [], 'providers' => []];
         foreach ($analysisResult->getCollectedData() as $data) {
             $key = match ($data->getCollectorType()) {
                 RenderCollector::class => 'renders',
+                FlashCollector::class => 'flash',
                 SharedCollector::class => 'shared',
                 SharedClassCollector::class => 'providers',
                 default => null,

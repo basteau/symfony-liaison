@@ -117,6 +117,32 @@ final class PageContractsTest extends TestCase
         );
     }
 
+    public function testFlashMessagesFromEveryActionTypeTheNextPage(): void
+    {
+        $this->source(<<<'PHP'
+            use Symfony\Component\HttpFoundation\Session\Flash\FlashBagInterface;
+            final class Controller
+            {
+                private function addFlash(string $type, mixed $message): void {}
+                public function save(bool $new, PageOutput $dto): void
+                {
+                    $this->addFlash('liaison', $new ? ['created' => $dto] : ['saved' => true]);
+                    $this->addFlash('success', ['twig' => true]);
+                }
+                public function notify(FlashBagInterface $flashes, \ArrayObject $other, int $count): void
+                {
+                    $flashes->add('liaison', "Removed $count items");
+                    $flashes->add('notice', ['twig' => true]);
+                }
+            }
+            PHP);
+        $files = (new PageContracts())->generate($this->root, [], $this->types());
+        self::assertStringContainsString(
+            "    flashDataType: { created?: PageOutput; message?: string; saved?: true }\n",
+            $files['shared.ts'],
+        );
+    }
+
     public function testSharedImplementationsAreDiscoveredButNotInvoked(): void
     {
         $this->source(<<<'PHP'

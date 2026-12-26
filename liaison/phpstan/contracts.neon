@@ -8,6 +8,9 @@ services:
         class: Basteau\Liaison\PHPStan\RenderCollector
         tags: [phpstan.collector]
     -
+        class: Basteau\Liaison\PHPStan\FlashCollector
+        tags: [phpstan.collector]
+    -
         class: Basteau\Liaison\PHPStan\SharedCollector
         tags: [phpstan.collector]
     -

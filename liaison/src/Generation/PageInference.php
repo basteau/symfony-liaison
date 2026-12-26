@@ -16,15 +16,15 @@ use Symfony\Component\Process\Process;
 final class PageInference
 {
     /**
-     * A file without either cannot contribute props. Skip calls that are certainly Twig's:
-     * a template literal, or $this->render(), because Liaison is final.
+     * A file without any of these cannot contribute props or flash messages. Skip calls that are
+     * certainly Twig's: a template literal, or $this->render(), because Liaison is final.
      */
-    private const RELEVANT = '/(?<!\$this)->\s*render\s*\((?!\s*["\'][^"\']*\.twig["\'])|\bSharedProps\b/';
+    private const RELEVANT = '/(?<!\$this)->\s*render\s*\((?!\s*["\'][^"\']*\.twig["\'])|\bSharedProps\b|\badd(?:Flash)?\s*\(\s*["\']liaison["\']/';
 
     /**
      * @param list<string> $directories
      * @param ?list<string> $providers Registered SharedProps classes, which can inherit share() from anywhere.
-     * @return array{renders: list<PageContractRow>, shared: list<PageContractRow>, providers: list<PageContractRow>}
+     * @return array{renders: list<PageContractRow>, flash: list<PageContractRow>, shared: list<PageContractRow>, providers: list<PageContractRow>}
      */
     public function collect(string $root, array $directories, ?array $providers = null): array
     {
@@ -37,7 +37,7 @@ final class PageInference
         }
         $files = $this->files($this->paths($root, $directories), $providers ?? []);
         if (!$files) {
-            return ['renders' => [], 'shared' => [], 'providers' => []];
+            return ['renders' => [], 'flash' => [], 'shared' => [], 'providers' => []];
         }
         $extension = Path::canonicalize(__DIR__ . '/../../phpstan');
         $process = new Process(

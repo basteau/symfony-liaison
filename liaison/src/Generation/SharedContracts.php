@@ -51,16 +51,24 @@ final readonly class SharedContracts
         return $fields;
     }
 
-    /** @param array<string, array{type: string, optional: bool, location: string}> $fields */
-    public static function source(TypeModule $module, array $fields): string
+    /**
+     * @param array<string, array{type: string, optional: bool, location: string}> $fields
+     * @param array<string, array{type: string, optional: bool, location: string}> $flash
+     */
+    public static function source(TypeModule $module, array $fields, array $flash): string
     {
+        // Only the visit after the action has its message.
+        $optional = array_map(static fn(array $field): array => ['optional' => true] + $field, $flash);
+
         return (
             $module->imports()
             . "import '@inertiajs/core'\n"
             . 'export type SharedProps = '
             . PageVariants::shape($fields)
             . "\n"
-            . "declare module '@inertiajs/core' {\n  interface InertiaConfig {\n    sharedPageProps: SharedProps\n  }\n}\n"
+            . "declare module '@inertiajs/core' {\n  interface InertiaConfig {\n    sharedPageProps: SharedProps\n"
+            . ($flash ? '    flashDataType: ' . PageVariants::shape($optional) . "\n" : '')
+            . "  }\n}\n"
         );
     }
 }

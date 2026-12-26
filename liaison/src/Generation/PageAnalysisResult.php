@@ -12,7 +12,7 @@ use Symfony\Component\Process\Process;
 /** @internal Validate the PHPStan subprocess envelope and reject failed or incomplete analyses. */
 final class PageAnalysisResult
 {
-    /** @return array{renders: list<PageContractRow>, shared: list<PageContractRow>, providers: list<PageContractRow>} */
+    /** @return array{renders: list<PageContractRow>, flash: list<PageContractRow>, shared: list<PageContractRow>, providers: list<PageContractRow>} */
     public function decode(Process $process, string $root): array
     {
         try {
@@ -36,6 +36,7 @@ final class PageAnalysisResult
         }
         return [
             'renders' => $this->rows($result['renders'] ?? null),
+            'flash' => $this->rows($result['flash'] ?? null),
             'shared' => $this->rows($result['shared'] ?? null),
             'providers' => $this->rows($result['providers'] ?? null),
         ];
