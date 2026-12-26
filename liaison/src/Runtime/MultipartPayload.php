@@ -9,13 +9,15 @@ use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
+use Symfony\Component\Serializer\Encoder\CsvEncoder;
 use Symfony\Component\Serializer\Exception\ExtraAttributesException;
 use Symfony\Component\Serializer\Exception\UnexpectedPropertyException;
+use Symfony\Component\Serializer\Normalizer\AbstractNormalizer;
 use Symfony\Component\Serializer\Normalizer\DenormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\DenormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 
-/** @internal Keep Symfony's argument validation, but map uploads separately from DTO fields. */
+/** @internal Keep Symfony's argument validation, but read HTML values and map uploads separately from DTO fields. */
 final class MultipartPayload implements DenormalizerInterface, DenormalizerAwareInterface
 {
     use DenormalizerAwareTrait;
@@ -34,9 +36,13 @@ final class MultipartPayload implements DenormalizerInterface, DenormalizerAware
         // Symfony may merge files into the data before denormalization. Keep the original
         // text fields on this invocation's marker, never on the cached attribute or request.
         $fields = $multipart ? $request->request->all() : null;
+        $marker = [
+            'input' => $input,
+            'fields' => $fields,
+            'html' => !$multipart && $request->getRequestFormat() !== 'json',
+        ];
         $options = [
-            'serializationContext' =>
-                [self::class => ['input' => $input, 'fields' => $fields]] + $map->serializationContext,
+            'serializationContext' => [self::class => $marker] + $map->serializationContext,
             'validationGroups' => $map->validationGroups,
             'validationFailedStatusCode' => $map->validationFailedStatusCode,
         ];
@@ -70,7 +76,7 @@ final class MultipartPayload implements DenormalizerInterface, DenormalizerAware
 
     public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): mixed
     {
-        /** @var array{input: MappedInput, fields: ?array} $marker */
+        /** @var array{input: MappedInput, fields: ?array, html: bool} $marker */
         $marker = $context[self::class];
         unset($context[self::class]);
         $data = $marker['fields'] ?? $data;
@@ -87,10 +93,23 @@ final class MultipartPayload implements DenormalizerInterface, DenormalizerAware
             }
             unset($data[$name]);
         }
+        if ($marker['html'] && !self::typed($data)) {
+            // Convert as Symfony does for form media types, so a form reads the same with and without a file.
+            $format = CsvEncoder::FORMAT;
+            $context += [AbstractNormalizer::FILTER_BOOL => true];
+        }
         try {
             return $this->denormalizer->denormalize($data, $type, $format, $context);
         } catch (ExtraAttributesException|UnexpectedPropertyException $exception) {
             throw new BadRequestHttpException('Unexpected payload field.', $exception);
         }
+    }
+
+    /** HTML controls only have strings, so a number or boolean means that JavaScript built the payload. */
+    private static function typed(array $data): bool
+    {
+        return array_any($data, static fn(mixed $value): bool => is_array($value)
+            ? self::typed($value)
+            : is_scalar($value) && !is_string($value));
     }
 }

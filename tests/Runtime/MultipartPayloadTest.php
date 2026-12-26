@@ -71,6 +71,31 @@ final class MultipartPayloadTest extends TestCase
         self::assertSame([], $docs);
     }
 
+    public function testFormWithoutFilesReadsHtmlValuesLikeMultipart(): void
+    {
+        $html = ['active' => 'on', 'count' => '3', 'tags' => ['abc'], 'child' => ['count' => '4', 'active' => '0']];
+        $file = new UploadedFile(__FILE__, 'avatar.txt', test: true);
+        [$multipart] = $this->handle($html, ['photo' => $file]);
+        [$json] = $this->handle(json_encode($html + ['photo' => null], JSON_THROW_ON_ERROR), []);
+        self::assertTrue($json->active);
+        self::assertSame(3, $json->count);
+        self::assertSame(4, $json->child?->count);
+        self::assertFalse($json->child->active);
+        self::assertEquals($multipart, $json);
+    }
+
+    public function testJsonEndpointStaysStrict(): void
+    {
+        try {
+            $this->handle('{"count":"3"}', [], format: 'json');
+            self::fail('A JSON client must send a number.');
+        } catch (HttpExceptionInterface $exception) {
+            $failure = $exception->getPrevious();
+            self::assertInstanceOf(ValidationFailedException::class, $failure);
+            self::assertSame('count', $failure->getViolations()[0]->getPropertyPath());
+        }
+    }
+
     public function testOnlyFilesAndOptionalPlaceholders(): void
     {
         $file = new UploadedFile(__FILE__, 'avatar.txt', test: true);
@@ -125,8 +150,8 @@ final class MultipartPayloadTest extends TestCase
     {
         foreach ([
             ['note', '{"note":""}'],
-            ['count', '{"count":"0"}'],
-            ['active', '{"active":"false"}'],
+            ['count', '{"count":"0","active":true}'],
+            ['active', '{"active":"false","count":1}'],
             ['note', ['note' => '']],
             ['count', ['count' => 'oops']],
         ] as [$path, $fields]) {
@@ -227,10 +252,12 @@ final class MultipartPayloadTest extends TestCase
         array|string $fields,
         array $files,
         string $media = 'multipart/form-data; boundary=test',
+        ?string $format = null,
     ): array {
         $request = is_string($fields)
             ? Request::create('/', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: $fields)
             : Request::create('/?count=123', 'POST', $fields, files: $files, server: ['CONTENT_TYPE' => $media]);
+        $request->setRequestFormat($format);
         $result = [];
         $controller = static function (
             #[MapRequestPayload(

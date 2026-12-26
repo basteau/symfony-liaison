@@ -62,12 +62,13 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
     {
         $request = $event->getRequest();
         $input = $request->attributes->get('_liaison.input');
-        if (
-            !$event->isMainRequest()
-            || !$request->isMethod('POST')
-            || !$input instanceof MappedInput
-            || !$input->files
-        ) {
+        if (!$event->isMainRequest() || !$input instanceof MappedInput || $request->isMethodSafe()) {
+            return;
+        }
+        $uploads = $input->files && $request->isMethod('POST');
+        // Inertia sends a form without a file as JSON. Symfony itself converts the values of other form media types.
+        $html = $request->getRequestFormat() !== 'json' && $request->getContentTypeFormat() === 'json';
+        if (!$uploads && !$html) {
             return;
         }
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Use number, checkbox, select and date inputs in a `Form` without a transform. A redirect action now converts HTML values when no file is selected, as it already did for a form with a file. JSON endpoints stay strict. See [form values](docs/guide.md#upload-files).
+
 ## 0.11.6 (2026-12-26)
 
 This release changes the documentation and the example app, not the PHP or frontend code.

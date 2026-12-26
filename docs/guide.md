@@ -135,7 +135,9 @@ Use a POST action. Inertia reads named controls, sends JSON when no file is sele
 
 For multiple files use `<input type="file" name="pages[]" multiple>` with `#[MapUploadedFile] array $pages`. For a required single file, use a non-nullable `UploadedFile` and `required` on the input. Use `?UploadedFile` for an optional file. A mixed DTO and file action must accept both `json` and `form` if you restrict `acceptFormat`.
 
-HTML numbers arrive as strings and unchecked checkboxes may be absent. Multipart cannot distinguish null from an empty string or an empty array from omission. Design defaults accordingly. Use an explicit inertia transform when a JSON DTO needs typed values from HTML controls. If those distinctions must survive an upload, model the structured data explicitly in the application.
+Native controls only send strings. A redirect action converts them to the types of its DTO, with or without a file: `"3"` becomes an integer, `"on"` becomes `true`, and an empty string becomes `null` for a nullable property that isn't a string. A `format: 'json'` action, and any payload that contains a number or boolean, keeps JSON's strict types.
+
+An unchecked checkbox sends nothing, so give its property a default: `public bool $archived = false`. An empty number field fails for a non-nullable `int`; use `required` on the input or make the property nullable. Multipart can't distinguish null from an empty string, or an empty list from a missing one. If an upload form needs that difference, model it explicitly in the application.
 
 ### Reactive drafts
 
