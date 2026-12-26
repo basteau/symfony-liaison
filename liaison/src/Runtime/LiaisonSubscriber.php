@@ -13,13 +13,10 @@ use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
 use Symfony\Component\HttpKernel\Event\ViewEvent;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Component\Serializer\SerializerInterface;
-use Symfony\Component\Validator\Constraints\NotNull;
-use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /** @internal */
@@ -74,38 +71,15 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
             return;
         }
 
-        MultipartPayload::checkFiles($request, $input);
+        Uploads::check($request, $input);
         $arguments = $event->getArguments();
         foreach ($arguments as $index => $argument) {
             if ($argument instanceof MapRequestPayload && $argument->metadata->getType() === $input->dto) {
                 $arguments[$index] = MultipartPayload::mapping($request, $input, $argument);
             }
-            if (!$argument instanceof MapUploadedFile) {
-                continue;
+            if ($argument instanceof MapUploadedFile) {
+                Uploads::requireFile($request, $input, $argument, $this->validator);
             }
-            $name = $argument->name ?? $argument->metadata->getName();
-            $parameter = $input->files[$name];
-            if (
-                $request->files->get($name) !== null
-                || MappingAttribute::optional($parameter)
-                || MappingAttribute::multiple($parameter)
-            ) {
-                continue;
-            }
-            // Symfony skips validation for null and otherwise throws a bare HTTP exception.
-            $context = $this->validator->startContext()->atPath($name);
-            if ($argument->constraints) {
-                $context->validate(null, $argument->constraints);
-            }
-            if (!count($context->getViolations())) {
-                $context->validate(null, new NotNull());
-            }
-            $violations = $context->getViolations();
-            throw HttpException::fromStatusCode(
-                $argument->validationFailedStatusCode,
-                (string) $violations[0]->getMessage(),
-                new ValidationFailedException(null, $violations),
-            );
         }
         $event->setArguments($arguments);
     }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Basteau\Liaison\Runtime;
 
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
@@ -53,27 +52,6 @@ final class MultipartPayload implements DenormalizerInterface, DenormalizerAware
         $copy->metadata = $map->metadata;
 
         return $copy;
-    }
-
-    public static function checkFiles(Request $request, MappedInput $input): void
-    {
-        foreach ($request->files->all() as $name => $file) {
-            $parameter = $input->files[$name] ?? null;
-            if ($parameter === null) {
-                throw new BadRequestHttpException('Unknown upload field.');
-            }
-            // FileBag converts PHP's UPLOAD_ERR_NO_FILE to null.
-            if ($file === null) {
-                continue;
-            }
-            $many = MappingAttribute::multiple($parameter);
-            if ($many ? !is_array($file) || !array_is_list($file) : !$file instanceof UploadedFile) {
-                throw new BadRequestHttpException('Unexpected upload shape.');
-            }
-            if (is_array($file) && !array_all($file, static fn($item): bool => $item instanceof UploadedFile)) {
-                throw new BadRequestHttpException('Expected a flat list of uploads.');
-            }
-        }
     }
 
     public function getSupportedTypes(?string $format): array
