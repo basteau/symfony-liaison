@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.4 (2026-12-26)
+
+- Declare `errors` with an error bag as a page prop. The generated type check now accepts messages nested under the bag's name.
+- Choose between the stateless CSRF check, which is the default, and session tokens. [Choose a CSRF strategy](docs/security.md#choose-a-csrf-strategy) compares them and explains what to do with existing `isCsrfTokenValid()` checks when you move a Twig form.
+- Write a layout in React or Svelte with the examples in [layout and document](docs/guide.md#layout-and-document).
+
 ## 0.11.3 (2026-12-26)
 
 This release improves [server rendering](docs/deployment.md#server-rendering) in production.
