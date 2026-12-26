@@ -114,6 +114,8 @@ Symfony translates constraint messages. A failed session-backed inertia write re
 
 Use `errors['members.0.email']` for nested violations, the serialized name for an alias, and `_form` for a violation without a path. For a cross-field constraint, use `atPath('name')` when one field can fix it. Use `error-bag="rename"` on `Form` or `errorBag: 'rename'` in visit options to explicitly scope errors. No manual session handling is needed.
 
+After a failed submit, `Form` keeps what the user typed. To show the saved value again, as a Twig form that renders the stored value does, add `reset-on-error` and `set-defaults-on-success`. Without the second, a reset after a successful save brings back the value from before that save. A field that is disabled when the form mounts resets to empty, so disable only the button until hydration.
+
 With several forms on one page, such as one per row, each `Form` keeps its own `errors` until you submit that form again. To show only the errors of the last submit, give each form its own bag and read the message from the page props:
 
 ```vue

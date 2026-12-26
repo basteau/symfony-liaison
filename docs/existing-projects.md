@@ -60,7 +60,7 @@ liaison:
   template: liaison.html.twig
 ```
 
-When you move Twig markup to Vue, keep inline elements such as a label and its button on one line. Vue removes whitespace between elements if it contains a line break, so they lose the gap between them.
+When you move Twig markup to Vue or React, watch the gap between inline elements such as a label and its button. Both frameworks remove whitespace that contains a line break. In Vue, keep the elements on one line. In React, write `{" "}` between them. Svelte keeps the gap.
 
 ## Existing Vite projects
 
