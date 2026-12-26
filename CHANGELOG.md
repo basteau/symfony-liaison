@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.1 (2026-12-26)
+
+This release changes the documentation, not the PHP or frontend code.
+
+- The [README prompt](README.md#add-it-with-a-coding-agent) asks your coding agent to explain how to inspect the new page with the inertia devtools.
+- Load a stylesheet from `public/` on liaison pages with a [template of your own](docs/existing-projects.md#shared-styles).
+- Delete the translation files that Flex adds if your app doesn't use symfony translations. The [install steps](docs/getting-started.md#install-the-bundle) name them.
+
 ## 0.11.0 (2026-12-26)
 
 - See every page visit, deferred prop, redirect and JSON request in the browser with the [inertia devtools](docs/guide.md#inspect-requests) extension. Its links open the controller, shared props provider or page component in your editor. Liaison records requests in debug mode without any setup; set `liaison.devtools: false` to turn that off.
