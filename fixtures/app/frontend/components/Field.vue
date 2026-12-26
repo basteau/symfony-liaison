@@ -18,6 +18,13 @@ const form = useFormContext<Record<string, string>>();
 
 // A list control is named tags[], but its error has the key tags.
 const key = computed(() => of.name.replace("[]", ""));
+
+// Symfony checks the field when the visitor leaves it. Files are only sent on submit.
+const validate = () => {
+  if (of.type !== "file") {
+    form?.validate(key.value);
+  }
+};
 </script>
 
 <template>
@@ -31,6 +38,7 @@ const key = computed(() => of.name.replace("[]", ""));
       :aria-invalid="!!form?.errors[key]"
       :aria-describedby="hint ? `${id}-hint ${id}-error` : `${id}-error`"
       @input="form?.clearErrors(key)"
+      @change="validate"
     />
     <p v-if="hint" :id="`${id}-hint`" class="hint">{{ hint }}</p>
     <p :id="`${id}-error`" role="alert">{{ form?.errors[key] }}</p>

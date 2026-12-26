@@ -14,6 +14,7 @@ use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Attribute\MapUploadedFile;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /** Routes that only the test environment loads. */
@@ -33,6 +34,18 @@ final class EdgeController
             'activity' => $liaison->defer(static fn() => throw new \RuntimeException('Service offline')),
             'project' => static fn() => throw new \RuntimeException('Database offline'),
         ]);
+    }
+
+    #[Route('/live', options: ['expose' => false], methods: ['POST'])]
+    #[Route('/live.json', options: ['expose' => false], methods: ['POST'], format: 'json')]
+    #[IsGranted('ROLE_EDITOR')]
+    public function live(
+        #[MapRequestPayload]
+        LiveInput $input,
+        #[MapUploadedFile(new Assert\Image(mimeTypesMessage: 'Choose an image.'))]
+        UploadedFile $photo,
+    ): never {
+        throw new \LogicException('A validation request must not run the action.');
     }
 
     #[Route('/ping', methods: ['POST'], format: 'json')]

@@ -10,7 +10,9 @@ use Basteau\Liaison\Runtime\AssetVersion;
 use Basteau\Liaison\Runtime\DevTools;
 use Basteau\Liaison\Runtime\DocumentRenderer;
 use Basteau\Liaison\Runtime\ErrorPageSubscriber;
+use Basteau\Liaison\Runtime\FieldCheck;
 use Basteau\Liaison\Runtime\LiaisonSubscriber;
+use Basteau\Liaison\Runtime\LiveValidation;
 use Basteau\Liaison\Runtime\MultipartPayload;
 use Basteau\Liaison\Runtime\SsrRenderer;
 use Basteau\Liaison\Runtime\ValidationSubscriber;
@@ -21,6 +23,7 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 use Symfony\Component\Security\Csrf\SameOriginCsrfTokenManager;
 
+use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_locator;
@@ -205,6 +208,22 @@ final class LiaisonBundle extends AbstractBundle
                 service('serializer'),
                 $csrfId,
                 service('validator'),
+                // A cookie name of its own keeps this check apart from the strategy that Symfony remembers for writes.
+                inline_service(SameOriginCsrfTokenManager::class)->args([
+                    '$requestStack' => service('request_stack'),
+                    '$logger' => service('logger')->nullOnInvalid(),
+                    '$cookieName' => 'liaison-live',
+                ]),
+            ])
+            ->tag('kernel.event_subscriber');
+        $names = service('serializer.name_converter.metadata_aware')->nullOnInvalid();
+        $services
+            ->set(LiveValidation::class)
+            ->args([
+                service('argument_resolver.request_payload'),
+                service('validator'),
+                inline_service(FieldCheck::class)->args([service('serializer'), service('validator'), $names]),
+                $names,
             ])
             ->tag('kernel.event_subscriber');
         $services->set(MultipartPayload::class)->tag('serializer.normalizer', ['priority' => 1000]);

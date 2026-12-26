@@ -309,7 +309,7 @@ final class MultipartPayloadTest extends TestCase
         $csrf = $this->createStub(CsrfTokenManagerInterface::class);
         $csrf->method('isTokenValid')->willReturn(true);
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber(new LiaisonSubscriber($csrf, $serializer, 'submit', $validator));
+        $dispatcher->addSubscriber(new LiaisonSubscriber($csrf, $serializer, 'submit', $validator, $csrf));
         // The marked argument must not affect a separate denormalization of the same DTO.
         $dispatcher->addListener(KernelEvents::CONTROLLER_ARGUMENTS, static function () use ($serializer): void {
             $other = $serializer->denormalize(['count' => '99'], MultipartBody::class, 'csv');

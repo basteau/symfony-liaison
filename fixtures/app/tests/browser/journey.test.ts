@@ -1,6 +1,6 @@
 /* oxlint-disable vitest/max-expects -- Verify the full journey in one browser session and compare both simultaneous renders. */
 import { chromium } from "playwright";
-import type { Page, Route } from "playwright";
+import type { Page, Request, Route } from "playwright";
 import { describe, expect, it } from "vitest";
 
 import { startBackend } from "./backend";
@@ -15,6 +15,11 @@ const signIn = async (page: Page, username: string) => {
     () => window.history.state?.page instanceof ArrayBuffer
   );
 };
+
+/** Live validation posts to the same URL without running the action. */
+const isSubmit = (request: Request, path: string) =>
+  new URL(request.url()).pathname === path &&
+  request.headers().precognition === undefined;
 
 const render = async (renderer: string, locale: string, name: string) => {
   const response = await fetch(`${renderer}/render`, {
@@ -297,10 +302,33 @@ describe("Mixed Symfony application", () => {
     await page.evaluate(() => {
       document.documentElement.dataset.journey = "bound";
     });
+    // Leaving the field asks Symfony, which trims it, and doesn't submit the form.
     await name.fill(" ");
 
-    const invalid = page.waitForRequest(
-      (request) => request.url() === `${origin}/projects/43/rename`
+    const [live] = await Promise.all([
+      page.waitForResponse("**/projects/43/rename"),
+      name.press("Tab"),
+    ]);
+
+    expect(live.status()).toBe(422);
+    expect(live.request().headers()["precognition-validate-only"]).toBe("name");
+    await page.getByText("Enter a project name.", { exact: true }).waitFor();
+    await name.fill("Birch");
+    await expect(error.textContent()).resolves.toBe("");
+
+    const [valid] = await Promise.all([
+      page.waitForResponse("**/projects/43/rename"),
+      name.press("Tab"),
+    ]);
+
+    expect(valid.status()).toBe(204);
+    await expect(
+      page.getByRole("heading", { name: "Grove" }).count()
+    ).resolves.toBe(1);
+    await name.fill(" ");
+
+    const invalid = page.waitForRequest((request) =>
+      isSubmit(request, "/projects/43/rename")
     );
 
     await name.press("Enter");
@@ -322,8 +350,8 @@ describe("Mixed Symfony application", () => {
     ).resolves.toBe(1);
     await name.fill("Corrected Grove");
 
-    const corrected = page.waitForRequest(
-      (request) => request.url() === `${origin}/projects/43/rename`
+    const corrected = page.waitForRequest((request) =>
+      isSubmit(request, "/projects/43/rename")
     );
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -478,8 +506,8 @@ describe("Mixed Symfony application", () => {
     await page.goto("/projects/42");
     await page.getByLabel("Project name").fill("Forbidden rename");
 
-    const denied = page.waitForResponse(
-      (response) => response.url() === `${origin}/projects/42/rename`
+    const denied = page.waitForResponse((response) =>
+      isSubmit(response.request(), "/projects/42/rename")
     );
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -497,7 +525,11 @@ describe("Mixed Symfony application", () => {
     await page
       .locator('meta[name="liaison-csrf"]')
       .evaluate((element) => element.setAttribute("content", ""));
-    const invalid = page.waitForResponse("**/projects/42/rename");
+
+    const invalid = page.waitForResponse((response) =>
+      isSubmit(response.request(), "/projects/42/rename")
+    );
+
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const invalidResponse = await invalid;
     expect(invalidResponse.status()).toBe(403);

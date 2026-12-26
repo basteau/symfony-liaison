@@ -27,6 +27,7 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
         private SerializerInterface $serializer,
         private string $csrfId,
         private ValidatorInterface $validator,
+        private CsrfTokenManagerInterface $origin,
     ) {}
 
     public static function getSubscribedEvents(): array
@@ -45,14 +46,19 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
             return;
         }
 
-        if (!$request->isMethodSafe()) {
+        $input = MappedInput::forController($event->getControllerReflector(), $request->getMethod());
+        if (LiveValidation::requested($request, $input)) {
+            // Inertia's validation client can't send a token. The action won't run, but another site must not ask either.
+            if (!$this->origin->isTokenValid($this->origin->getToken($this->csrfId))) {
+                throw new AccessDeniedHttpException('Validation request from another origin.');
+            }
+        } elseif (!$request->isMethodSafe()) {
             $token = new CsrfToken($this->csrfId, $request->headers->get('X-CSRF-Token') ?? '');
             if (!$this->csrf->isTokenValid($token)) {
                 throw new AccessDeniedHttpException('Invalid CSRF token.');
             }
         }
 
-        $input = MappedInput::forController($event->getControllerReflector(), $request->getMethod());
         if ($input instanceof MappedInput && $input->validationStatuses !== []) {
             $request->attributes->set('_liaison.input', $input);
         }
@@ -62,20 +68,19 @@ final readonly class LiaisonSubscriber implements EventSubscriberInterface
     {
         $request = $event->getRequest();
         $input = $request->attributes->get('_liaison.input');
-        if (!$event->isMainRequest() || !$input instanceof MappedInput || $request->isMethodSafe()) {
-            return;
-        }
-        $uploads = $input->files && $request->isMethod('POST');
-        // Inertia sends a form without a file as JSON. Symfony itself converts the values of other form media types.
-        $html = $request->getRequestFormat() !== 'json' && $request->getContentTypeFormat() === 'json';
-        if (!$uploads && !$html) {
+        if (
+            !$event->isMainRequest()
+            || !$input instanceof MappedInput
+            || LiveValidation::requested($request, $input)
+            || !RequestBody::applies($request, $input)
+        ) {
             return;
         }
 
         Uploads::check($request, $input);
         $arguments = $event->getArguments();
         foreach ($arguments as $index => $argument) {
-            if ($argument instanceof MapRequestPayload && $argument->metadata->getType() === $input->dto) {
+            if ($argument instanceof MapRequestPayload) {
                 $arguments[$index] = MultipartPayload::mapping($request, $input, $argument);
             }
             if ($argument instanceof MapUploadedFile) {

@@ -141,6 +141,25 @@ fields.tags.name // tags[]
 
 A control's name without brackets is also the key of its error.
 
+### Validate before submit
+
+`Field` asks Symfony to check a field when the visitor leaves it, with the same mapping, constraints and translated messages as a submit. **Your action doesn't run**, so nothing is saved. In your own controls call `validate` with the field's name. `Form` and `useForm` both have it:
+
+```vue
+<Form :action="Projects.rename({ id: project.id })" v-slot="{ errors, validate, validating }">
+  <input v-bind="Projects.rename.fields.name" @change="validate('name')" />
+  <p role="alert">{{ errors.name }}</p>
+</Form>
+```
+
+In React use `onBlur`. This is [inertia's live validation](https://inertiajs.com/docs/v3/the-basics/forms#precognition), so `valid`, `invalid`, `touch` and `validation-timeout` work as documented there. The server needs no setup. To turn it off, remove the handler from your `Field`.
+
+For a form in steps, check the fields of one step with `validate({ only: ['name', 'email'], onSuccess: next })`. Fields that the visitor hasn't reached yet don't get in the way.
+
+- Put access checks in an attribute such as `#[IsGranted]`. It applies to these requests too; a check inside the action only runs on submit.
+- Inertia leaves files out unless you add `validate-files` to `Form`. It then uploads the file for every check.
+- A field that depends on others, such as an end date after a start date, is only checked when Symfony can map every field. The submit always checks everything.
+
 ### Show errors
 
 Symfony translates constraint messages. A failed session-backed inertia write redirects back with 303. Inertia reads the first message per field from `props.errors` and calls `onError`.

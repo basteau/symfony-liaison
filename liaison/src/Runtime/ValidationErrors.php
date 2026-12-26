@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Basteau\Liaison\Runtime;
 
 use Symfony\Component\HttpFoundation\File\File;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\PropertyAccess\PropertyPath;
 use Symfony\Component\PropertyInfo\Extractor\PhpDocExtractor;
 use Symfony\Component\PropertyInfo\Extractor\ReflectionExtractor;
@@ -14,10 +15,23 @@ use Symfony\Component\TypeInfo\Type\CollectionType;
 use Symfony\Component\TypeInfo\Type\NullableType;
 use Symfony\Component\TypeInfo\Type\ObjectType;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
+use Throwable;
 
 /** @internal */
 final class ValidationErrors
 {
+    /** RequestPayloadValueResolver wraps its violations in an HTTP exception. Null means an application exception. */
+    public static function failure(Throwable $exception, MappedInput $input): ?ValidationFailedException
+    {
+        $failure = $exception->getPrevious();
+
+        return $exception instanceof HttpExceptionInterface
+        && in_array($exception->getStatusCode(), $input->validationStatuses, true)
+        && $failure instanceof ValidationFailedException
+            ? $failure
+            : null;
+    }
+
     /** @return array<string, non-empty-list<string>> */
     public static function messages(
         ValidationFailedException $failure,
@@ -49,7 +63,7 @@ final class ValidationErrors
         return $messages;
     }
 
-    private static function field(string $path, mixed $value, ?NameConverterInterface $names, ?Type $type): string
+    public static function field(string $path, mixed $value, ?NameConverterInterface $names, ?Type $type): string
     {
         if ($path === '') {
             return '_form';

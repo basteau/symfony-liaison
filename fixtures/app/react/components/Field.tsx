@@ -16,6 +16,13 @@ export default function Field({ of, label, hint, ...input }: Props) {
   // A list control is named tags[], but its error has the key tags.
   const key = of.name.replace("[]", "");
 
+  // Symfony checks the field when the visitor leaves it. Files are only sent on submit.
+  const validate = () => {
+    if (of.type !== "file") {
+      form?.validate(key);
+    }
+  };
+
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -27,6 +34,7 @@ export default function Field({ of, label, hint, ...input }: Props) {
         aria-invalid={!!form?.errors[key]}
         aria-describedby={hint ? `${id}-hint ${id}-error` : `${id}-error`}
         onInput={() => form?.clearErrors(key)}
+        onBlur={validate}
       />
       {hint && (
         <p id={`${id}-hint`} className="hint">

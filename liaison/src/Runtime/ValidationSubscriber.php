@@ -10,11 +10,9 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
-use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
-use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /** @internal */
 final readonly class ValidationSubscriber implements EventSubscriberInterface
@@ -48,17 +46,9 @@ final readonly class ValidationSubscriber implements EventSubscriberInterface
             return;
         }
 
-        // RequestPayloadValueResolver wraps its violations in an HTTP exception.
         // Leave application exceptions to the host's normal error handling.
-        $exception = $event->getThrowable();
-        if (
-            !$exception instanceof HttpExceptionInterface
-            || !in_array($exception->getStatusCode(), $input->validationStatuses, true)
-        ) {
-            return;
-        }
-        $failure = $exception->getPrevious();
-        if (!$failure instanceof ValidationFailedException) {
+        $failure = ValidationErrors::failure($event->getThrowable(), $input);
+        if ($failure === null) {
             return;
         }
 

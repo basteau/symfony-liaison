@@ -164,7 +164,7 @@ final class ValidationSubscriberTest extends TestCase
         $router->method('getContext')->willReturn(new RequestContext());
         $router->method('match')->willReturn(['_liaison' => true]);
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber(new LiaisonSubscriber($csrf, $serializer, 'submit', $validator));
+        $dispatcher->addSubscriber(new LiaisonSubscriber($csrf, $serializer, 'submit', $validator, $csrf));
         $dispatcher->addSubscriber(new ValidationSubscriber($router, $names));
         $dispatcher->addSubscriber($resolver);
         $arguments = new ArgumentResolver(argumentValueResolvers: [$resolver, new QueryParameterValueResolver()]);

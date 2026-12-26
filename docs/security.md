@@ -36,6 +36,16 @@ The page reads its token once, when the document loads. Signing out, or signing 
 
 When you move a Twig form, remove its `_token` field and the controller's `isCsrfTokenValid()` call or `#[IsCsrfTokenValid]` attribute. Liaison doesn't send `_token`, so they would reject every write. Keep them on routes without `_liaison`.
 
+## Live validation requests
+
+[Live validation](guide.md#validate-before-submit) posts the draft to the action's URL with the header `Precognition: true`. Inertia's client can't add the CSRF token to that request, so Liaison handles it separately:
+
+- It answers only requests from the app's own origin and refuses others with `403`. This holds for both CSRF strategies. If a proxy removes `Sec-Fetch-Site`, `Origin` and `Referer`, live validation gets a `403` while a submit with a session token still works.
+- It replaces the action, so nothing is saved. The submit that follows still needs its own CSRF check.
+- Your firewall and access attributes on the action, such as `#[IsGranted]`, apply as usual. A check inside the action doesn't run, so without an attribute a visitor who may not submit can still see validation messages.
+
+Constraints run more often than with a submit. A constraint such as `UniqueEntity` tells the visitor whether a value exists, as a submit does. Limit the rate of public forms where that matters.
+
 ## Choose the response by request type
 
 The fixture's [entry point](../fixtures/app/src/Security/LoginEntryPoint.php) uses the route's JSON format, not the request body. A redirecting form can send JSON too.

@@ -98,6 +98,15 @@ describe.each(["react", "svelte"])("%s", (framework) => {
     await expect(name.getAttribute("maxlength")).resolves.toBe("120");
     await name.fill(" ");
 
+    const [live] = await Promise.all([
+      page.waitForResponse("**/rename"),
+      name.press("Tab"),
+    ]);
+
+    expect(live.request().headers().precognition).toBe("true");
+    expect(live.status()).toBe(422);
+    await page.getByRole("alert").getByText("Enter a project name.").waitFor();
+
     const [redirect] = await Promise.all([
       page.waitForResponse("**/rename"),
       save.click(),
