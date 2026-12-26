@@ -29,7 +29,7 @@ public function show(string $id, Projects $projects, Liaison $liaison): Response
 
 Give `visibleProject()` a concrete return type, for example a `ProjectView` DTO with public `string $id` and `string $name`. Send only fields the viewer may read. PHPStan inspects `render()` without calling the controller. Import the resulting `Props` instead of maintaining a second interface in the frontend.
 
-Ordinary closures are evaluated only when selected but still produce required props on a full load. `defer()` loads after mounting, so `activity` is optional. Inertia's `<Deferred data="activity">` supports `#fallback` and `#rescue` slots. Use `optional()` for data requested explicitly with `router.reload({ only: ['activity'] })` instead.
+Ordinary closures are evaluated only when selected but still produce required props on a full load. `defer()` loads after mounting, so `activity` is optional. Inertia's `<Deferred data="activity">` supports `#fallback` and `#rescue` slots. Use `optional()` for data requested explicitly with `reload({ only: ['activity'] })` from `#liaison/inertia` instead.
 
 An autoconfigured service implementing `Basteau\Liaison\SharedProps` can return named props from `share(Request $request): array`. Read them through Inertia's `usePage().props`. Keep shared keys distinct from page keys. For a one-time message after a redirect, use `$this->addFlash('liaison', ['saved' => true])` and read `usePage().flash.saved`. Its type comes from all these calls in your PHP, so a misspelled key fails the type check. A plain string arrives as `flash.message`.
 

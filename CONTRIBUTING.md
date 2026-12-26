@@ -1,6 +1,6 @@
 # Contributing
 
-`liaison/` contains the Symfony bundle, PHPStan collectors and templates. `frontend/runtime/` holds the runtime sources, which must not import a UI framework. `frontend/vue/`, `frontend/react/` and `frontend/svelte/` are the installer starters. Edit those sources, not generated output in the consumer fixture (`fixtures/app/`). The fixture serves one Symfony app with three frontends: the default environment uses Vue in `frontend/`, and `APP_ENV=react` and `APP_ENV=svelte` use `react/` and `svelte/`.
+`liaison/` contains the Symfony bundle, PHPStan collectors and templates. `frontend/runtime/` holds the runtime sources, which must not import a UI framework. `frontend/inertia/` gives each adapter's own functions stricter types and adds no behavior. `frontend/vue/`, `frontend/react/` and `frontend/svelte/` are the installer starters. The fixture has a copy of each starter's `Field`, so change both. Edit those sources, not generated output in the consumer fixture (`fixtures/app/`). The fixture serves one Symfony app with three frontends: the default environment uses Vue in `frontend/`, and `APP_ENV=react` and `APP_ENV=svelte` use `react/` and `svelte/`.
 
 ## Commit messages
 
