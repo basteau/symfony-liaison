@@ -17,6 +17,7 @@ This release changes the frontend API. Import forms and partial reloads from `#l
   - The type check says that a translation key is unknown, instead of asking for parameters.
   - The browser console names a refused field that has no control in the form, during development only.
 - Go to the PHP source from your editor. "Go to definition" on an endpoint, prop, field or enum case opens the controller, DTO property or `render()` call behind it, in Vue, React and Svelte. Generated modules are now JavaScript with declaration files, so map `#liaison/*` to `./generated/*` if you added [TypeScript paths](docs/existing-projects.md#project-layout) yourself.
+- Test a form in one call: `self::submit($client, 'POST', '/projects/42/rename', ['name' => ''])` sends the CSRF token and headers, follows the redirect and returns the page with its errors. See [test a page](docs/guide.md#test-a-page).
 - Read typed JSON for a query library with `request(target, { signal })`.
 - Use number, checkbox, select and date inputs in a `Form` without a transform. A redirect action now converts HTML values when no file is selected, as it already did for a form with a file. JSON endpoints stay strict. See [form values](docs/guide.md#upload-files).
 

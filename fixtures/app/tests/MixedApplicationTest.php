@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use Basteau\Liaison\Test\PageAssertions;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class MixedApplicationTest extends FixtureTestCase
@@ -123,6 +124,36 @@ final class MixedApplicationTest extends FixtureTestCase
         self::assertResponseHeaderSame('X-Inertia-Version', ':fr');
         $client->request('GET', '/projects', server: $french);
         self::assertSelectorExists('html[lang="fr"]');
+    }
+
+    #[TestWith(['test'])]
+    #[TestWith(['session_csrf'])]
+    public function testSubmitBehavesLikeTheBrowserForm(string $environment): void
+    {
+        $client = self::signIn(environment: $environment);
+        $client->setServerParameters([]);
+        $client->request('GET', self::DETAIL);
+        $response = self::submit($client, 'POST', self::RENAME, ['name' => '']);
+        self::assertPage($response, 'Projects/Show', ['errors' => ['name' => 'Enter a project name.']]);
+
+        // Correct the error on the page that shows it, now with a file.
+        $image = dirname(__DIR__) . '/var/cover.png';
+        file_put_contents($image, base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+            true,
+        ));
+        $cover = new UploadedFile($image, 'cover.png', test: true);
+        $response = self::submit($client, 'POST', self::RENAME, ['name' => 'Maple', 'cover' => $cover]);
+        self::assertPage($response, 'Projects/Show', ['errors' => [], 'project.name' => 'Maple']);
+        self::assertSame(['saved' => true], self::page($response)['flash'] ?? null);
+        self::assertNotNull(self::page($response)['props']['cover']);
+    }
+
+    public function testSubmitReturnsARefusalThatIsNotARedirect(): void
+    {
+        $client = self::signIn('viewer');
+        $client->request('GET', self::DETAIL);
+        self::assertSame(403, self::submit($client, 'POST', self::RENAME, ['name' => 'Maple'])->getStatusCode());
     }
 
     public function testRenameAcceptsJsonWithoutACover(): void

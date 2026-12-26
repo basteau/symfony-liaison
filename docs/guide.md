@@ -370,26 +370,22 @@ public function testProject(): void
 }
 ```
 
-To test a form, send the headers that the browser sends. Load the page first to read its version and CSRF token. Validation errors come back on the visit after the redirect:
+To test a form, load its page and submit to the action. `submit()` sends what the browser sends, including the CSRF token and any `UploadedFile`, then follows the redirect. It returns the response of the page that the visitor sees next:
 
 ```php
 public function testRename(): void
 {
     $client = self::createClient();
-    $crawler = $client->request('GET', '/projects/42');
-    $visit = [
-        'HTTP_X_INERTIA' => 'true',
-        'HTTP_X_INERTIA_VERSION' => self::page($client->getResponse())['version'],
-        'HTTP_X_CSRF_TOKEN' => $crawler->filter('meta[name="liaison-csrf"]')->attr('content'),
-        'HTTP_X_LIAISON_PAGE' => '/projects/42',
-        'HTTP_ORIGIN' => 'http://localhost',
-    ];
+    $client->request('GET', '/projects/42');
 
-    $client->jsonRequest('POST', '/projects/42/rename', ['name' => ''], $visit);
-    self::assertResponseRedirects('/projects/42');
-    $client->followRedirect();
-    self::assertPage($client->getResponse(), 'Projects/Show', ['errors.name' => 'Enter a name.']);
+    $response = self::submit($client, 'POST', '/projects/42/rename', ['name' => '']);
+    self::assertPage($response, 'Projects/Show', ['errors' => ['name' => 'Enter a name.']]);
+
+    $response = self::submit($client, 'POST', '/projects/42/rename', ['name' => 'Maple']);
+    self::assertPage($response, 'Projects/Show', ['errors' => [], 'project.name' => 'Maple']);
 }
 ```
+
+If the action refuses the request, `submit()` returns that response, such as a `403`.
 
 Run `pnpm --dir frontend run typecheck` alongside your PHP tests. In a browser test with disposable data, submit an invalid name, correct it, reload to verify persistence and try again as a read-only user. Cover upload errors, a failed deferred request and recovery. Test the server's authorization even when the UI hides a button.
