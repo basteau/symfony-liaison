@@ -29,7 +29,8 @@ final readonly class SsrRenderer
         try {
             return $this->document($page);
         } catch (ExceptionInterface|UnexpectedValueException $error) {
-            $this->logger?->warning('Liaison SSR failed. Rendering in the browser: {reason}', [
+            // Symfony's default production logging drops warnings.
+            $this->logger?->error('Liaison SSR failed. Rendering in the browser: {reason}', [
                 'reason' => $error->getMessage(),
                 'component' => $page['component'],
                 'duration_ms' => round((microtime(true) - $start) * 1000, 1),

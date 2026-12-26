@@ -10,6 +10,7 @@ use Basteau\Liaison\Runtime\DocumentRenderer;
 use Basteau\Liaison\Runtime\SsrRenderer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -64,10 +65,12 @@ final class LiaisonTest extends TestCase
     }
 
     #[DataProvider('failedRenders')]
-    public function testSsrFailureFallsBackToEscapedBrowserBootstrap(int $code, string $body): void
+    public function testSsrFailureLogsAnErrorAndFallsBackToEscapedBrowserBootstrap(int $code, string $body): void
     {
         $http = new MockHttpClient(new MockResponse($body, ['http_code' => $code]));
-        $liaison = $this->liaison(Request::create('/about'), $http, true);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error');
+        $liaison = $this->liaison(Request::create('/about'), $http, true, $logger);
         $html = $liaison->render('About', ['title' => '</script><b>unsafe</b>'])->getContent();
 
         self::assertIsString($html);
@@ -97,8 +100,12 @@ final class LiaisonTest extends TestCase
         self::assertSame($response->getContent(), $partial->getContent());
     }
 
-    private function liaison(Request $request, MockHttpClient $http, bool $ssrEnabled): Liaison
-    {
+    private function liaison(
+        Request $request,
+        MockHttpClient $http,
+        bool $ssrEnabled,
+        ?LoggerInterface $logger = null,
+    ): Liaison {
         $requests = new RequestStack();
         $requests->push($request);
         $loader = new FilesystemLoader();
@@ -113,7 +120,7 @@ final class LiaisonTest extends TestCase
             new DocumentRenderer(
                 $twig,
                 $csrf,
-                new SsrRenderer('http://localhost:13714', $http),
+                new SsrRenderer('http://localhost:13714', $http, $logger),
                 new AssetVersion(),
                 'submit',
                 ssrEnabled: $ssrEnabled,

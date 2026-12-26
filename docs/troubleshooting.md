@@ -9,6 +9,7 @@
 | Type error in `pages.check.ts` | The named page expects props that Symfony doesn't send. Compare its declared props with the keys in `render()`; mark deferred props optional. |
 | "No request context yet" | An endpoint or `trans` ran while a module loaded. Move the call into the component or function that uses it. |
 | Wrong or blank page | Check `php bin/console router:match /your-path`, page filename case, browser asset requests and `public/liaison/entrypoints.json`. Rebuild after stopping Vite. |
+| Page source has no `data-server-rendered` | Search the app log for `Liaison SSR failed`, which gives the reason. Then run `php bin/console liaison:doctor --ssr` where the app runs. |
 | 500 in `prod` after a code change | Run `APP_ENV=prod php bin/console cache:clear`. Any `prod` command, including `liaison:doctor`, caches the container, and `prod` doesn't rebuild it when controllers change. |
 | 403 on save | Check permissions, CSRF meta tag, origin, headers and proxy settings before changing access rules. |
 | 403 from curl or a script | Send the headers a browser sends: an `Origin` that matches the URL, and an `X-CSRF-Token` with the content of the page's `liaison-csrf` meta tag. |

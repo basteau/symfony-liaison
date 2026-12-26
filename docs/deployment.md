@@ -99,4 +99,4 @@ networks:
 
 </details>
 
-**Failure behavior.** A mismatched build, full queue or failed render logs a warning with the component and elapsed time. The browser renders the page instead. The server admits 16 requests including the active render, serializes renders to isolate users and skips expired work. Keep clocks synchronized across hosts: `ssr.timeout` gives PHP and node one shared deadline (default one second). If an async render never settles, restart the server and check the page's async setup.
+**Failure behavior.** A mismatched build, full queue or failed render logs an error with the reason, component and elapsed time. The browser renders the page instead. The server admits 16 requests including the active render, serializes renders to isolate users and skips expired work. Keep clocks synchronized across hosts: `ssr.timeout` gives PHP and node one shared deadline (default one second). If an async render never settles, restart the server and check the page's async setup.
