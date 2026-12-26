@@ -189,7 +189,7 @@ Use a per-app cache and clear it on [account changes](security.md#state-your-app
 
 ## Layout and document
 
-`frontend/app.ts` calls Inertia's own `createInertiaApp()`, so every [Inertia option](https://inertiajs.com/docs/v3/installation/client-side-setup) works as documented. Liaison supplies only `resolve`. A Vue layout renders a `<slot />`; a React or Svelte layout renders its `children`:
+`frontend/app.ts` calls Inertia's own `createInertiaApp()`, so every [Inertia option](https://inertiajs.com/docs/v3/installation/client-side-setup) works as documented. Liaison supplies only `resolve`. For Vue:
 
 ```ts
 import { createInertiaApp } from '@inertiajs/vue3'
@@ -208,6 +208,28 @@ export default createInertiaApp({
 ```
 
 Keep `throwUnhandledErrorInProduction` when you use Vue with server rendering. Without it Vue only logs a failed render in production, and the visitor gets broken HTML instead of a page rendered by the browser. React and Svelte need no such setting: `createInertiaApp({ resolve })` is a complete entry. Keep the default export, because the [SSR entry](deployment.md#server-rendering) uses the same app.
+
+A Vue layout renders the page in a `<slot />`. In React and Svelte the page arrives as `children`:
+
+```tsx
+// frontend/layouts/AppLayout.tsx
+import type { ReactNode } from 'react'
+
+export const AppLayout = ({ children }: { children: ReactNode }) => <main>{children}</main>
+```
+
+```svelte
+<!-- frontend/layouts/AppLayout.svelte -->
+<script lang="ts">
+  import type { Snippet } from 'svelte'
+
+  const { children }: { children: Snippet } = $props()
+</script>
+
+<main>{@render children()}</main>
+```
+
+Pass either one as `layout: () => AppLayout`, as in the [React](../fixtures/app/react/app.tsx) and [Svelte](../fixtures/app/svelte/app.ts) fixtures.
 
 To customize the HTML document, set `liaison.template` to a Twig template extending `@Liaison/app.html.twig`. Preserve the CSRF meta tag, page data and asset tags. With React, keep the `assets.refresh` block too: the Vite development server needs it for hot reload. Use normal anchors for Twig navigation; disable Turbo interception on links entering the Inertia app.
 
