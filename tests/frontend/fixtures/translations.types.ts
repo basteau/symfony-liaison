@@ -134,6 +134,18 @@ trans(unionKey);
 // @ts-expect-error Passing one branch's params does not correlate a union key.
 trans(unionKey, { "%name%": "Ada" });
 
+declare const state: "save" | "saving";
+
+trans(`ui.${state}`);
+
+// @ts-expect-error A union takes no parameters.
+trans(`ui.${state}`, { "%name%": "Ada" });
+
+declare const mixed: "ui.shared" | "ui.mixed";
+
+// @ts-expect-error One of these needs parameters in this domain, though not in messages.
+validators(mixed);
+
 declare const requiredUnion: "ui.greeting" | "ui.project_count";
 
 // @ts-expect-error Two required schemas also require key narrowing.

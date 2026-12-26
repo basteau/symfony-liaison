@@ -162,7 +162,10 @@ final class ContractGeneratorTest extends TestCase
             $files[$this->path(Blog::class, 'find')],
         );
         self::assertStringContainsString(' query?: { status?: Status };', $files[$this->path(Blog::class, 'recent')]);
-        self::assertSame("export type Status = 0\n", $files[$this->path(Status::class)]);
+        self::assertSame(
+            "export type Status = 0\nexport const Status = {\"Pending\":0} as const\n",
+            $files[$this->path(Status::class)],
+        );
         self::assertStringContainsString(
             'body: RenameInput[]; result: null',
             $files[$this->path(Blog::class, 'batch')],
@@ -197,7 +200,10 @@ final class ContractGeneratorTest extends TestCase
         $routes = new RouteCollection();
         $routes->add('status', $this->route('status', 'GET', '/status')->setDefault('_format', 'json'));
         $files = (new ContractGenerator())->generate($routes);
-        self::assertSame("export type Status = 0\n", $files[$this->path(Status::class)]);
+        self::assertSame(
+            "export type Status = 0\nexport const Status = {\"Pending\":0} as const\n",
+            $files[$this->path(Status::class)],
+        );
     }
 
     public function testListErrorNamesTheDtoFieldAndShowsTheExpectedAnnotation(): void

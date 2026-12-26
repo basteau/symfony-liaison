@@ -78,7 +78,7 @@ Inject `Basteau\Liaison\Liaison`. Use prop helpers at the top level of the props
 | Import | Contents |
 | --- | --- |
 | `#liaison` | `resolve` for Inertia's `createInertiaApp()`, `start` for tests and the endpoint types |
-| `#liaison/<PHP namespace>` | Endpoints per controller and types per DTO |
+| `#liaison/<PHP namespace>` | Endpoints per controller, types per DTO, and type and values per backed enum |
 | `#liaison/pages/<name>` | `Props` of each page Symfony renders |
 | `#liaison/inertia` | Inertia's `Form`, `useForm`, `useHttp`, `Deferred` and `usePoll`, plus `reload` and `request`, typed by your endpoints and props |
 | `#liaison/translations` | `trans(id, parameters)` and `trans.inDomain(domain)`, when [translations](guide.md#translations) are configured |
@@ -100,5 +100,5 @@ For mapped DTO and upload violations, liaison recognizes the attribute's `valida
 ## Limitations
 
 - Use static page names and statically known named props. `errors` and `liaison` are reserved. Inference combines render sites for a page: differing values form unions; absent, conditional and deferred fields are optional. A required nullable field can be `null` but isn't absent. `Props` describes a mounted page, not a partial response.
-- Give collections precise PHPDoc types, such as `list<ProjectView>` or `array<string, int>`. Backed enums become value unions; dates travel as strings. DTOs follow serializer metadata such as `#[SerializedName]` and `#[Ignore]`. Use a dedicated DTO instead of `#[SerializedPath]` or a mapping context that selects serialization groups or omits fields. Validation groups are independent. Test the actual JSON when using custom normalizers or global serializer options: the generator cannot infer arbitrary transformations.
+- Give collections precise PHPDoc types, such as `list<ProjectView>` or `array<string, int>`. Backed enums become value unions, with an object of the same name that holds their cases; dates travel as strings. DTOs follow serializer metadata such as `#[SerializedName]` and `#[Ignore]`. Use a dedicated DTO instead of `#[SerializedPath]` or a mapping context that selects serialization groups or omits fields. Validation groups are independent. Test the actual JSON when using custom normalizers or global serializer options: the generator cannot infer arbitrary transformations.
 - TypeScript doesn't validate server JSON, compile Symfony constraints into schemas or guarantee DOM values. Even `v-model.number` can yield an empty string. Forms require JavaScript. Use [Formisch](guide.md#reactive-drafts) for a separate editable shape.

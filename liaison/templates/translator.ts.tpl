@@ -20,25 +20,34 @@ type KeysIn<D extends string> = {
 }[keyof Catalog] &
   string;
 
-// A union must be narrowed before choosing independently typed parameters.
 type IsUnion<T, Whole = T> = T extends Whole
   ? [Whole] extends [T]
     ? false
     : true
   : never;
 type Single<T> = true extends IsUnion<T> ? never : T;
+type ParametersIn<K extends keyof Catalog, D extends string> = ParametersOf<
+  Catalog[K],
+  Extract<DomainsOf<Catalog[K]>, D | `${D}+intl-icu`>
+>;
 type TranslationArgs<P> = [P] extends [NoParametersType]
   ? [parameters?: P]
   : [parameters: P];
+type WithParameters<K extends keyof Catalog, D extends string> =
+  K extends unknown
+    ? [ParametersIn<K, D>] extends [NoParametersType]
+      ? never
+      : K
+    : never;
 
+// A union of keys, such as `status.${status}`, must be narrowed first when one of its messages has parameters.
 type Translate<D extends string> = <K extends KeysIn<D>>(
   id: K,
-  ...args: true extends IsUnion<K> ? [never] : TranslationArgs<
-    ParametersOf<
-      Catalog[NoInfer<K>],
-      Extract<DomainsOf<Catalog[NoInfer<K>]>, D | `${D}+intl-icu`>
-    >
-  >
+  ...args: true extends IsUnion<K>
+    ? [WithParameters<NoInfer<K>, D>] extends [never]
+      ? []
+      : [never]
+    : TranslationArgs<ParametersIn<NoInfer<K>, D>>
 ) => string;
 
 // Symfony underscore parents and unknown-locale default fallback are handled by

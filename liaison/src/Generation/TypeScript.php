@@ -23,6 +23,9 @@ final class TypeScript
     /** @var array<string, array<string, string>> */
     private array $declarations = [];
 
+    /** @var array<string, string> Enum cases as values, by module path. */
+    private array $cases = [];
+
     /** @var array<string, TypeModule> */
     private array $modules = [];
 
@@ -44,7 +47,7 @@ final class TypeScript
             ksort($declarations);
             $files[$path] = $this->modules[$path]->imports();
             foreach ($declarations as $export => $type) {
-                $files[$path] .= "export type $export = $type\n";
+                $files[$path] .= "export type $export = $type\n" . ($this->cases[$path] ?? '');
             }
         }
         return $files;
@@ -108,22 +111,18 @@ final class TypeScript
         // Reserve both the module and its export before following recursive references.
         $module = $this->modules[$path] ??= new TypeModule($path, $short);
         $this->declarations[$path][$export] = '';
-        $this->declarations[$path][$export] = is_subclass_of($name, BackedEnum::class)
-            ? self::enum($name)
-            : $this->fields($class, $module, $input);
+        if (is_subclass_of($name, BackedEnum::class)) {
+            $values = array_column($name::cases(), 'value', 'name');
+            $literals = array_map(json_encode(...), $values);
+            $this->declarations[$path][$export] = $literals ? implode(' | ', $literals) : 'never';
+            $cases = json_encode($values, JSON_THROW_ON_ERROR | JSON_FORCE_OBJECT);
+            $this->cases[$path] = "export const $export = $cases as const\n";
+
+            return $alias;
+        }
+        $this->declarations[$path][$export] = $this->fields($class, $module, $input);
 
         return $alias;
-    }
-
-    /** @param class-string<BackedEnum> $name */
-    private static function enum(string $name): string
-    {
-        $values = array_map(static fn(BackedEnum $case): string => json_encode(
-            $case->value,
-            JSON_THROW_ON_ERROR,
-        ), $name::cases());
-
-        return $values ? implode(' | ', $values) : 'never';
     }
 
     /** @param ReflectionClass<object> $class */

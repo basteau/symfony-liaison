@@ -322,6 +322,17 @@ trans('ui.greeting', { '%name%': 'Ada' })
 
 The default domain is `messages`. To use another exported domain, bind it once, for example `const validators = trans.inDomain('validators')`. Use the public name, never the `+intl-icu` suffix.
 
+Compose a key from a value whose type is a union, such as a backed enum. Every message must exist and need no parameters:
+
+```ts
+import { ProjectStatus } from '#liaison/App/Dto/ProjectStatus'
+
+trans(`ui.status.${project.status}`)
+
+project.status === ProjectStatus.Active // 'active', from the PHP case
+const options = Object.values(ProjectStatus)
+```
+
 Classic placeholders keep their `%` signs. ICU parameters follow the message, for example `{ count: 2 }` for a plural. Keep names and types consistent across locales and don't mix classic and ICU definitions for the same key. Narrow ambiguous keys before calling `trans`.
 
 The translator loads for the current request; changing locale reloads the document.

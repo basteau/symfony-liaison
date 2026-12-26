@@ -12,6 +12,27 @@ Share only what the browser needs. The [shared props provider](../fixtures/app/s
 - Keep the app same-origin. On unsafe Liaison requests the server checks CSRF. The client sends the `liaison-csrf` meta value as `X-CSRF-Token` and the current path and query as `X-Liaison-Page`. Preserve `X-Liaison-Submission` through inertia writes and their redirects so errors belong to one attempt. Never forward these headers to another origin. Configure trusted hosts and proxies for the browser's actual scheme, host, port and base path.
 - Preserve private, no-store page responses and `Vary: X-Inertia` through proxies. Never share request-specific routing, translations or user state between [server-rendered (SSR)](deployment.md#server-rendering) requests.
 
+## Check permissions in one place
+
+Decide in a Symfony voter, enforce the decision with an attribute on the action and send it to the page as a prop:
+
+```php
+#[Route('/projects/{id}', name: 'project_show', methods: ['GET'])]
+public function show(Project $project, Liaison $liaison): Response
+{
+    return $liaison->render('Projects/Show', [
+        'project' => ProjectView::from($project),
+        'can' => ['rename' => $this->isGranted('PROJECT_EDIT', $project)],
+    ]);
+}
+
+#[Route('/projects/{id}/rename', name: 'project_rename', methods: ['POST'])]
+#[IsGranted('PROJECT_EDIT', 'project')]
+public function rename(Project $project, #[MapRequestPayload] RenameProject $input): RedirectResponse
+```
+
+The page gets `can: { rename: boolean }` in its `Props`, so `v-if="can.rename"` is typed. The prop only decides what to show; the attribute protects the action, also for [live validation](#live-validation-requests).
+
 ## Choose a CSRF strategy
 
 Liaison checks every write to a `_liaison` route before your controller runs, and the client sends what the check needs. Both strategies come from Symfony:
