@@ -33,7 +33,7 @@ After changing roots, review the installer diff for `tsconfig.json` includes and
 
 ## Shared styles
 
-A Liaison page has its own HTML document. It doesn't extend your Twig layout, so it starts without that layout's styles, scripts and markup. Import the styles that both kinds of page need in `frontend/app.ts` (`app.tsx` for React):
+A Liaison page has its own HTML document. It doesn't extend your Twig layout, so it starts without that layout's styles, scripts and markup. It does set the `viewport` meta tag, so if your layout lacks that tag, the page looks different on phones. Import the styles that both kinds of page need in `frontend/app.ts` (`app.tsx` for React):
 
 ```ts
 import '../assets/app.css'

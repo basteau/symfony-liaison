@@ -19,7 +19,7 @@ const form = useFormContext<Record<string, string>>();
 // A list control is named tags[], but its error has the key tags.
 const key = computed(() => of.name.replace("[]", ""));
 
-// Symfony checks the field when the visitor leaves it. Files are only sent on submit.
+// Symfony checks the field when the visitor leaves it after a change. Files are only sent on submit.
 const validate = () => {
   if (of.type !== "file") {
     form?.validate(key.value);

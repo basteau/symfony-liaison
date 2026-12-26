@@ -143,7 +143,7 @@ A control's name without brackets is also the key of its error.
 
 ### Validate before submit
 
-`Field` asks Symfony to check a field when the visitor leaves it, with the same mapping, constraints and translated messages as a submit. **Your action doesn't run**, so nothing is saved. In your own controls call `validate` with the field's name. `Form` and `useForm` both have it:
+`Field` asks Symfony to check a field when the visitor changes it and then leaves it, with the same mapping, constraints and translated messages as a submit. **Your action doesn't run**, so nothing is saved. In your own controls call `validate` with the field's name. `Form` and `useForm` both have it:
 
 ```vue
 <Form :action="Projects.rename({ id: project.id })" v-slot="{ errors, validate, validating }">
@@ -292,7 +292,7 @@ export const AppLayout = ({ children }: { children: ReactNode }) => <main>{child
 
 Pass either one as `layout: () => AppLayout`, as in the [React](../fixtures/app/react/app.tsx) and [Svelte](../fixtures/app/svelte/app.ts) fixtures.
 
-To customize the HTML document, set `liaison.template` to a Twig template extending `@Liaison/app.html.twig`. Preserve the CSRF meta tag, page data and asset tags. With React, keep the `assets.refresh` block too: the Vite development server needs it for hot reload. Use normal anchors for Twig navigation; disable Turbo interception on links entering the Inertia app.
+To customize the HTML document, set `liaison.template` to a Twig template extending `@Liaison/app.html.twig`. Preserve the CSRF meta tag, page data and asset tags. With React, keep the `assets.refresh` block too: the Vite development server needs it for hot reload. Use normal anchors for Twig navigation. Twig routes have no endpoint, so pass their URL as a prop: `'homeUrl' => $this->generateUrl('home')`. Disable Turbo interception on links entering the Inertia app.
 
 ## Translations
 
