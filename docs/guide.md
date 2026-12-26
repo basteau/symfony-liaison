@@ -114,6 +114,19 @@ Symfony translates constraint messages. A failed session-backed inertia write re
 
 Use `errors['members.0.email']` for nested violations, the serialized name for an alias, and `_form` for a violation without a path. For a cross-field constraint, use `atPath('name')` when one field can fix it. Use `error-bag="rename"` on `Form` or `errorBag: 'rename'` in visit options to explicitly scope errors. No manual session handling is needed.
 
+With several forms on one page, such as one per row, each `Form` keeps its own `errors` until you submit that form again. To show only the errors of the last submit, give each form its own bag and read the message from the page props:
+
+```vue
+<Form v-for="project in projects" :key="project.id"
+      :action="Projects.rename({ id: project.id })" :error-bag="`rename-${project.id}`">
+  <input name="name" :value.attr="project.name" aria-label="Name" />
+  <p role="alert">{{ $page.props.errors[`rename-${project.id}`]?.name }}</p>
+  <button>Save</button>
+</Form>
+```
+
+In React and Svelte, read the same `props.errors` from `usePage()`.
+
 ### Upload files
 
 Use a POST action. Inertia reads named controls, sends JSON when no file is selected, and builds multipart data when a file is present. Don't set the boundary or attach a change handler.
