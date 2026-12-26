@@ -50,7 +50,9 @@ final readonly class PageSources
             $modules['pages.check.ts'] = <<<TS
                 import type { Check } from './runtime/page'
                 import type { SharedProps } from './shared'
-                type Shared = SharedProps & { errors: Record<string, string> }
+                // Messages per field, or per field in each error bag.
+                type Errors = Record<string, string> & Record<string, Record<string, string>>
+                type Shared = SharedProps & { errors: Errors }
                 export type Checks = [
                 $checks]
 

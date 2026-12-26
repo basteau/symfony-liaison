@@ -4,6 +4,7 @@ import { createForm, useForm, useHttp } from "@inertiajs/vue3";
 
 import type { Endpoint, ParamsOf, RequestOf, ResponseOf } from "#liaison";
 import * as Projects from "#liaison/App/Controller/Projects/ProjectsController";
+import type { Checks } from "#liaison/pages.check";
 import type { Props } from "#liaison/pages/Projects/Show";
 
 declare const localized: Endpoint<{
@@ -82,6 +83,14 @@ export const responseContract = () => {
   void ({ ...page, project: { id: 42, name: "Oak" } } satisfies Props);
   // @ts-expect-error Deferred activity can be missing on mount.
   void page.activity.items;
+};
+
+export const errorsContract = ({ errors }: Checks[number]) => {
+  errors satisfies Record<string, string>;
+  // With an error bag.
+  errors satisfies Record<string, Record<string, string>>;
+  // @ts-expect-error Messages are strings.
+  errors satisfies Record<string, number>;
 };
 
 export const useBindingContract = () => {
