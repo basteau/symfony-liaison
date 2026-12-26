@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.5 (2026-12-26)
+
+This release changes the documentation, not the PHP or frontend code.
+
+- Show only the errors of the last submit when a page has several forms, such as one per row. [Submit a redirect form](docs/guide.md#submit-a-redirect-form) has an example.
+- Choose the port of the Vite development server. The [daily workflow](docs/getting-started.md#daily-workflow) shows the option.
+
 ## 0.11.4 (2026-12-26)
 
 - Declare `errors` with an error bag as a page prop. The generated type check now accepts messages nested under the bag's name.
