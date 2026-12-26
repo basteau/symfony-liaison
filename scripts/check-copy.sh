@@ -284,3 +284,6 @@ else
     grep -q '<div id="app"></div>' ../page.html
     curl --fail --silent --show-error --json @../page.json "http://127.0.0.1:$port/render" | grep -q 'Catalog module: Ada'
 fi
+# A process manager's stop signal must end the renderer cleanly.
+kill "$ssr"
+wait "$ssr"

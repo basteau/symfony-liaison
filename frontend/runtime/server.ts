@@ -7,6 +7,11 @@ declare const __LIAISON_BUILD__: string;
 
 /** Serve an Inertia app with its framework's own render function. */
 export const serve = <R>(app: Promise<unknown>, render: R) => {
+  // As PID 1 in a container, Node.js ignores these signals unless they are handled.
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.once(signal, () => process.exit());
+  }
+
   const renderPage = createRenderer(app, render);
 
   return createServer(
