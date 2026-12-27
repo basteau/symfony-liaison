@@ -35,7 +35,15 @@ final readonly class Liaison
         private ?DevTools $devtools = null,
     ) {}
 
-    /** @param array<string, mixed> $props */
+    /**
+     * Show a page: an HTML document on the first visit, and JSON when Inertia asks for it.
+     *
+     * Generation reads this call, so write the name as a constant string and give every prop a known type.
+     *
+     * @param string $component The page file without its extension, such as 'Projects/Show'.
+     * @param array<string, mixed> $props Everything here reaches the browser.
+     * @param ?bool $ssr Overrides liaison.ssr.enabled for this page.
+     */
     public function render(string $component, array $props = [], ?bool $ssr = null): Response
     {
         $request = $this->request();
