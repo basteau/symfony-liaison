@@ -109,17 +109,11 @@ final class InstallCommand extends Command
             $output->writeln(
                 "Preserved {$conflicts} existing file(s). Review the proposed diffs before running the frontend.",
             );
-        } else {
-            $output->writeln('Liaison frontend is ready. Existing files were not changed.');
         }
         $frontend = escapeshellarg($this->layout->frontend);
         $output->writeln([
-            "pnpm --dir {$frontend} install",
-            "pnpm --dir {$frontend} run dev",
-            "pnpm --dir {$frontend} run build",
-            "Optional SSR, after the client build: pnpm --dir {$frontend} run build:ssr",
-            'Keep PHP template overrides in liaison.template; add custom Twig roots to the Vite liaison({ watch: [...] }) option.',
-            'No Symfony configuration, routes, controllers, public assets or lockfiles were changed.',
+            'Next, add a controller and a page. Then start vite:',
+            "pnpm --dir $frontend run dev",
         ], OutputInterface::OUTPUT_RAW);
 
         return self::SUCCESS;
@@ -131,9 +125,7 @@ final class InstallCommand extends Command
         $filesystem = new Filesystem();
         $source = dirname(__DIR__, 2) . '/frontend';
         $starter = "$source/$framework";
-        /** @var non-empty-list<string> $about Every starter ships one example page. */
-        $about = glob("$starter/pages/About.*");
-        $page = basename($about[0]);
+        $extension = $framework === 'react' ? 'tsx' : $framework;
         $frontend = $this->projectDir . '/' . $this->layout->frontend;
         $relativeRoot = Path::makeRelative($this->projectDir, $frontend);
         /** @var array{scripts: array<string, string>} $manifest Package-owned scaffold. */
@@ -146,26 +138,17 @@ final class InstallCommand extends Command
         $typescript = json_decode($filesystem->readFile($starter . '/tsconfig.json'), true, flags: JSON_THROW_ON_ERROR);
         foreach ($this->layout->pages as $dir) {
             $relative = Path::makeRelative($this->projectDir . '/' . $dir, $frontend);
-            $typescript['include'][] = $relative . '/**/*.' . pathinfo($page, PATHINFO_EXTENSION);
+            $typescript['include'][] = "$relative/**/*.$extension";
         }
         $typescript['include'] = array_values(array_unique($typescript['include']));
 
-        $watch = array_values(array_unique([
-            'src',
-            'config',
-            'templates',
-            'translations',
-            'modules',
-            'composer.json',
-            'composer.lock',
-            'phpstan.neon',
-            'phpstan.neon.dist',
-            'bin/console',
+        // The plugin already watches these.
+        $watch = array_values(array_diff([
             Path::makeRelative(dirname(__DIR__, 2), $this->projectDir),
             ...$this->layout->pages,
             ...$this->layout->dtos,
             ...$this->layout->analysis,
-        ]));
+        ], ['vendor/basteau/symfony-liaison', 'frontend/pages', 'src', 'modules']));
         $vite = str_replace(
             [
                 '"../vendor/basteau/symfony-liaison/frontend/runtime/vite.ts"',
@@ -177,7 +160,7 @@ final class InstallCommand extends Command
                 $this->json('./' . Path::makeRelative($source . '/runtime/vite.ts', $frontend)),
                 'new URL(' . $this->json($relativeRoot . '/') . ', import.meta.url)',
                 'new URL(' . $this->json($relativeRoot . '/public/liaison/') . ', import.meta.url)',
-                'liaison({ projectDir, watch: ' . $this->json($watch) . ' })',
+                $watch ? 'liaison({ projectDir, watch: ' . $this->json($watch) . ' })' : 'liaison({ projectDir })',
             ],
             $filesystem->readFile($starter . '/vite.config.mts'),
         );
@@ -191,11 +174,8 @@ final class InstallCommand extends Command
         foreach ($sources as $file) {
             $files[$this->layout->frontend . substr($file, strlen($starter))] ??= $filesystem->readFile($file);
         }
-        // Never invent a module name for a wildcard page root.
-        $roots = array_filter($this->layout->pages, static fn(string $dir): bool => !str_contains($dir, '*'));
-        if ($roots !== []) {
-            $files[reset($roots) . "/$page"] = $filesystem->readFile($about[0]);
-        }
+        // The app's own .gitignore then needs no line for the build output.
+        $files['public/liaison/.gitignore'] = "*\n!.gitignore\n";
 
         return $files;
     }

@@ -45,10 +45,9 @@ final class InstallCommandTest extends TestCase
         self::assertSame('node --run generate && vite', $package['scripts']['dev']);
         self::assertSame('node --run generate && vue-tsc --noEmit && vite build', $package['scripts']['build']);
         self::assertSame('vite build --ssr ssr.ts', $package['scripts']['build:ssr']);
-        self::assertFileExists($this->project . '/frontend/pages/About.vue');
+        self::assertSame("*\n!.gitignore\n", file_get_contents($this->project . '/public/liaison/.gitignore'));
         self::assertFileDoesNotExist($this->project . '/frontend/runtime');
         self::assertFileDoesNotExist($this->project . '/config');
-        self::assertFileDoesNotExist($this->project . '/public');
 
         $files = glob($this->project . '/frontend/*.*');
         self::assertIsArray($files);
@@ -100,7 +99,6 @@ final class InstallCommandTest extends TestCase
             );
             self::assertFileExists("$this->project/ui/$framework/ssr.ts");
             self::assertFileExists("$this->project/ui/$framework/.gitignore");
-            self::assertFileExists("$this->project/ui/$framework/pages/About.$extension");
             // The example app runs the component that the installer writes.
             $example = $framework === 'vue' ? 'frontend' : $framework;
             self::assertFileEquals(
@@ -118,7 +116,10 @@ final class InstallCommandTest extends TestCase
         self::assertDirectoryDoesNotExist($this->project . '/frontend');
         $command->setInputs(['svelte']);
         self::assertSame(0, $command->execute([]));
-        self::assertFileExists($this->project . '/frontend/pages/About.svelte');
+        self::assertStringContainsString(
+            '@inertiajs/svelte',
+            (new Filesystem())->readFile($this->project . '/frontend/app.ts'),
+        );
     }
 
     public function testNestedPathsUseConfiguredPagesAndWatchCustomModulesAndDtos(): void
@@ -141,19 +142,7 @@ final class InstallCommandTest extends TestCase
         self::assertStringContainsString('"packages/*/Dto"', $vite);
         self::assertStringContainsString('/frontend/runtime/vite.ts"', $vite);
         self::assertStringContainsString('emptyOutDir: false', $vite);
-        self::assertFileExists($this->project . '/views/screens/About.vue');
-        self::assertFileDoesNotExist($this->project . '/ui/Customer Portal/pages');
-        self::assertFileDoesNotExist($this->project . '/modules');
-    }
-
-    public function testDoesNotInventModulePagesForWildcardOnlyRoots(): void
-    {
-        $command = new CommandTester(
-            new InstallCommand($this->project, new ProjectLayout(pages: ['modules/*/UI/Pages'])),
-        );
-        self::assertSame(0, $command->execute(['framework' => 'vue']));
-        self::assertFileDoesNotExist($this->project . '/modules');
-        self::assertFileDoesNotExist($this->project . '/frontend/pages');
+        self::assertStringContainsString('"views/screens"', $vite);
     }
 
     public function testRejectsCompetingViteConfigsBeforeWritingAnyFiles(): void
