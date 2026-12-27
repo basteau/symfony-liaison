@@ -12,7 +12,7 @@ import * as Projects from '#liaison/App/Controller/ProjectsController'
 
 | Command | Arguments and options | What it does |
 | --- | --- | --- |
-| [`liaison:install <framework>`](getting-started.md#create-the-frontend) | `vue`, `react` or `svelte`. The command asks if you leave it out. | Creates missing frontend files. Keeps existing files and prints a diff for each one that differs. |
+| [`liaison:install <framework>`](getting-started.md#install) | `vue`, `react` or `svelte`. The command asks if you leave it out. | Creates missing frontend files. Keeps existing files and prints a diff for each one that differs. |
 | [`liaison:generate`](getting-started.md#daily-workflow) | `-v` shows the stack trace of an error | Writes `<frontend_dir>/generated/`. Writes nothing if it finds an error. |
 | [`liaison:doctor`](deployment.md#build-and-deploy) | `--ssr` also checks the renderer when `ssr.enabled` is `false` | Checks that the asset manifest has the `liaison` entry. With server rendering on, also checks that the renderer and the browser scripts come from the same build. |
 
@@ -20,26 +20,22 @@ Each command exits with a nonzero status when it fails. `liaison:generate` needs
 
 ## Configuration
 
-Set these options under `liaison` in `config/packages/liaison.yaml`.
+Set options under `liaison` in `config/packages/liaison.yaml`. This command lists every option with its default and purpose:
 
-| Option | Default | Purpose |
-| --- | --- | --- |
-| [`frontend_dir`](existing-projects.md#choose-your-directories) | `frontend` | Frontend directory |
-| [`page_dirs`](existing-projects.md#choose-your-directories) | `[<frontend_dir>/pages]` | Directories that contain page components |
-| [`analysis_dirs`](existing-projects.md#choose-your-directories) | `[src]` | PHP directories that contain `render()` and `addFlash()` calls |
-| `dto_dirs` | `[]` | PHP directories whose classes and backed enums always get a type, also when no endpoint or page uses them |
-| [`template`](pages.md#change-the-html-document) | `@Liaison/app.html.twig` | Twig template of the HTML document |
-| [`entrypoints_file`](existing-projects.md#use-one-vite-build) | `%kernel.project_dir%/public/liaison/entrypoints.json` | Absolute path of the asset manifest |
-| [`translations.domains`](translations.md#export-messages) | none, required in `translations` | Domains to export |
-| [`translations.keys_patterns`](translations.md#export-messages) | none, required in `translations` | Keys to export. `*` is a wildcard and a leading `!` excludes keys. |
-| [`csrf_id`](security.md#choose-a-csrf-strategy) | unset | Token ID for session tokens. When unset, liaison checks the origin of the request. |
-| [`encrypt_history`](security.md#sign-out) | `false` | Encrypts inertia's history state |
-| [`error_page`](#error-page) | unset | Page component that receives `status` when a page load fails |
-| [`devtools`](testing.md#inspect-requests) | on in debug mode, except in the `test` environment | Records requests for the inertia devtools. Never records outside debug mode. |
-| [`ssr`](server-rendering.md#turn-it-on) | `false` | `true` turns on server rendering with the defaults below |
-| [`ssr.enabled`](server-rendering.md#turn-it-on) | `true` if you set any other `ssr` option | Renders every page on the server unless `render()` says otherwise |
-| [`ssr.url`](server-rendering.md#run-the-renderer) | `http://127.0.0.1:13714` | Private URL of the renderer, without `/render` |
-| [`ssr.timeout`](server-rendering.md#when-a-render-fails) | `1.0` | Seconds for one render, including time in the queue. The minimum is `0.01`. |
+```sh
+php bin/console config:dump-reference liaison
+```
+
+These guides explain when to change them:
+
+- [Choose your directories](existing-projects.md#choose-your-directories): `frontend_dir`, `page_dirs`, `analysis_dirs`
+- [Use one vite build](existing-projects.md#use-one-vite-build): `entrypoints_file`
+- [Change the HTML document](pages.md#change-the-html-document): `template`
+- [Export messages](translations.md#export-messages): `translations`
+- [Choose a CSRF strategy](security.md#choose-a-csrf-strategy): `csrf_id`
+- [Sign out](security.md#sign-out): `encrypt_history`
+- [Inspect requests](testing.md#inspect-requests): `devtools`
+- [Turn on server rendering](server-rendering.md#turn-it-on): `ssr`
 
 ### Directory rules
 
@@ -209,14 +205,14 @@ These are inertia's own functions with stricter types, except `request`, which l
 
 `vendor/basteau/symfony-liaison/frontend/runtime/vite.ts` exports two functions. The installer adds both to your vite config.
 
-`liaison(options)` resolves the `#liaison` imports. In development, it also runs generation when a watched file changes and shows errors in the browser.
+`liaison(options)` resolves the `#liaison` imports. In development, it also generates and checks the types when a watched file changes, and shows errors in the browser.
 
 | Option | Default | Purpose |
 | --- | --- | --- |
 | `projectDir` | `..` | Symfony project, relative to the vite root |
-| `watch` | `src`, `frontend/pages`, `config`, `templates`, `translations`, `modules`, `composer.json`, `composer.lock`, `phpstan.neon`, `phpstan.neon.dist`, `bin/console` and the liaison package | Files and directories, relative to `projectDir`. Your list replaces the default. |
+| `watch` | `[]` | More files and directories, relative to `projectDir`. The plugin always watches `src`, `frontend/pages`, `config`, `templates`, `translations`, `modules` and the files that configure composer, phpstan and the frontend. |
 | `generatedDir` | `generated` | Generated files, relative to the vite root |
-| `command` | `[process.execPath, '--run', 'generate']` | Command that runs generation, as a program and its arguments. |
+| `command` | `[process.execPath, '--run', 'typecheck']` | Command that generates the types and checks them, as a program and its arguments |
 
 `ssrDefine(entrypoints)` puts the fingerprint of the browser scripts in the renderer. Pass the path of `entrypoints.json`.
 

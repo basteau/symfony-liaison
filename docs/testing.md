@@ -10,27 +10,36 @@ Install symfony's test tools:
 composer require --dev symfony/test-pack
 ```
 
-Let tests render pages without a frontend build. Add this to `config/packages/liaison.yaml`:
+Let tests render pages without a frontend build. Add this setting:
 
 ```yaml
+# config/packages/liaison.yaml
 when@test:
     liaison:
         entrypoints_file: ''
 ```
 
-Then use the `PageAssertions` trait in `tests/ProjectsTest.php`. The test database needs a project `42` with the name "Orchard":
+Then use the `PageAssertions` trait. This tests the page from [render a page](pages.md#render-a-page):
 
 ```php
 <?php
+// tests/ProjectsTest.php
 
 namespace App\Tests;
 
 use Basteau\Liaison\Test\PageAssertions;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Filesystem\Filesystem;
 
 final class ProjectsTest extends WebTestCase
 {
     use PageAssertions;
+
+    protected function setUp(): void
+    {
+        // Undo earlier renames. With a database, load your test data here.
+        (new Filesystem())->remove(dirname(__DIR__) . '/var/projects.json');
+    }
 
     public function testShow(): void
     {
@@ -56,9 +65,10 @@ self::assertArrayNotHasKey('activity', self::page($client->getResponse())['props
 
 ## Test a form
 
-Load the page that contains the form, then call `submit()` with the URL of the action. Add this method to `ProjectsTest`:
+Load the page that contains the form, then call `submit()` with the URL of the action:
 
 ```php
+// tests/ProjectsTest.php
 public function testRename(): void
 {
     $client = self::createClient();
@@ -71,8 +81,6 @@ public function testRename(): void
     self::assertPage($response, 'Projects/Show', ['errors' => [], 'project.name' => 'Maple']);
 }
 ```
-
-This test renames the project, so load the test data again before each test.
 
 `submit()` sends the CSRF token and follows the redirect, as the browser does. It returns the response that the visitor sees next.
 
@@ -99,9 +107,10 @@ Component tests run with [vitest](https://vitest.dev/guide/) and use the vite co
 pnpm --dir frontend add -D vitest @vue/test-utils happy-dom
 ```
 
-Endpoints and `trans` need the locale and URL of a request. A component test has no request, so call `start()` first. This example tests the `ProjectStatusLabel` component from [compose a key](translations.md#compose-a-key), and needs the enum, the messages and the `status` property of `ProjectView` from there. Create `frontend/components/ProjectStatusLabel.test.ts`:
+Endpoints and `trans` need the locale and URL of a request. A component test has no request, so call `start()` first. This example tests the `ProjectStatusLabel` component from [compose a key](translations.md#compose-a-key):
 
 ```ts
+// frontend/components/ProjectStatusLabel.test.ts
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
 import { beforeAll, expect, it } from 'vitest'

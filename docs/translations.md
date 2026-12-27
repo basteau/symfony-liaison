@@ -4,9 +4,16 @@ Use your symfony messages in the frontend, with typed keys and parameters. You n
 
 ## Export messages
 
-Choose the messages in `config/packages/liaison.yaml`. If the file already has a `liaison:` key, add `translations` under it:
+Install the package that reads them:
+
+```sh
+composer require symfony/ux-translator
+```
+
+Choose the messages. If the file already has a `liaison:` key, add `translations` under it:
 
 ```yaml
+# config/packages/liaison.yaml
 framework:
     default_locale: en
     enabled_locales: [en, fr]
@@ -23,15 +30,15 @@ liaison:
 > [!WARNING]
 > Exported messages are public. The browser downloads all of them in one file per language, including messages for pages that the visitor can't open. Select only messages that anyone may read.
 
-Add a message to `translations/messages.en.yaml`:
+Add a message to each language:
 
 ```yaml
+# translations/messages.en.yaml
 ui.greeting: 'Welcome, %name%!'
 ```
 
-Add the same key to `translations/messages.fr.yaml`:
-
 ```yaml
+# translations/messages.fr.yaml
 ui.greeting: 'Bienvenue, %name% !'
 ```
 
@@ -45,9 +52,10 @@ While `pnpm --dir frontend run dev` runs, this happens each time you save a mess
 
 ## Translate in a component
 
-Import `trans` and pass the key and its parameters. For example, in `frontend/components/Greeting.vue`:
+Import `trans` and pass the key and its parameters. For example:
 
 ```vue
+<!-- frontend/components/Greeting.vue -->
 <script setup lang="ts">
 import { trans } from '#liaison/translations'
 
@@ -67,9 +75,10 @@ Call `trans` inside a component or a function. A call while a module loads throw
 
 ### Use plurals and other ICU messages
 
-For a plural, use symfony's [ICU message format](https://symfony.com/doc/current/reference/formats/message_format.html). Put the message in a file with the `+intl-icu` suffix, such as `translations/messages+intl-icu.en.yaml`:
+For a plural, use symfony's [ICU message format](https://symfony.com/doc/current/reference/formats/message_format.html). Put the message in a file with the `+intl-icu` suffix:
 
 ```yaml
+# translations/messages+intl-icu.en.yaml
 ui.project_count: '{count, plural, =0 {No projects} one {# project} other {# projects}}'
 ```
 
@@ -89,10 +98,11 @@ const validators = trans.inDomain('validators')
 
 ## Compose a key
 
-You can build a key from a value if typescript knows every possible value. A PHP enum gives you that. For example, in `src/Dto/ProjectStatus.php`:
+You can build a key from a value if typescript knows every possible value. A PHP enum gives you that:
 
 ```php
 <?php
+// src/Dto/ProjectStatus.php
 
 namespace App\Dto;
 
@@ -103,16 +113,36 @@ enum ProjectStatus: string
 }
 ```
 
-Liaison generates this enum when a DTO that you send to the frontend uses it, such as a `ProjectView` with `public ProjectStatus $status`. Add a message for each case to every language file:
+Liaison generates this enum when a DTO that you send to the frontend uses it:
+
+```php
+<?php
+// src/Dto/ProjectView.php
+
+namespace App\Dto;
+
+final readonly class ProjectView
+{
+    public function __construct(
+        public string $id,
+        public string $name,
+        public ProjectStatus $status = ProjectStatus::Active,
+    ) {}
+}
+```
+
+Add a message for each case to every language file:
 
 ```yaml
+# translations/messages.en.yaml
 ui.status.active: Active
 ui.status.archived: Archived
 ```
 
-Then compose the key, for example in `frontend/components/ProjectStatusLabel.vue`:
+Then compose the key:
 
 ```vue
+<!-- frontend/components/ProjectStatusLabel.vue -->
 <script setup lang="ts">
 import type { ProjectStatus } from '#liaison/App/Dto/ProjectStatus'
 import { trans } from '#liaison/translations'

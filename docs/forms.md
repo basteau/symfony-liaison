@@ -2,14 +2,15 @@
 
 Use a form when a visitor changes data and then sees a page again. [Submit a form](#submit-a-form) is enough for a text field. Skip the rest until you need it.
 
-The examples extend the project page from [Render a page](pages.md#render-a-page) and use vue. The example app has the same form in [react](../fixtures/app/react/pages/Projects/) and [svelte](../fixtures/app/svelte/pages/Projects/). In react and svelte, `Form` props are camelCase, such as `resetOnSuccess`.
+The examples extend the project page from [Render a page](pages.md#render-a-page) and use vue. The example app has the same form in [react](../fixtures/app/react/pages/Projects/Show.tsx) and [svelte](../fixtures/app/svelte/pages/Projects/Show.svelte). In react and svelte, `Form` props are camelCase, such as `resetOnSuccess`.
 
 ## Submit a form
 
-Describe the input in a DTO, a class that only holds data. Create `src/Dto/RenameProject.php`:
+Describe the input in a DTO, a class that only holds data:
 
 ```php
 <?php
+// src/Dto/RenameProject.php
 
 namespace App\Dto;
 
@@ -25,30 +26,33 @@ final readonly class RenameProject
 }
 ```
 
-Add an action to `src/Controller/ProjectsController.php`. `Projects` is the service that `show` already uses. Generation requires the `RedirectResponse` return type:
+Add an action. Generation requires the `RedirectResponse` return type:
 
 ```php
+// src/Controller/ProjectsController.php
 use App\Dto\RenameProject;
-use App\Projects;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 
 #[Route('/projects/{id}/rename', name: 'project_rename', methods: ['POST'])]
 public function rename(string $id, #[MapRequestPayload] RenameProject $input, Projects $projects): RedirectResponse
 {
-    $projects->rename($id, $input->name);
+    $projects->rename($id, trim($input->name));
 
     return $this->redirectToRoute('project_show', ['id' => $id]);
 }
 ```
 
+Trim the value yourself, because `normalizer: 'trim'` only affects the check and the DTO keeps the spaces.
+
 This action lets anyone rename a project. [Check permissions](security.md#check-permissions-in-one-place) before you release it.
 
 To send the visitor to another site after a submit, such as a payment page, return `$this->redirect('https://...')`. The browser then leaves the app.
 
-Add the form to `frontend/pages/Projects/Show.vue`, and keep the rest of the page:
+Add the form to the page:
 
 ```vue
+<!-- frontend/pages/Projects/Show.vue -->
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3'
 import * as Projects from '#liaison/App/Controller/ProjectsController'
@@ -92,7 +96,7 @@ In an edit form, give each control its saved value, or the next save empties the
 | `NotBlank`, or a non-nullable number, enum or date | `required` |
 | `Length` | `minlength`, `maxlength` |
 | `Email`, `Url` | `type` |
-| `int`, `float` | `type="number"`, and `min` and `max` from `Range` and comparisons |
+| `int`, `float` | `type="number"`, and `min` and `max` from `Range` and comparisons. On a `<select>`, bind only `name` and `required`. |
 | `bool` | `type="checkbox"`, and `required` from `IsTrue` |
 | Enum, date | No `type`. Use a `<select>`, or a native `<input type="date">` |
 | [Uploaded file](#upload-files) | `type="file"`, `accept`, `multiple`, `required` |
@@ -186,14 +190,26 @@ A reset restores the values from when the form appeared. In an edit form, a bare
 
 ## Upload files
 
-Run `composer require symfony/mime` for the `File` and `Image` constraints. Add an argument to the POST action, after `$input`:
+Run `composer require symfony/mime` for the `File` and `Image` constraints. Add an argument to the POST action:
 
 ```php
+// src/Controller/ProjectsController.php
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpKernel\Attribute\MapUploadedFile;
 use Symfony\Component\Validator\Constraints as Assert;
 
-#[MapUploadedFile(new Assert\Image(maxSize: '2M'))] ?UploadedFile $cover,
+#[Route('/projects/{id}/rename', name: 'project_rename', methods: ['POST'])]
+public function rename(
+    string $id,
+    #[MapRequestPayload] RenameProject $input,
+    #[MapUploadedFile(new Assert\Image(maxSize: '2M'))] ?UploadedFile $cover,
+    Projects $projects,
+): RedirectResponse {
+    $projects->rename($id, trim($input->name));
+    $cover?->move('/path/to/covers', $id);
+
+    return $this->redirectToRoute('project_show', ['id' => $id]);
+}
 ```
 
 Add the field, and `:reset-on-success="['cover']"` on `Form`. Otherwise the next save uploads the file again.
@@ -207,9 +223,10 @@ Add the field, and `:reset-on-success="['cover']"` on `Form`. Otherwise the next
 
 ## Keep the draft in javascript
 
-Use `useForm` when code changes the values, such as a dropzone or added rows. This is `frontend/components/ProjectDraft.vue`, for the action with a cover:
+Use `useForm` when code changes the values, such as a dropzone or added rows. This draft is for the action with a cover:
 
 ```vue
+<!-- frontend/components/ProjectDraft.vue -->
 <script setup lang="ts">
 import * as Projects from '#liaison/App/Controller/ProjectsController'
 import { useForm } from '#liaison/inertia'

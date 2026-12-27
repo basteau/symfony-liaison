@@ -61,9 +61,10 @@ Pass `ssr: true` or `ssr: false` to `render()` to override the configuration for
 
 ## Disable forms until hydration
 
-Hydration is the moment when the page's javascript takes over the HTML from the server. A form that is submitted before it has no CSRF header, so symfony answers `403`. Keep the submit button disabled until then. This is `frontend/components/ProjectEditor.vue`:
+Hydration is the moment when the page's javascript takes over the HTML from the server. A form that is submitted before it has no CSRF header, so symfony answers `403`. Keep the submit button disabled until then:
 
 ```vue
+<!-- frontend/components/ProjectEditor.vue -->
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import * as Projects from '#liaison/App/Controller/ProjectsController'
@@ -90,7 +91,7 @@ onMounted(() => {
 
 Disable only the button. If a field is disabled when `Form` mounts, a later reset empties it.
 
-In svelte use `onMount`. In react use a [`useHydrated` hook](../fixtures/app/react/hydrated.ts).
+In svelte use [`onMount`](../fixtures/app/svelte/pages/Projects/Show.svelte). In react use a [`useHydrated` hook](../fixtures/app/react/hydrated.ts).
 
 ## Run the renderer
 

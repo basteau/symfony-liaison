@@ -2,7 +2,7 @@
 
 Send data from a controller to a page, link pages together and give them a shared layout. Start with [Render a page](#render-a-page). Each later section stands on its own.
 
-The examples use vue. The example app has the same pages in [react](../fixtures/app/react/pages/Projects/) and [svelte](../fixtures/app/svelte/pages/Projects/).
+The examples use vue. Links next to them open the same code in react and svelte.
 
 ## Render a page
 
@@ -23,7 +23,57 @@ final readonly class ProjectView
 }
 ```
 
-Pass it to `render()` with the name of the page:
+Load the data in a service. This one keeps the projects in a file, so that you can run the examples. Use your own service or repository instead if you have one:
+
+```php
+<?php
+// src/Projects.php
+
+namespace App;
+
+use App\Dto\ProjectView;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+final readonly class Projects
+{
+    public function __construct(
+        #[Autowire('%kernel.project_dir%/var/projects.json')]
+        private string $file,
+    ) {}
+
+    /** @return list<ProjectView> */
+    public function list(): array
+    {
+        $projects = [];
+        foreach ($this->names() as $id => $name) {
+            $projects[] = new ProjectView((string) $id, $name);
+        }
+
+        return $projects;
+    }
+
+    public function view(string $id): ProjectView
+    {
+        return new ProjectView($id, $this->names()[$id] ?? throw new NotFoundHttpException('Project not found.'));
+    }
+
+    public function rename(string $id, string $name): void
+    {
+        file_put_contents($this->file, json_encode(array_replace($this->names(), [$id => $name])));
+    }
+
+    /** @return array<string, string> */
+    private function names(): array
+    {
+        return is_file($this->file)
+            ? json_decode((string) file_get_contents($this->file), true)
+            : ['42' => 'Orchard', '43' => 'Grove'];
+    }
+}
+```
+
+Pass the data to `render()` with the name of the page:
 
 ```php
 <?php
@@ -50,11 +100,12 @@ final class ProjectsController extends AbstractController
 }
 ```
 
-`Projects` is your own service. Its method `view(string $id): ProjectView` loads the project, and the page's types come from that return type.
+The page's types come from the return type of `view()`.
 
-`Projects/Show` is the file `frontend/pages/Projects/Show.vue`:
+`Projects/Show` is the name of this page file:
 
 ```vue
+<!-- frontend/pages/Projects/Show.vue -->
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3'
 import type { Props } from '#liaison/pages/Projects/Show'
@@ -68,7 +119,7 @@ defineProps<Props>()
 </template>
 ```
 
-`Props` is generated from the `render()` call, so don't write it yourself. In svelte, set the title with `<svelte:head>`.
+`Props` is generated from the `render()` call, so don't write it yourself. The example app has this page in [react](../fixtures/app/react/pages/Projects/Show.tsx) and [svelte](../fixtures/app/svelte/pages/Projects/Show.svelte), with a form.
 
 **Everything in the props reaches the browser**, even if the page doesn't show it. Send a class with only the fields that this visitor may read, [not a doctrine entity](reference.md#php-types-in-typescript).
 
@@ -76,9 +127,10 @@ The `#[Route]` on the class sets [`_liaison: true`](reference.md#routes) for all
 
 ## Link between pages
 
-Add an action for the list to `ProjectsController`:
+Add an action for the list:
 
 ```php
+// src/Controller/ProjectsController.php
 #[Route('/projects', name: 'project_index', methods: ['GET'])]
 public function index(Projects $projects, Liaison $liaison): Response
 {
@@ -88,9 +140,10 @@ public function index(Projects $projects, Liaison $liaison): Response
 }
 ```
 
-Give `list()` the PHPDoc `@return list<ProjectView>`, so that the items have a type. In `frontend/pages/Projects/Index.vue`, import the controller and call the action you want to link to:
+The PHPDoc `@return list<ProjectView>` of `list()` gives the items their type. In the page, import the controller and call the action you want to link to:
 
 ```vue
+<!-- frontend/pages/Projects/Index.vue -->
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
 import * as Projects from '#liaison/App/Controller/ProjectsController'
@@ -108,6 +161,8 @@ defineProps<Props>()
 </template>
 ```
 
+See the same links in [react](../fixtures/app/react/pages/Projects/Index.tsx) and [svelte](../fixtures/app/svelte/pages/Projects/Index.svelte).
+
 | From | To | Use |
 | --- | --- | --- |
 | Liaison page | Liaison page | `<Link :href="Projects.show({ id })">` |
@@ -120,9 +175,10 @@ If your twig pages use turbo, add `data-turbo="false"` to their links to liaison
 
 ## Add a layout
 
-A layout surrounds every page and stays mounted while the visitor moves between pages. Create `frontend/layouts/AppLayout.vue`:
+A layout surrounds every page and stays mounted while the visitor moves between pages:
 
 ```vue
+<!-- frontend/layouts/AppLayout.vue -->
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
 import * as Projects from '#liaison/App/Controller/ProjectsController'
@@ -134,9 +190,10 @@ import * as Projects from '#liaison/App/Controller/ProjectsController'
 </template>
 ```
 
-Set it in `frontend/app.ts`:
+Set it for every page:
 
 ```ts
+// frontend/app.ts
 import { createInertiaApp } from '@inertiajs/vue3'
 import { resolve } from '#liaison'
 import AppLayout from './layouts/AppLayout.vue'
@@ -185,6 +242,7 @@ final readonly class AppSharedProps implements SharedProps
 Read it in any component:
 
 ```vue
+<!-- frontend/components/Viewer.vue -->
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3'
 
@@ -234,21 +292,33 @@ For numbered pages, map `page` with `#[MapQueryParameter]` in the action and lin
 
 Import `Deferred` and `reload` from `#liaison/inertia`, and `InfiniteScroll` from inertia's package for your framework. Use the methods only at the top level of the props array. [Page methods](reference.md#page-methods) has every parameter.
 
-For example, defer the activity of a project. Give the closure a return type, because the page's types come from it:
+For example, defer the activity of a project. The type of the prop comes from what the closure returns:
 
 ```php
-return $liaison->render('Projects/Show', [
-    'project' => $projects->view($id),
-    'activity' => $liaison->defer(
-        /** @return list<string> */
-        fn(): array => $projects->activity($id),
-    ),
-]);
+// src/Projects.php
+/** @return list<string> */
+public function activity(string $id): array
+{
+    return ["Created project $id"];
+}
 ```
 
-In `frontend/pages/Projects/Show.vue`, `activity` is now optional:
+```php
+// src/Controller/ProjectsController.php
+#[Route('/projects/{id}', name: 'project_show', methods: ['GET'])]
+public function show(string $id, Projects $projects, Liaison $liaison): Response
+{
+    return $liaison->render('Projects/Show', [
+        'project' => $projects->view($id),
+        'activity' => $liaison->defer(fn(): array => $projects->activity($id)),
+    ]);
+}
+```
+
+In the page, `activity` is now optional:
 
 ```vue
+<!-- frontend/pages/Projects/Show.vue -->
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3'
 import { Deferred, reload } from '#liaison/inertia'
@@ -273,7 +343,7 @@ defineProps<Props>()
 </template>
 ```
 
-If the closure throws, symfony logs the exception and `#rescue` appears. Without `#rescue`, the page keeps showing the fallback. React takes `fallback` and `rescue` as props, and svelte as snippets.
+If the closure throws, symfony logs the exception and `#rescue` appears. Without `#rescue`, the page keeps showing the fallback. React takes `fallback` and `rescue` as [props](../fixtures/app/react/pages/Projects/Show.tsx), and svelte as [snippets](../fixtures/app/svelte/pages/Projects/Show.svelte).
 
 ## Change the HTML document
 
@@ -291,9 +361,10 @@ Liaison pages have their own HTML document and don't extend your twig layout. To
 {% endblock %}
 ```
 
-`asset()` needs `composer require symfony/asset`. Set the template in `config/packages/liaison.yaml`:
+`asset()` needs `composer require symfony/asset`. Then use the template:
 
 ```yaml
+# config/packages/liaison.yaml
 liaison:
   template: liaison.html.twig
 ```

@@ -11,10 +11,11 @@ Call a symfony action from a component and get typed data back. Most pages don't
 
 ## Send a JSON request
 
-This example saves a "compact view" setting. Start with a DTO in `src/Dto/Preferences.php`. The action uses it for both the input and the result:
+This example saves a "compact view" setting in the session. The action uses one DTO for both the input and the result:
 
 ```php
 <?php
+// src/Dto/Preferences.php
 
 namespace App\Dto;
 
@@ -26,35 +27,33 @@ final readonly class Preferences
 }
 ```
 
-Add the action to `src/Controller/ProjectsController.php`. `#[CurrentUser]` needs `composer require symfony/security-bundle` and a [login](https://symfony.com/doc/current/security.html#form-login):
+Add the action:
 
 ```php
+// src/Controller/ProjectsController.php
 use App\Dto\Preferences;
-use App\Projects;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Core\User\UserInterface;
-use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 #[Route('/data/preferences', name: 'update_preferences', methods: ['PATCH'], format: 'json')]
-public function updatePreferences(
-    #[MapRequestPayload] Preferences $input,
-    #[CurrentUser] UserInterface $user,
-    Projects $projects,
-): Preferences {
-    return $projects->savePreferences($user->getUserIdentifier(), $input->compact);
+public function updatePreferences(#[MapRequestPayload] Preferences $input, Request $request): Preferences
+{
+    $request->getSession()->set('compact', $input->compact);
+
+    return $input;
 }
 ```
 
-`Projects` is your own service. Three parts of the action matter to liaison:
+Three parts of the action matter to liaison:
 
 - `_liaison: true` lets liaison handle the route. Set it on the class, as in [render a page](pages.md#render-a-page).
 - `format: 'json'` makes it a JSON action. Liaison serializes what you return.
 - The return type becomes the typescript type. Declare a DTO, a list, a scalar, or `void` for an empty `204` response. Generation refuses `JsonResponse`.
 
-Send the request in `frontend/components/CompactPreference.vue`:
+Send the request from a component:
 
 ```vue
+<!-- frontend/components/CompactPreference.vue -->
 <script setup lang="ts">
 import { ref } from 'vue'
 import * as Projects from '#liaison/App/Controller/ProjectsController'
@@ -95,7 +94,7 @@ async function save() {
 
 Send the saved value to a page as the prop `compact`, and render `<CompactPreference :compact="compact" />` there.
 
-In react, the values are in `preferences.data`, and you change them with `preferences.setData('compact', true)`.
+In react, the values are in `preferences.data`, and you change them with `preferences.setData('compact', true)`. The example app sends the same request in [react](../fixtures/app/react/pages/Projects/Index.tsx) and [svelte](../fixtures/app/svelte/pages/Projects/Index.svelte).
 
 For an action without input, pass an empty object, as in `useHttp(Projects.refresh(), {})`.
 
@@ -122,10 +121,11 @@ A JSON request doesn't change the page's props. If the page shows the same data,
 
 `request()` reads a JSON action for a query library and returns the typed result. This example uses [tanstack query](https://tanstack.com/query/latest/docs/framework/vue/overview) to search projects when the visitor presses a button. The example app [searches while the visitor types](../fixtures/app/frontend/components/ProjectSearch.vue).
 
-The filters are a DTO in `src/Dto/SearchProjects.php`:
+The filters are a DTO:
 
 ```php
 <?php
+// src/Dto/SearchProjects.php
 
 namespace App\Dto;
 
@@ -140,29 +140,31 @@ final readonly class SearchProjects
 }
 ```
 
-The result is a DTO in `src/Dto/SearchResults.php`. The PHPDoc gives the list its type:
+Add the search to the service from [render a page](pages.md#render-a-page), and an action that calls it. The PHPDoc gives the list its type:
 
 ```php
-<?php
-
-namespace App\Dto;
-
-final readonly class SearchResults
+// src/Projects.php
+/** @return list<ProjectView> */
+public function search(string $q): array
 {
-    /** @param list<ProjectView> $items */
-    public function __construct(
-        public array $items,
-    ) {}
+    return array_values(array_filter(
+        $this->list(),
+        static fn(ProjectView $project): bool => stripos($project->name, $q) !== false,
+    ));
 }
 ```
 
-`ProjectView` is the class from [render a page](pages.md#render-a-page). Add this action to `ProjectsController`, and import the two DTOs and `Symfony\Component\HttpKernel\Attribute\MapQueryString`:
-
 ```php
+// src/Controller/ProjectsController.php
+use App\Dto\ProjectView;
+use App\Dto\SearchProjects;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+
+/** @return list<ProjectView> */
 #[Route('/data/projects', name: 'project_search', methods: ['GET'], format: 'json')]
-public function search(#[MapQueryString] SearchProjects $query, Projects $projects): SearchResults
+public function search(#[MapQueryString] SearchProjects $query, Projects $projects): array
 {
-    return $projects->searchVisible($query->q);
+    return $projects->search($query->q);
 }
 ```
 
@@ -176,9 +178,10 @@ pnpm --dir frontend add @tanstack/vue-query --allow-build=vue-demi
 
 In `frontend/app.ts`, import `VueQueryPlugin` from `@tanstack/vue-query` and add `app.use(VueQueryPlugin)` to `withApp`.
 
-Then create `frontend/components/ProjectSearch.vue`, and render `<ProjectSearch />` in a page:
+Then create this component, and render `<ProjectSearch />` in a page:
 
 ```vue
+<!-- frontend/components/ProjectSearch.vue -->
 <script setup lang="ts">
 import { HttpResponseError } from '@inertiajs/core'
 import { Link } from '@inertiajs/vue3'
@@ -218,7 +221,7 @@ const message = computed(() => {
   </form>
   <p role="alert">{{ message }}</p>
   <ul v-if="data">
-    <li v-for="project in data.items" :key="project.id">
+    <li v-for="project in data" :key="project.id">
       <Link :href="Projects.show({ id: project.id })">{{ project.name }}</Link>
     </li>
   </ul>

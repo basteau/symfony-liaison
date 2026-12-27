@@ -102,6 +102,7 @@ jobs:
       - run: pnpm run setup
       - name: Lint, build once and test PHP and the frontend in parallel
         run: pnpm run check
+      - run: pnpm run test:guides
       - run: pnpm --dir fixtures/app exec playwright install --with-deps --only-shell chromium
       # Reuse the clients built by pnpm run check. The fixture builds the SSR bundles.
       - run: pnpm --dir fixtures/app run test:browser

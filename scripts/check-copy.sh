@@ -62,7 +62,7 @@ composer require 'basteau/symfony-liaison:@dev' --no-progress
 render_host > ../after.html
 diff -u ../base.html.twig templates/base.html.twig
 diff -u ../before.html ../after.html
-composer require --dev 'phpstan/phpstan:^2.4.1' --no-progress
+composer require --dev phpstan/phpstan --no-progress
 port=$(php -r 'echo explode(":", stream_socket_get_name(stream_socket_server("tcp://127.0.0.1:0"), false))[1];')
 if [[ $ui == ui/web ]]; then
     composer require symfony/http-client --no-progress

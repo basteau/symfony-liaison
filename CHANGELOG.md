@@ -80,7 +80,7 @@ This release improves [server rendering](docs/server-rendering.md) in production
 
 This release changes the documentation, not the PHP or frontend code.
 
-- Give composer access to the private repository with the command in the [install steps](docs/getting-started.md#install-the-bundle).
+- Give composer access to the private repository with the command in the [install steps](docs/getting-started.md#install).
 - Install the inertia devtools straight from the chrome or firefox store. [Inspect requests](docs/testing.md#inspect-requests) links to both.
 - Test a form submission in PHP, including its validation errors, with the example in [test a form](docs/testing.md#test-a-form).
 
@@ -90,7 +90,7 @@ This release changes the documentation, not the PHP or frontend code.
 
 - The [README prompt](README.md#add-it-with-a-coding-agent) asks your coding agent to explain how to inspect the new page with the inertia devtools.
 - Load a stylesheet from `public/` on liaison pages with a [template of your own](docs/existing-projects.md#share-styles-with-twig).
-- Delete the translation files that Flex adds if your app doesn't use symfony translations. The [install steps](docs/getting-started.md#install-the-bundle) name them.
+- Delete the translation files that Flex adds if your app doesn't use symfony translations. The [install steps](docs/getting-started.md#install) name them.
 
 ## 0.11.0 (2026-12-26)
 

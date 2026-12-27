@@ -6,23 +6,21 @@ Search this page for the message you see. If there is no message, look for the s
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| Composer can't clone the repository or asks for github credentials | Composer has no read access | Store a token as in [install the bundle](getting-started.md#install-the-bundle). |
-| `There are no commands defined in the "liaison" namespace.` | The bundle isn't enabled | Add it to [`config/bundles.php`](getting-started.md#install-the-bundle). |
+| `There are no commands defined in the "liaison" namespace.` | The bundle isn't enabled | Add it to [`config/bundles.php`](existing-projects.md#without-symfony-flex). |
 | `Found frontend/vite.config.ts. Refusing to add a competing vite.config.mts.` | The directory already has a vite config | [Choose another directory](existing-projects.md#choose-your-directories) or [use one vite build](existing-projects.md#use-one-vite-build). |
 
 ## Generation
 
-In development, vite shows generation errors in the browser under "Liaison could not generate the TypeScript files."
+In development, vite shows these errors in the browser.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | `props must have a statically known array shape` | The props come from an `array` without known keys | Write the array in the `render()` call, or describe it with `@return array{project: ProjectView}`. |
-| `uses unsupported or unknown type 'mixed'` | PHPStan can't tell the type of a prop | Add a PHP type, or PHPDoc such as `list<ProjectView>`. |
-| `uses unsupported or unknown type 'Basteau\Liaison\Runtime\Prop…'` | `defer()`, `optional()`, `merge()` or `scroll()` is inside another value | Move it to the top level of the props array. |
 | `Invalid page inference directory '…'` | A directory in `analysis_dirs` doesn't exist or contains `*` | List existing directories without a wildcard. |
 | `Declare Response for a page, or a DTO with format: json.` | The action returns `JsonResponse` or declares no type | Declare a [supported return type](reference.md#method-format-and-return-type), or set `options: { expose: false }` if no page uses the route. |
-| TypeScript can't find `#liaison/App/Controller/…` | The route isn't enabled or exposed, or the import path isn't the full class name | Run `php bin/console debug:router <name>` and check `_liaison`, `expose` and the class. |
-| `Props` are missing or old | Generation failed, or the PHP file is outside `analysis_dirs` | Run `php bin/console liaison:generate` and check [`analysis_dirs`](reference.md#configuration). |
+| TypeScript can't find `#liaison/App/Controller/…`, or says `Property '…' does not exist on type 'typeof import(…)'` | The route isn't enabled or exposed, or the import path isn't the full class name | Run `php bin/console debug:router <name>` and check `_liaison`, `expose` and the class. |
+| `Props` are missing or old | Generation failed, or the PHP file is outside `analysis_dirs` | Run `php bin/console liaison:generate` and check [`analysis_dirs`](existing-projects.md#choose-your-directories). |
+| The types don't change when you save PHP code | The `typecheck` script in the frontend's `package.json` doesn't run `liaison:generate` | Restore the [installed scripts](existing-projects.md#use-one-vite-build). |
 | Type error in `generated/pages.check.ts` | The page named in the comment expects other props than symfony sends | Import the page's [`Props`](pages.md#render-a-page), or change the `render()` call. |
 | Type error for an unknown translation key | The key isn't exported | Check `domains` and `keys_patterns` in [`translations`](translations.md#export-messages), then generate again. |
 

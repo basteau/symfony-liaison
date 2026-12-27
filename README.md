@@ -16,9 +16,10 @@ use Basteau\Liaison\Liaison;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
+#[Route(defaults: ['_liaison' => true])]
 final class ProjectsController
 {
-    #[Route('/projects/{id}', name: 'project_show', methods: ['GET'], defaults: ['_liaison' => true])]
+    #[Route('/projects/{id}', name: 'project_show', methods: ['GET'])]
     public function show(string $id, Liaison $liaison): Response
     {
         return $liaison->render('Projects/Show', ['name' => "Project $id", 'nextId' => '43']);
@@ -57,12 +58,7 @@ Add basteau/symfony-liaison to this symfony app and move one page to it.
 
 First look at how this app handles pages, forms, auth, tests and frontend builds. Use the frontend framework it already has. If it has none, ask me to choose vue, react or svelte. Suggest one small page with a form and ask me to confirm it.
 
-Install the package:
-composer config repositories.liaison vcs https://github.com/basteau/symfony-liaison
-composer require basteau/symfony-liaison
-If composer can't read the repository, stop and ask me for access.
-
-Then follow vendor/basteau/symfony-liaison/docs/getting-started.md. For the page you move, start from docs/README.md in the same package and open only the pages you need. These docs match the installed version, so use them instead of what you remember.
+Run composer require basteau/symfony-liaison, then follow vendor/basteau/symfony-liaison/docs/getting-started.md. For the page you move, start from docs/README.md in the same package and read only the sections you need. These docs match the installed version, so use them instead of what you remember.
 
 Keep every other page and the existing build working. The moved page must look the same as before. Send only the fields the page shows.
 

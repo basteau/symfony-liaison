@@ -22,7 +22,8 @@
     "test:browser": "pnpm run build && pnpm --dir fixtures/app run test:browser",
     "fix": "vendor/bin/mago fmt && pnpm exec ultracite fix",
     "test:copy": "bash scripts/check-copy.sh",
-    "release:check": "pnpm run check && pnpm --dir fixtures/app run test:browser && pnpm run test:copy && pnpm run test:copy 8.2 web && pnpm run test:copy 8.2 frontend react && pnpm run test:copy 8.2 web svelte"
+    "test:guides": "node scripts/check-guides.ts",
+    "release:check": "pnpm run check && pnpm --dir fixtures/app run test:browser && pnpm run test:guides && pnpm run test:copy && pnpm run test:copy 8.2 web && pnpm run test:copy 8.2 frontend react && pnpm run test:copy 8.2 web svelte"
   },
   "devDependencies": {
     "@inertiajs/core": "^3.11.0",

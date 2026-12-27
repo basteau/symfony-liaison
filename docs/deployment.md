@@ -4,7 +4,7 @@ Build, deploy and check a release of an app that uses liaison. The build needs n
 
 ## Build and deploy
 
-Run the build in a clean checkout, for example in CI. Composer needs [access to the private repository](getting-started.md#install-in-ci) in both the build and the release.
+Run the build in a clean checkout, for example in CI.
 
 1. Install the packages. Include composer's development packages, because the build reads types with phpstan:
 
