@@ -72,6 +72,11 @@ final class GenerateCommand extends Command
         if ($translations === null) {
             return [];
         }
+        if (!class_exists(TranslationsDumper::class)) {
+            throw new LogicException(
+                'Exporting translations needs a package. Run composer require symfony/ux-translator.',
+            );
+        }
         if (!$this->translator) {
             throw new LogicException('Enable framework.translator before exporting translations.');
         }

@@ -31,7 +31,6 @@
         "symfony/twig-bundle": "^7.4 || ^8.0",
         "symfony/type-info": "^7.4 || ^8.0",
         "symfony/ux-router": "^3.9.1",
-        "symfony/ux-translator": "^3.9.1",
         "symfony/validator": "^7.4 || ^8.0",
         "symfony/yaml": "^7.4 || ^8.0",
         "twig/twig": "^3.15"
@@ -40,7 +39,16 @@
         "carthage-software/mago": "^1.58",
         "phpstan/phpstan": "^2.4.1",
         "phpunit/phpunit": "^11.5 || ^12.5 || ^13.0",
-        "symfony/http-client": "^7.4 || ^8.0"
+        "symfony/http-client": "^7.4 || ^8.0",
+        "symfony/ux-translator": "^3.9.1"
+    },
+    "suggest": {
+        "phpstan/phpstan": "Generates the types, as a development dependency",
+        "symfony/ux-translator": "Uses Symfony translations in the frontend"
+    },
+    "conflict": {
+        "phpstan/phpstan": "<2.4.1",
+        "symfony/ux-translator": "<3.9.1"
     },
     "autoload": {
         "psr-4": {
