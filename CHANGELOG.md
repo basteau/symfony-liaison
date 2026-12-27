@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.2 (2026-12-27)
+
+- Read a JSON action that returns `null` with `request()`. It now returns `null`, as its type already said, instead of throwing a `SyntaxError`. See [typed inertia functions](docs/reference.md#typed-inertia-functions).
+
 ## 0.12.1 (2026-12-27)
 
 This release fixes a security gap in the documented login setup and rewrites the documentation. The PHP and frontend code don't change.
