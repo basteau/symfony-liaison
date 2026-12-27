@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.13.0 (2026-12-27)
+
+Liaison is now public. Install it with `composer require basteau/symfony-liaison`, without a token or a repository setting. This release also shortens the path to a first page and makes errors say how to fix them.
+
+**Two setups need a change:**
+
+- If your app sets `liaison.translations`, run `composer require symfony/ux-translator`. Liaison no longer installs it for apps without translations.
+- If you wrote your own `frontend/package.json` or use one vite build, make sure that its `typecheck` script starts with `liaison:generate`. The vite plugin now runs that script instead of `generate`.
+
+What changes for you:
+
+- See type errors while you work. When you save PHP code, vite checks your pages and shows the file and line in the browser. See [rename the prop](docs/getting-started.md#rename-the-prop).
+- Fix props faster. Generation names each prop without a usable type, says what to add, and reports all of them at once.
+- Fix a missing page faster. The error names the `render()` call and the file to create.
+- Open a first page in fewer steps. `liaison:install` writes no example page to delete later, and git ignores `public/liaison/` without a change to your `.gitignore`. See [getting started](docs/getting-started.md).
+- Add directories to `watch` in the vite plugin without repeating the defaults. They now add to the list instead of replacing it.
+- Look up every option with `php bin/console config:dump-reference liaison`. Each one now has a description.
+- Copy a [complete moved form](docs/existing-projects.md#a-complete-moved-form) with a textarea, errors, a reset and a flash message.
+- Run the examples in the guides as printed. CI now builds an app from them and tests it.
+- Generation refuses a GET action that returns `JsonResponse` without `format: 'json'`. Its type was `unknown` before.
+
 ## 0.12.2 (2026-12-27)
 
 - Read a JSON action that returns `null` with `request()`. It now returns `null`, as its type already said, instead of throwing a `SyntaxError`. See [typed inertia functions](docs/reference.md#typed-inertia-functions).
