@@ -490,6 +490,29 @@ describe("Mixed Symfony application", () => {
     await page.getByRole("link", { name: /Orchard/u }).waitFor();
   }, 45_000);
 
+  it("hides the previous user's history after a full page load finds an expired session", async ({
+    onTestFinished,
+  }) => {
+    const { origin } = await startBackend(onTestFinished);
+    const browser = await chromium.launch();
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage({ baseURL: origin });
+    await page.goto("/login");
+    await signIn(page, "alice");
+    await page.context().clearCookies();
+    await page.goto("/projects/42");
+    await page.waitForURL("**/login");
+    await signIn(page, "viewer");
+    await page.goBack();
+    await page.waitForURL("**/login");
+    await page.goBack();
+    await page.waitForURL("**/projects");
+    await page.waitForLoadState("networkidle");
+    await expect(
+      page.getByText(/Hello, \w+!/u).textContent()
+    ).resolves.toContain("Hello, viewer!");
+  }, 45_000);
+
   it("requires login and rejects a viewer's valid rename without persisting it", async ({
     onTestFinished,
   }) => {
