@@ -1,115 +1,54 @@
-# Disposable generation benchmark
+# Generation benchmark
 
-Requirements: Linux with `/proc` and inotify, Python 3.10+, Git, PHP and Composer,
-and already-installed `fixtures/app/vendor` dependencies. No network install is
-performed. Add `/.amp/in/` to the repository-local exclude file reported by
-`git rev-parse --git-path info/exclude` if it is not already present.
+`scripts/benchmark.py` measures how long `liaison:generate` takes on a large app, and checks that a second run changes no files. Run it before a release or after a change to the generator.
 
-From the repository root:
+It copies the example app to a temporary directory in `.amp/in/`. It adds 100 controllers with 500 routes, 200 DTOs, and 1,000 translation keys in each of five languages. It doesn't change tracked files.
 
-```sh
-# Full workload, short smoke: 1 cold, 2 warm no-op, 2 warm edited runs.
-python3 -B scripts/benchmark.py --smoke
+## Run it
 
-# Release-sized sample: 5 cold, 30 warm no-op, 30 warm edited runs.
-python3 -B scripts/benchmark.py --enforce-gates
+You need linux, python 3, git, PHP and composer.
 
-# Compare with a previous JSON report from the same pinned/idle runner.
-python3 -B scripts/benchmark.py --enforce-gates \
-  --baseline .amp/in/artifacts/benchmark-EXAMPLE/report.json
-```
+1. Install the dependencies with `pnpm run setup`.
+2. Add `/.amp/in/` as a line to the file that `git rev-parse --git-path info/exclude` prints. The script refuses to run without it.
+3. From the repository root, try a short run:
 
-The default command is `php bin/console --env=dev --no-interaction --no-ansi
-liaison:generate`, including its staged UX translation exports. Do not separately
-run `ux:translator:warm-cache` when evaluating the integrated write-preserving
-generator: UX itself unconditionally rewrites its destination. To compare against
-the pre-integration generator, use `--command 'php bin/console
-ux:translator:warm-cache && php bin/console liaison:generate'`. The exact command
-is recorded in every report. An override is trusted shell code executed in the
-disposable application, not in the original fixture.
+   ```sh
+   python3 -B scripts/benchmark.py --smoke
+   ```
 
-`--php /path/to/php`, `--composer /path/to/composer`, `--sample-ms 5`,
-`--timeout 180` (per run), and `--keep-fixture` are available. An override must
-select its own PHP binary if necessary. Exit statuses are 0 for a completed
-measurement, 1 for setup/generation/output-verification failure, and 2 for unmet
-gates when `--enforce-gates` is supplied. Without that flag, unmet gates still
-appear prominently in the report. Smoke never qualifies release performance.
+4. For a release, use an idle machine and run the full sample. Don't edit sources while it runs:
 
-## Isolation and workload
+   ```sh
+   python3 -B scripts/benchmark.py --enforce-gates
+   ```
 
-Each invocation copies the fixture's config, source, console entrypoint,
-templates, translations and Vue pages into a unique ignored
-`.amp/in/benchmark-work-*` application. It copies Composer metadata and bin
-proxies, symlinks dependency package directories, and regenerates only the
-private autoloader (`composer dump-autoload --no-scripts --no-plugins`). PHPStan's
-package is copied too: its subprocesses resolve the application autoloader from
-its real vendor path, so a symlink there would break isolation. Liaison
-source is loaded from this working checkout. Existing `.env` files, generated
-output, `var/`, public assets and development databases are not copied.
+`python3 scripts/benchmark.py --help` lists the other options.
 
-The copied project gets its own Symfony cache, logs, sessions, temporary files,
-Composer/XDG caches and SQLite paths. Inherited application/database/Composer
-environment variables are removed. This is isolation of normal application
-writes, not an OS sandbox: dependencies and overrides must be trusted not to
-write through package symlinks or absolute paths. Never edit sources or update
-dependencies during a release measurement. A source fingerprint change during
-the run is reported as a gate failure.
+## Read the result
 
-On top of the original fixture, the script adds:
+The script prints a report and saves it with the logs in `.amp/in/artifacts/benchmark-*/`. Each phase has a limit for its 95th percentile (p95):
 
-- 100 controllers, each with five exposed GET routes (500 new routes).
-- 200 DTOs in the configured frontend DTO root, referenced by synthetic page
-  render calls so page inference also has representative work.
-- Five locales (`en`, `fr`, `de`, `es`, `nl`), each with 1,000 extra public
-  `ui.benchmark.*` messages containing a `%name%` parameter.
+| Phase | What it measures | Full runs | Smoke runs | p95 limit |
+| --- | --- | ---: | ---: | ---: |
+| `cold` | Generation without a cache or earlier output | 5 | 1 | 5 s |
+| `noop` | Generation again, with nothing changed | 30 | 2 | 1 s |
+| `edit` | Generation after a DTO property is renamed | 30 | 2 | 1 s |
 
-Every run verifies 100 controller modules, 500 endpoint modules, 200 DTO modules,
-all 5,000 exported locale/key pairs, and the current edited DTO property. The
-checks currently target the repository's `frontend/generated/App/...` module
-layout; an intentional output-layout change needs a corresponding check update.
+Two more limits apply. Memory must stay at or below 768 MiB, and a `noop` run must not write to `frontend/generated/`. The line that starts with `Gates:` lists every limit that was missed.
 
-## Measurements and gates
+The script exits with 1 if the setup, the generation or the check of its output failed. It exits with 2 if it refused to start, or if a limit was missed and you used `--enforce-gates`.
 
-Cold runs clear the disposable app's entire `var/`, generated output, TMPDIR and
-XDG cache before each sample. OS page cache and shared vendor caches are not
-dropped. The last cold run primes the warm sequence; no extra untimed warmup is
-hidden. Each edited run renames one DTO property to a unique revision and checks
-that revision in generated TypeScript. The edit itself and post-run correctness
-checks are outside the timer. This is CLI edit-to-output cost, **not** watcher or
-browser latency, and does not cover route/config/catalog edits.
+A smoke run has too few samples to judge a release. The times don't include vite, the type check or the browser.
 
-Wall time includes shell/PHP startup and all pipeline subprocesses. Linux
-`/proc/*/stat` is sampled every 10 ms plus collection overhead; peak RSS is the
-maximum observed sum of resident pages in the command's process group, including
-concurrent child processes such as PHPStan workers. Shared pages may be counted
-twice; brief peaks or children escaping the group may be missed. Sampling and
-completion detection add overhead, especially to very short runs.
+## Compare two versions
 
-Page inference keeps no result cache, so a no-op run analyses the same files as
-an edited run and shares its limit. PHPStan starts parallel workers for this
-workload; the RSS limit covers their sum.
+1. Check out the old version, run `pnpm run setup` and the full benchmark, and note the report directory.
+2. Check out the new version and run `pnpm run setup` again.
+3. On the same machine, run the benchmark with the same options and the old report:
 
-Reports use nearest-rank p50/p95. The p95 of five cold samples is the maximum.
-Gates are p95 cold ≤5 s, no-op ≤1 s, edited ≤1 s, sampled peak RSS ≤768 MiB,
-and zero no-op mutations of the generated tree. No-op detection combines
-recursive Linux inotify mutation events (including temporary files and same-byte
-writes) with byte hashes, size, nanosecond mtime/ctime and inode snapshots.
-Events are mutation events, **not an exact syscall or HMR reload count**. Inotify
-overflow fails the zero-write gate rather than silently declaring success.
-Ordinary cache/log writes outside generated output are permitted.
+   ```sh
+   python3 -B scripts/benchmark.py --enforce-gates \
+     --baseline .amp/in/artifacts/benchmark-EXAMPLE/report.json
+   ```
 
-`--baseline` compares each phase's p95 and maximum RSS and flags regressions
-greater than 20%. Matching workload and smoke/full mode are required. Use the
-same runner, PHP/INI, dependency versions and command; the script does not make
-the machine idle, pin CPUs or perform statistical significance analysis.
-
-Each run keeps JSON/Markdown reports, setup output and per-sample command logs
-under a unique `.amp/in/artifacts/benchmark-*` directory. JSON includes raw
-samples, mutation examples, changed files, command, Git state, source/lockfile/
-installed-dependency fingerprints, CPU/platform and PHP/INI/Composer versions.
-The disposable fixture is removed even on failure unless `--keep-fixture` was
-requested. No shared tracked app files or development databases are changed.
-
-Not measured: browser HMR, eager locale loading, Valibot/runtime inclusion,
-bundle transfer sizes, frontend typecheck/editor costs, 10k-key scaling, SSR,
-or application journeys. Those remain separate release evidence from the plan.
+The run misses a limit if the p95 or the peak memory of a phase grew by more than 20%. For smaller changes, read `regressions_percent` in the new `report.json`, and repeat both runs before you trust it.

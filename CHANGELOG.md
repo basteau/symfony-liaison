@@ -7,51 +7,51 @@ This release types forms, flash messages and partial reloads from your PHP code.
 Generation now fails when a route renders a page but doesn't set `_liaison`.
 
 - Get the draft, errors and result of a form from its endpoint: `<Form :action="Projects.rename({ id })">` and `useForm(Projects.rename({ id }), draft)` need no type arguments. A misspelled field, error, reset name or partial reload fails the type check, and a draft can't be sent to another endpoint. `#liaison/inertia` exports inertia's own functions; only their types differ.
-- Name controls with `Projects.rename.fields.name`. It contains the serialized name and attributes such as `required`, `maxlength` and `accept` from your PHP types and constraints, also for nested objects and lists. See [name controls with fields](docs/guide.md#name-controls-with-fields).
+- Name controls with `Projects.rename.fields.name`. It contains the serialized name and attributes such as `required`, `maxlength` and `accept` from your PHP types and constraints, also for nested objects and lists. See [name controls with fields](docs/forms.md#name-controls-with-fields).
 - Start with a `Field` component for a label, input and error. `liaison:install` writes it to your own code.
-- Show Symfony's validation messages before the visitor submits. The starter's `Field` checks itself when the visitor changes it and then leaves it, and `validate('name')` does the same for your own controls. Your action doesn't run, requests from another origin are refused, and the submit keeps its CSRF check. See [validate before submit](docs/guide.md#validate-before-submit) and [the security rules](docs/security.md#live-validation-requests).
+- Show Symfony's validation messages before the visitor submits. The starter's `Field` checks itself when the visitor changes it and then leaves it, and `validate('name')` does the same for your own controls. Your action doesn't run, requests from another origin are refused, and the submit keeps its CSRF check. See [validate before submit](docs/forms.md#validate-before-submit) and [the security rules](docs/security.md#live-validation-requests).
 - Read flash messages with their PHP type. `page.flash.saved` follows from `addFlash('liaison', ['saved' => true])`. Remove `flashDataType` from your own `inertia.d.ts`, because it hides the inferred type.
 - Use the cases of a backed enum in the frontend, as in `project.status === ProjectStatus.Active`, or list them with `Object.values(ProjectStatus)`.
-- Translate a composed key such as ``trans(`ui.status.${project.status}`)``. The type check requires a message for every value and refuses keys that need parameters. See [translations](docs/guide.md#translations).
+- Translate a composed key such as ``trans(`ui.status.${project.status}`)``. The type check requires a message for every value and refuses keys that need parameters. See [translations](docs/translations.md).
 - Find silent mistakes earlier:
   - Generation fails when a page is rendered on a route without `_liaison: true`, because each visit to it would reload the document.
   - Generation warns about keys that have no message in one of the locales. The Vite server shows the warning too.
   - The type check says that a translation key is unknown, instead of asking for parameters.
   - The browser console names a refused field that has no control in the form, during development only.
 - Go to the PHP source from your editor. "Go to definition" on an endpoint, prop, field or enum case opens the controller, DTO property or `render()` call behind it, in Vue, React and Svelte. Generated modules are now JavaScript with declaration files.
-- Test a form in one call: `self::submit($client, 'POST', '/projects/42/rename', ['name' => ''])` sends the CSRF token and headers, follows the redirect and returns the page with its errors. See [test a page](docs/guide.md#test-a-page).
+- Test a form in one call: `self::submit($client, 'POST', '/projects/42/rename', ['name' => ''])` sends the CSRF token and headers, follows the redirect and returns the page with its errors. See [test a form](docs/testing.md#test-a-form).
 - Read typed JSON for a query library with `request(target, { signal })`.
-- Use number, checkbox, select and date inputs in a `Form` without a transform. A redirect action now converts HTML values when no file is selected, as it already did for a form with a file. JSON endpoints stay strict. See [form values](docs/guide.md#upload-files).
+- Use number, checkbox, select and date inputs in a `Form` without a transform. A redirect action now converts HTML values when no file is selected, as it already did for a form with a file. JSON endpoints stay strict. See [checkboxes and empty values](docs/forms.md#checkboxes-and-empty-values).
 
 ## 0.11.6 (2026-12-26)
 
 This release changes the documentation and the example app, not the PHP or frontend code.
 
-- Show the saved value again after a failed submit. [Submit a redirect form](docs/guide.md#submit-a-redirect-form) explains which two `Form` props you need.
-- Keep the gap between inline elements when you move Twig markup to React as well as Vue. [Shared styles](docs/existing-projects.md#shared-styles) has the fix for each.
+- Show the saved value again after a failed submit. [Keep or reset the values](docs/forms.md#keep-or-reset-the-values) explains which two `Form` props you need.
+- Keep the gap between inline elements when you move Twig markup to React as well as Vue. [Shared styles](docs/existing-projects.md#move-a-twig-page) has the fix for each.
 - Copy the [Vue editor](fixtures/app/frontend/components/ProjectEditor.vue) without losing field values. Its inputs stay enabled before hydration, so they reset correctly and keep text that a visitor types early.
 
 ## 0.11.5 (2026-12-26)
 
 This release changes the documentation, not the PHP or frontend code.
 
-- Show only the errors of the last submit when a page has several forms, such as one per row. [Submit a redirect form](docs/guide.md#submit-a-redirect-form) has an example.
+- Show only the errors of the last submit when a page has several forms, such as one per row. [One form per row](docs/forms.md#one-form-per-row) has an example.
 - Choose the port of the Vite development server. The [daily workflow](docs/getting-started.md#daily-workflow) shows the option.
 
 ## 0.11.4 (2026-12-26)
 
 - Declare `errors` with an error bag as a page prop. The generated type check now accepts messages nested under the bag's name.
 - Choose between the stateless CSRF check, which is the default, and session tokens. [Choose a CSRF strategy](docs/security.md#choose-a-csrf-strategy) compares them and explains what to do with existing `isCsrfTokenValid()` checks when you move a Twig form.
-- Write a layout in React or Svelte with the examples in [layout and document](docs/guide.md#layout-and-document).
+- Write a layout in React or Svelte with the examples in [layout and document](docs/pages.md#add-a-layout).
 
 ## 0.11.3 (2026-12-26)
 
-This release improves [server rendering](docs/deployment.md#server-rendering) in production.
+This release improves [server rendering](docs/server-rendering.md) in production.
 
 - Find out why a page wasn't rendered on the server. Failed renders are logged as errors, because Symfony's default production logger drops warnings.
 - Stop the renderer at once in docker. It now exits on `SIGTERM` and `SIGINT`; before, docker waited 10 seconds and then killed it.
-- Build the renderer image from compose with the complete [docker example](docs/deployment.md#server-rendering).
-- Serve [shared styles](docs/existing-projects.md#shared-styles) under a path prefix such as `/team` with `asset()`.
+- Build the renderer image from compose with the complete [docker example](docs/server-rendering.md).
+- Serve [shared styles](docs/existing-projects.md#share-styles-with-twig) under a path prefix such as `/team` with `asset()`.
 - Look up what a missing property returns and how an error bag changes `props.errors` in the [reference](docs/reference.md#frontend-modules).
 
 ## 0.11.2 (2026-12-26)
@@ -59,20 +59,20 @@ This release improves [server rendering](docs/deployment.md#server-rendering) in
 This release changes the documentation, not the PHP or frontend code.
 
 - Give composer access to the private repository with the command in the [install steps](docs/getting-started.md#install-the-bundle).
-- Install the inertia devtools straight from the chrome or firefox store. [Inspect requests](docs/guide.md#inspect-requests) links to both.
-- Test a form submission in PHP, including its validation errors, with the example in [test a page](docs/guide.md#test-a-page).
+- Install the inertia devtools straight from the chrome or firefox store. [Inspect requests](docs/testing.md#inspect-requests) links to both.
+- Test a form submission in PHP, including its validation errors, with the example in [test a form](docs/testing.md#test-a-form).
 
 ## 0.11.1 (2026-12-26)
 
 This release changes the documentation, not the PHP or frontend code.
 
 - The [README prompt](README.md#add-it-with-a-coding-agent) asks your coding agent to explain how to inspect the new page with the inertia devtools.
-- Load a stylesheet from `public/` on liaison pages with a [template of your own](docs/existing-projects.md#shared-styles).
+- Load a stylesheet from `public/` on liaison pages with a [template of your own](docs/existing-projects.md#share-styles-with-twig).
 - Delete the translation files that Flex adds if your app doesn't use symfony translations. The [install steps](docs/getting-started.md#install-the-bundle) name them.
 
 ## 0.11.0 (2026-12-26)
 
-- See every page visit, deferred prop, redirect and JSON request in the browser with the [inertia devtools](docs/guide.md#inspect-requests) extension. Its links open the controller, shared props provider or page component in your editor. Liaison records requests in debug mode without any setup; set `liaison.devtools: false` to turn that off.
+- See every page visit, deferred prop, redirect and JSON request in the browser with the [inertia devtools](docs/testing.md#inspect-requests) extension. Its links open the controller, shared props provider or page component in your editor. Liaison records requests in debug mode without any setup; set `liaison.devtools: false` to turn that off.
 
 ## 0.10.2 (2026-12-26)
 
@@ -131,7 +131,7 @@ This pre-1.0 release changes the generated imports, routing and form APIs. It is
 - Match mapped validation failures to symfony's configured statuses and use the submitted field name for upload errors. Clear optional and indexed errors without changing form defaults.
 - Reject unsupported serializer paths and shape-changing contexts. Keep superseded submissions from updating the current draft.
 - Enable `encrypt_history` to protect inertia history. The [authentication example](docs/security.md) covers session expiry, permission failures, logout and cache ownership.
-- Detect competing vite configurations before scaffolding. Use the [shared build example](docs/existing-projects.md#existing-vite-projects) for an existing root frontend.
+- Detect competing vite configurations before scaffolding. Use the [shared build example](docs/existing-projects.md#use-one-vite-build) for an existing root frontend.
 
 ## 0.4.0 (2026-12-24)
 

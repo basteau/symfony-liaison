@@ -1,105 +1,107 @@
 # Deployment
 
-Build the assets once, then deploy them with the matching app. Production needs Node.js only if you enable [server rendering](#server-rendering).
+Build, deploy and check a release of an app that uses liaison. The build needs node.js and the development packages. The server needs only PHP. Before a first release, read what your app must protect itself in [security](security.md).
 
 ## Build and deploy
 
-Build in a clean workspace with PHP **and development dependencies** available. Use the same route and translation configuration as production:
+Run the build in a clean checkout, for example in CI. Composer needs [access to the private repository](getting-started.md#install-in-ci) in both the build and the release.
 
-```sh
-composer install --no-interaction
-pnpm --dir frontend install --frozen-lockfile
-APP_ENV=prod APP_DEBUG=0 pnpm --dir frontend run build
-```
+1. Install the packages. Include composer's development packages, because the build reads types with phpstan:
 
-The build needs PHPStan and the Composer package, including its Vite plugin. Key build caches on both lockfiles. Generation mirrors the package's `frontend/runtime/*.ts` except `vite.ts` into `frontend/generated/runtime/`; Vite imports its plugin directly from Composer's vendor directory. Don't install npm dependencies in `vendor/`.
+   ```sh
+   composer install --no-interaction
+   pnpm --dir frontend install --frozen-lockfile
+   ```
 
-Deploy the matching app and `public/liaison/` including `entrypoints.json`. Use a clean runtime stage with `APP_ENV=prod APP_DEBUG=0 composer install --no-dev --optimize-autoloader`. Don't copy development caches, `node_modules` or generated TypeScript into the runtime, and don't regenerate on the server. In `prod`, Liaison rejects manifests pointing to a Vite development server.
+2. Build the frontend with the production configuration:
 
-Switch the app and built assets together. Keep the previous release available for rollback and retain its hashed chunks while old tabs may still request them. Before directing traffic to a new release, load a page through the real proxy, check that its scripts load, verify `Cache-Control: private, no-store` and `Vary: X-Inertia`, then follow an Inertia link and submit a form with invalid and valid data using a test account.
+   ```sh
+   APP_ENV=prod APP_DEBUG=0 pnpm --dir frontend run build
+   ```
 
-**Reverse proxies.** Only the PHP app needs the public [trusted proxy configuration](https://symfony.com/doc/current/deployment/proxies.html). If the proxy strips `/team`, it must supply the prefix to Symfony, for example via a trusted `X-Forwarded-Prefix`. Preserve the public host, scheme, port, cookies, inertia headers and 303/409 responses. Trust only known proxies and headers they overwrite.
+   The command writes the assets to `public/liaison/`. It fails if a page doesn't match its controller.
 
-**Verify a release.** Run `APP_ENV=prod php bin/console liaison:doctor` from the PHP app. It checks the manifest and, when enabled, checks that the renderer runs the same client build. Use `--ssr` for opt-in pages. Failures exit nonzero. Generated sources aren't required at runtime.
+3. Copy the app and `public/liaison/` to a new release directory. Leave out `vendor/`, `var/` and `frontend/`. Don't run `liaison:generate` there.
 
-With SSR, also check an actual application page through the proxy for `data-server-rendered` in the response HTML. The renderer's private `/health` only checks liveness.
+4. In the release directory, install the packages for production:
 
-## Server rendering
+   ```sh
+   APP_ENV=prod APP_DEBUG=0 composer install --no-dev --optimize-autoloader --no-interaction
+   ```
 
-Server rendering (SSR) needs one always-running Node.js server. Symfony sends it the resolved page on initial GET requests. The browser hydrates the HTML. Inertia visits go straight to Symfony. The installed `frontend/ssr.ts` passes the app and the framework's own render function to one server:
+5. Check the release before it gets visitors:
 
-```ts
-import { renderToString } from 'vue/server-renderer'
-import { serve } from '#liaison/server'
-import app from './app'
+   ```sh
+   APP_ENV=prod php bin/console liaison:doctor
+   ```
 
-serve(app, renderToString)
-```
+   The command fails if `public/liaison/entrypoints.json` is missing or comes from the vite server. It doesn't check that the scripts in that file exist. With server rendering, it also checks the renderer, so run it after you [restart the renderer](server-rendering.md#run-the-renderer).
 
-React uses `renderToString` from `react-dom/server` and Svelte uses `render` from `svelte/server`.
+6. Switch the PHP code and `public/liaison/` at the same time. Keep the previous release for a rollback.
 
-With SSR, visitors see a form before its JavaScript runs. A submit in that moment lacks the CSRF headers and gets a 403. Disable the submit button until the page hydrates:
+Open tabs can still request scripts of the previous release. Copy its files into the new `public/liaison/`, except `entrypoints.json` and `manifest.json`.
 
-```ts
-const hydrated = ref(false)
-onMounted(() => { hydrated.value = true })
-```
+For the steps that every symfony app needs, such as migrations, see [symfony's deployment guide](https://symfony.com/doc/current/deployment.html).
 
-Bind `:disabled="!hydrated"` on the button, as in the [Vue editor](../fixtures/app/frontend/components/ProjectEditor.vue), [React page](../fixtures/app/react/pages/Projects/Show.tsx) and [Svelte page](../fixtures/app/svelte/pages/Projects/Show.svelte).
+## Verify a release
 
-Install `symfony/http-client` with composer. Build the client first, then run the following in the same build workspace. The SSR build embeds the fingerprint of `public/liaison/entrypoints.json`. If you move the manifest, point `ssrDefine()` in the vite config and `liaison.entrypoints_file` at the same file.
+Use a test account on the public URL:
 
-```sh
-pnpm --dir frontend run build:ssr
-```
+1. Open a page with the browser's network panel open. Every script must load.
+2. Follow a link to another liaison page. The page changes without a full reload.
+3. Submit a form with an invalid value. The error appears next to the field.
+4. Submit the form with a valid value, and check that it is saved.
 
-Deploy `frontend/dist/ssr/` and `frontend/package.json` together. Keep `node frontend/dist/ssr/ssr.js` running and restart it on each release. Liaison doesn't manage the process.
+If a step fails, look up the symptom in [troubleshooting](troubleshooting.md).
 
-```yaml
-# config/packages/liaison.yaml
-liaison:
-  ssr: true
-```
+## Run behind a proxy
 
-The default is `http://127.0.0.1:13714`. If the server runs elsewhere, replace `ssr: true` with `ssr: { url: 'http://ssr:13714' }`. Bind node to the corresponding private interface with `LIAISON_SSR_HOST` and `LIAISON_SSR_PORT`. Never expose the renderer publicly: it receives user data and returns trusted HTML.
+Skip this section if your app has no reverse proxy, load balancer or CDN.
 
-Pass `ssr: false` to `render()` to skip a page, or set `ssr.enabled: false` and opt in with `ssr: true` on selected pages.
+1. Tell symfony which [proxies and headers to trust](https://symfony.com/doc/current/deployment/proxies.html), and set `trusted_hosts`. Trust only headers that your proxy overwrites. Without the public scheme, host and port, reloads go to the wrong URL and the [CSRF check](security.md#choose-a-csrf-strategy) can refuse a form.
+2. Let the proxy pass cookies, `303` and `409` responses, and all request and response headers of the app, such as `X-Inertia`, `Origin` and `Sec-Fetch-Site`.
+3. Don't cache pages in the proxy. They contain the data of one user. Check that the headers arrive:
 
-<details>
-<summary>Example: a private renderer on a docker network</summary>
+   ```sh
+   curl -sI https://example.com/projects
+   ```
 
-Run `build:ssr` before you build the image, in the same workspace as the client build. Save this file in the project root:
+   Expect `private` and `no-store` in `Cache-Control`, and `X-Inertia` in `Vary`. Use the URL of a liaison page that you can open without signing in.
 
-```dockerfile
-# Dockerfile.ssr
-FROM node:24-alpine
-WORKDIR /app
-COPY frontend/package.json ./
-COPY frontend/dist/ssr/ ./dist/ssr/
-USER node
-CMD ["node", "dist/ssr/ssr.js"]
-```
+### Serve the app under a path
 
-Add the private network to your existing app alongside its normal networks. Set `ssr.url` to `http://ssr:13714` in Symfony.
+The proxy can serve the app under a path such as `/team` and remove that path from the request. Symfony and vite must then both know the path.
 
-```yaml
-# compose.yaml
-services:
-  app:
-    networks: [default, rendering]
-  ssr:
-    build:
-      context: .
-      dockerfile: Dockerfile.ssr
-    environment:
-      LIAISON_SSR_HOST: 0.0.0.0
-    networks: [rendering]
-    restart: unless-stopped
-networks:
-  rendering:
-    internal: true
-```
+1. Let the proxy send `X-Forwarded-Prefix: /team`, and trust the header in symfony:
 
-</details>
+   ```yaml
+   # config/packages/framework.yaml
+   framework:
+       trusted_proxies: '10.0.0.10' # the address of your proxy
+       trusted_headers: ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port', 'x-forwarded-prefix']
+   ```
 
-**Failure behavior.** A mismatched build, full queue or failed render logs an error with the reason, component and elapsed time. The browser renders the page instead. The server admits 16 requests including the active render, serializes renders to isolate users and skips expired work. Keep clocks synchronized across hosts: `ssr.timeout` gives PHP and node one shared deadline (default one second). If an async render never settles, restart the server and check the page's async setup.
+2. In `frontend/vite.config.mts`, add `basePath` below `publicPath`, and use it in the two existing lines:
+
+   ```ts
+   const publicPath = '/liaison/'
+   const basePath = process.env.PUBLIC_BASE_PATH ?? ''
+
+   // In defineConfig():
+   base: `${basePath}${publicPath}`,
+
+   // In plugins:
+   symfony({ outputPath, publicPath, basePath }),
+   ```
+
+3. Build with the path:
+
+   ```sh
+   APP_ENV=prod APP_DEBUG=0 PUBLIC_BASE_PATH=/team pnpm --dir frontend run build
+   ```
+
+Without `basePath`, the first script loads but the page's own scripts and styles return `404`.
+
+## Next steps
+
+- [Server rendering](server-rendering.md), when visitors or search engines must get the page's HTML before its javascript runs.

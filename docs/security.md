@@ -1,48 +1,235 @@
-# Security and authentication
+# Security
 
-Symfony Security owns the session, login, logout and authorization. Liaison does not install a firewall or decide which failures mean “sign in”.
-
-The [fixture firewall](../fixtures/app/config/packages/security.yaml) protects pages, JSON endpoints and logout with `ROLE_USER`. Alice also has `ROLE_EDITOR`; `viewer` does not. The [rename action](../fixtures/app/src/Controller/Projects/ProjectsController.php) checks that permission before saving. For object-specific permissions, check a voter against the actual object.
-
-Share only what the browser needs. The [shared props provider](../fixtures/app/src/SharedPageProps.php) reads the current user per request and sends a display identifier, not a session, token or user entity. A UI permission hint can go stale; it never grants access.
+This page shows what liaison protects and what you must add. Every app needs the first two sections. An app with a login also needs the next three.
 
 ## Protect every request
 
-- Authorize every read and write in Symfony, including partial reloads, deferred data and search. Exported routes and catalogs are public. Hiding a link or excluding a route from generation does not protect it. Use explicit DTOs rather than exposing entities or sensitive getters.
-- Keep the app same-origin. On unsafe Liaison requests the server checks CSRF. The client sends the `liaison-csrf` meta value as `X-CSRF-Token` and the current path and query as `X-Liaison-Page`. Preserve `X-Liaison-Submission` through inertia writes and their redirects so errors belong to one attempt. Never forward these headers to another origin. Configure trusted hosts and proxies for the browser's actual scheme, host, port and base path.
-- Preserve private, no-store page responses and `Vary: X-Inertia` through proxies. Never share request-specific routing, translations or user state between [server-rendered (SSR)](deployment.md#server-rendering) requests.
+A liaison route is a route with `_liaison: true`. A write is a POST, PUT, PATCH or DELETE request.
+
+| Topic | Liaison does | You do |
+| --- | --- | --- |
+| CSRF | Checks every write to a liaison route before the action runs. A failed check returns `403`. | Send writes with inertia or `useHttp`, not `fetch()`. Protect other routes yourself. |
+| Access | Nothing. Symfony decides. | Authorize every read and write, including deferred props and searches. |
+| Props | Sends every value you pass to the browser. | Pass DTOs with only the fields that the user may read. |
+| Routes and translations | Puts the exported ones in public javascript files. | Export no secrets. Hiding a link or setting `expose: false` doesn't protect a route. |
+| Caching | Sends pages with `Cache-Control: private, no-store` and `Vary: X-Inertia`. | Keep these headers in your proxy. Set your own on JSON responses. |
+| Other origins | Adds its headers only to writes to the app's own origin. | Never forward `X-CSRF-Token` or `X-Liaison-*` headers to another origin. |
+
+Behind a proxy, set symfony's `trusted_proxies`, `trusted_headers` and `trusted_hosts`, and let the proxy keep the `Origin`, `Referer` and `Sec-Fetch-Site` headers. [Run behind a proxy](deployment.md#run-behind-a-proxy) has the details.
 
 ## Check permissions in one place
 
-Decide in a Symfony voter, enforce the decision with an attribute on the action and send it to the page as a prop:
+Decide in a [symfony voter](https://symfony.com/doc/current/security/voters.html). Enforce the decision with an attribute, and send it to the page as a prop.
+
+This example loads `Project` as a doctrine entity, not through the `Projects` service of the other pages. In your own controller, change only `show` and `rename`, and keep your other actions, props and arguments:
 
 ```php
-#[Route('/projects/{id}', name: 'project_show', methods: ['GET'])]
-public function show(Project $project, Liaison $liaison): Response
-{
-    return $liaison->render('Projects/Show', [
-        'project' => ProjectView::from($project),
-        'can' => ['rename' => $this->isGranted('PROJECT_EDIT', $project)],
-    ]);
-}
+// src/Controller/ProjectsController.php
+namespace App\Controller;
 
-#[Route('/projects/{id}/rename', name: 'project_rename', methods: ['POST'])]
-#[IsGranted('PROJECT_EDIT', 'project')]
-public function rename(Project $project, #[MapRequestPayload] RenameProject $input): RedirectResponse
+use App\Dto\ProjectView;
+use App\Dto\RenameProject;
+use App\Entity\Project;
+use Basteau\Liaison\Liaison;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+
+#[Route(defaults: ['_liaison' => true])]
+final class ProjectsController extends AbstractController
+{
+    #[Route('/projects/{id}', name: 'project_show', methods: ['GET'])]
+    #[IsGranted('PROJECT_VIEW', 'project')]
+    public function show(Project $project, Liaison $liaison): Response
+    {
+        return $liaison->render('Projects/Show', [
+            'project' => new ProjectView($project->getId(), $project->getName()),
+            'can' => ['rename' => $this->isGranted('PROJECT_EDIT', $project)],
+        ]);
+    }
+
+    #[Route('/projects/{id}/rename', name: 'project_rename', methods: ['POST'])]
+    #[IsGranted('PROJECT_EDIT', 'project')]
+    public function rename(
+        Project $project,
+        #[MapRequestPayload] RenameProject $input,
+        EntityManagerInterface $entities,
+    ): RedirectResponse {
+        $project->setName($input->name);
+        $entities->flush();
+
+        return $this->redirectToRoute('project_show', ['id' => $project->getId()]);
+    }
+}
 ```
 
-The page gets `can: { rename: boolean }` in its `Props`, so `v-if="can.rename"` is typed. The prop only decides what to show; the attribute protects the action, also for [live validation](#live-validation-requests).
+In the page, `v-if="can.rename"` only decides what to show. The attribute protects the action.
+
+## Sign out
+
+Every app with a login needs these steps. Inertia keeps page props in the browser's history. Without steps 1 and 2, the next person who signs in on the same tab can press Back and read them.
+
+1. Encrypt the history. The browser supports this only on HTTPS and localhost. If the file already has a `liaison:` key, add the option under it:
+
+   ```yaml
+   # config/packages/liaison.yaml
+   liaison:
+     encrypt_history: true
+   ```
+
+2. Delete the key when the login page opens. Add this line to the `<head>` of your twig login page:
+
+   ```html
+   <script>sessionStorage.clear()</script>
+   ```
+
+   It also clears everything else that your app keeps in this tab's `sessionStorage`. If your content security policy blocks inline scripts, load the line from a file.
+
+3. Let symfony's logout end on the login page. `login` is the name of its route:
+
+   ```yaml
+   # config/packages/security.yaml
+   security:
+     firewalls:
+       main:
+         logout:
+           target: login
+           enable_csrf: true
+
+   framework:
+     csrf_protection:
+       stateless_token_ids: [logout]
+   ```
+
+   With a stateless token, signing out also works after the session has expired.
+
+4. Share the logout URL with every page:
+
+   ```php
+   // src/SignOutProps.php
+   namespace App;
+
+   use Basteau\Liaison\SharedProps;
+   use Symfony\Bundle\SecurityBundle\Security;
+   use Symfony\Component\DependencyInjection\Attribute\Autowire;
+   use Symfony\Component\HttpFoundation\Request;
+   use Symfony\Component\Security\Http\Logout\LogoutUrlGenerator;
+
+   final readonly class SignOutProps implements SharedProps
+   {
+       public function __construct(
+           private Security $security,
+           #[Autowire(service: 'security.logout_url_generator')]
+           private LogoutUrlGenerator $urls,
+       ) {}
+
+       public function share(Request $request): array
+       {
+           return [
+               'signOutUrl' => fn(): ?string => $this->security->getUser() ? $this->urls->getLogoutPath() : null,
+           ];
+       }
+   }
+   ```
+
+5. Add a plain link to your [layout](pages.md#add-a-layout). Don't use inertia's `Link`, because signing out must load a new document:
+
+   ```vue
+   <!-- frontend/components/SignOut.vue -->
+   <script setup lang="ts">
+   import { usePage } from '@inertiajs/vue3'
+
+   const page = usePage()
+   </script>
+
+   <template>
+     <a v-if="page.props.signOutUrl" :href="page.props.signOutUrl">Sign out</a>
+   </template>
+   ```
+
+This is symfony's own logout, so `delete_cookies`, `clear_site_data` and your logout listeners work.
+
+If users can change without opening this login page, for example with single sign-on, run the line from step 2 on another page that always opens in between.
+
+## Clear state when the user changes
+
+Read this section if your app keeps user data outside page props, or shows sensitive data. The steps in [Sign out](#sign-out) protect only inertia's history in one tab.
+
+- **Other tabs.** They keep their screen and history until someone closes them.
+- **Browser storage.** The login page is a new document, so stores and query caches in memory are gone. `localStorage`, IndexedDB and service worker caches stay. Stop saving to them first, and then delete the stored data and any queued writes. Otherwise the app can write old data back.
+- **Back/forward cache.** The browser can restore a whole page without a request, even with `no-store`. Inertia then reloads the page if its history was encrypted, but the old screen can show until the server answers. Hide sensitive content on `pagehide` until the server confirms the session.
+- **Server rendering.** Create stores and query clients in the `withApp` option of `createInertiaApp()`, which runs for each render. Never keep user data in module scope, because the [renderer](server-rendering.md) shares it between users.
+
+## Handle an expired session
+
+Do the steps in [Sign out](#sign-out) first. Links and forms then need no extra code, because the next one opens the login page. Keep the login route without `_liaison`, so that it loads as a new document.
+
+Text that the visitor typed is lost when the login page opens, but a [live validation request](#live-validation-requests) fails without a message and leaves the page and its text in place.
+
+Failed [JSON requests](json-requests.md) also leave the page open. If your app sends them, open the login page yourself:
+
+1. Return `401` for JSON instead of a redirect:
+
+   ```php
+   // src/Security/LoginEntryPoint.php
+   namespace App\Security;
+
+   use Symfony\Component\HttpFoundation\JsonResponse;
+   use Symfony\Component\HttpFoundation\RedirectResponse;
+   use Symfony\Component\HttpFoundation\Request;
+   use Symfony\Component\HttpFoundation\Response;
+   use Symfony\Component\Security\Core\Exception\AuthenticationException;
+   use Symfony\Component\Security\Http\EntryPoint\AuthenticationEntryPointInterface;
+
+   final class LoginEntryPoint implements AuthenticationEntryPointInterface
+   {
+       public function start(Request $request, ?AuthenticationException $authException = null): Response
+       {
+           return $request->getRequestFormat() === 'json'
+               ? new JsonResponse(null, 401)
+               : new RedirectResponse($request->getBaseUrl() . '/login');
+       }
+   }
+   ```
+
+   Set `entry_point: App\Security\LoginEntryPoint` on the firewall in `config/packages/security.yaml`.
+
+2. Add this to `frontend/app.ts`. Include the base path in the URL if your app has one:
+
+   ```ts
+   import { http, HttpResponseError } from '@inertiajs/core'
+
+   http.onError((error) => {
+     if (error instanceof HttpResponseError && error.response.status === 401) {
+       window.location.assign('/login')
+     }
+   })
+   ```
+
+Don't resend a failed write automatically, not even after a new login. It may have been saved.
+
+## Live validation requests
+
+Read this section if a form [validates before submit](forms.md#validate-before-submit). That request goes to the action's URL with `Precognition: true` and without a CSRF token. If the action maps a DTO or upload, liaison validates the input and doesn't run the action:
+
+- A request from another origin gets a `403`. A proxy that removes `Sec-Fetch-Site`, `Origin` and `Referer` breaks live validation, even if you use session tokens.
+- The firewall and attributes such as `#[IsGranted]` apply. A check inside the action doesn't run, so without an attribute, users who may not submit can still see validation messages.
+- A constraint such as `UniqueEntity` reveals whether a value exists. Rate-limit public forms where that matters.
 
 ## Choose a CSRF strategy
 
-Liaison checks every write to a `_liaison` route before your controller runs, and the client sends what the check needs. Both strategies come from Symfony:
+Most apps can skip this section and keep the default. With both strategies, liaison sends the content of the page's `liaison-csrf` meta tag as `X-CSRF-Token`.
 
 | Strategy | Accepts a write when | Use it when |
 | --- | --- | --- |
-| Stateless (default) | `Sec-Fetch-Site` is `same-origin`. Browsers that don't send it need an `Origin` or `Referer` that matches the app. | In most apps. Behind a proxy, configure [trusted proxies](deployment.md#build-and-deploy) so that the `Origin` check knows the public URL. |
+| Stateless (default) | The request has that header, and `Sec-Fetch-Site` is `same-origin`. Without `Sec-Fetch-Site`, `Origin` or `Referer` must match the app. | You have no reason to change it. |
 | Session token | `X-CSRF-Token` holds the token from the user's session. | Your policy requires tokens, or a proxy removes or changes the origin headers. |
 
-For session tokens, choose a token ID and keep it out of `framework.csrf_protection.stateless_token_ids`:
+For session tokens, choose a token ID that isn't in `framework.csrf_protection.stateless_token_ids`:
 
 ```yaml
 # config/packages/liaison.yaml
@@ -53,58 +240,14 @@ liaison:
   csrf_id: liaison_form
 ```
 
-The page reads its token once, when the document loads. Signing out, or signing in as another user, ends that token, so writes from a tab that was already open get a `403` until it reloads. The stateless check doesn't have this limit. Redirect validation needs a session with either strategy.
+Session tokens change two things:
 
-When you move a Twig form, remove its `_token` field and the controller's `isCsrfTokenValid()` call or `#[IsCsrfTokenValid]` attribute. Liaison doesn't send `_token`, so they would reject every write. Keep them on routes without `_liaison`.
+- After a sign-out or a new sign-in, writes from tabs that were already open get a `403` until they reload.
+- Protect routes with `access_control`, not only with attributes. Attributes run after the CSRF check, so an expired session gets a `403` instead of the login page.
 
-## Live validation requests
+When you move a twig form to liaison, [remove its `_token` check](existing-projects.md#move-a-twig-page).
 
-[Live validation](guide.md#validate-before-submit) posts the draft to the action's URL with the header `Precognition: true`. Inertia's client can't add the CSRF token to that request, so Liaison handles it separately:
+## Next steps
 
-- It answers only requests from the app's own origin and refuses others with `403`. This holds for both CSRF strategies. If a proxy removes `Sec-Fetch-Site`, `Origin` and `Referer`, live validation gets a `403` while a submit with a session token still works.
-- It replaces the action, so nothing is saved. The submit that follows still needs its own CSRF check.
-- Your firewall and access attributes on the action, such as `#[IsGranted]`, apply as usual. A check inside the action doesn't run, so without an attribute a visitor who may not submit can still see validation messages.
-
-Constraints run more often than with a submit. A constraint such as `UniqueEntity` tells the visitor whether a value exists, as a submit does. Limit the rate of public forms where that matters.
-
-## Choose the response by request type
-
-The fixture's [entry point](../fixtures/app/src/Security/LoginEntryPoint.php) uses the route's JSON format, not the request body. A redirecting form can send JSON too.
-
-| Situation | Server response | Application behavior |
-| --- | --- | --- |
-| Unauthenticated document | Redirect to the Twig login route | Submit Symfony's CSRF-protected login form and load a new document. |
-| Expired Inertia visit or redirecting write | The redirect reaches a non-Liaison login GET. Liaison returns `409` with `X-Inertia-Location`. | Handle Inertia's `location` event for that login URL and leave the current app. Do not resubmit the write. |
-| Expired protected JSON read or write | `401` JSON, not a redirect to HTML | The fixture marks these responses with `X-Session-Required: true`. Its mounted layout handles same-origin marked failures once, even when requests overlap. |
-| Missing editor permission | `403` with the fixture's `X-Project-Denial: permission` | Explain the denial. Keep the draft and the current identity. |
-| Missing or invalid CSRF marker | Unmarked `403` before controller execution | Keep the draft. Do not infer permission denial or expiry from status alone. Check the document's CSRF meta tag, request headers, origin and proxy configuration. |
-
-`X-Session-Required` and `X-Project-Denial` are application conventions, not Liaison requirements. Never display server exception bodies or parse error text to classify a denial. For other `403` responses, show a generic failure.
-
-Do not automatically retry failed writes, including after login, a timeout or a CSRF refresh. A lost response does not prove that nothing changed. Reconcile with the server first and let the user decide whether to submit again. Disable automatic retries of authentication failures in your query library.
-
-Use inertia's `onHttpException` callback for an unexpected HTTP response. The [editor](../fixtures/app/frontend/components/ProjectEditor.vue) checks both the status and the application header before showing a permission denial. Field validation follows the normal `errors` path instead.
-
-## Invalidate history before leaving
-
-```yaml
-# config/packages/liaison.yaml
-liaison:
-  encrypt_history: true
-```
-
-This defaults to `false`. When enabled, Liaison sets Inertia's `encryptHistory` flag on the initial page and subsequent pages, including partial responses. Inertia needs Web Crypto in a secure context (HTTPS or local development) and usable session storage. The flag protects Inertia history state, not URLs, HTML, network responses, live JavaScript memory or application storage. Do not put secrets in props.
-
-The fixture posts a CSRF-protected JSON command to `/sign-out`. Symfony logs out the user and the command returns `204`. Only after confirmation does the [layout](../fixtures/app/frontend/layouts/AppLayout.vue) call `router.clearHistory()`, clear its TanStack Query client and use `window.location.replace()` to open the local login page. A failed logout is not confirmation. An explicit session-expired signal independently takes the same exit.
-
-Use a trusted destination, not a redirect URL supplied by a failed request. Login starts a new app rather than reusing a persistent layout. Use the same full-document boundary for account or tenant switches.
-
-`router.clearHistory()` discards the current tab's Inertia history key. It does not delete browser history. Back to an old encrypted entry requires fresh data instead of restoring the old props. It cannot invalidate entries that were stored unencrypted.
-
-## State your app owns
-
-- Query clients, Pinia stores, remembered drafts, optimistic updates and offline queues belong to the app. Stop polling, cancel pending reads, ignore late results from the old identity and clear private state before leaving. Cancellation is not rollback. Do not carry queued mutations into another account.
-- A URL alone cannot identify the signed-in user. Use a separate cache per identity or partition by user and tenant. Stop persistence before purging stored snapshots and queued writes; otherwise an old client can write them back. Include service workers, IndexedDB and browser storage in that policy. A full reload alone does not clear them.
-- Create stores and query clients per app, for example in the `withApp` option of `createInertiaApp()`, which also runs for each SSR render. Never keep user data, a login redirect guard or a query client in server module scope. Keep personalized responses out of shared caches.
-- The browser's back/forward cache (BFCache) can restore an entire document without requesting it again. `private, no-store` and encrypted history are not a guarantee against a stale screen. For sensitive pages, conceal private content before suspension and revalidate on a persisted `pageshow` before revealing it.
-- Cookies can change across tabs while memory and history keys remain tab-local. Clearing one tab cannot erase another tab's state. If needed, notify other tabs of identity changes, clear each tab separately and recheck the server on resume. Never rely on broadcasts for authorization.
+- [Test a form](testing.md#test-a-form), when you want to prove that a user without permission can't save.
+- [Run behind a proxy](deployment.md#run-behind-a-proxy), before you put the app behind a proxy or load balancer.

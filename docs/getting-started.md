@@ -1,135 +1,217 @@
 # Getting started
 
-These steps assume a Symfony `^7.4` or `^8.2` app with attribute routes, PHP `^8.4.1`, Composer 2, Node.js `^24.15.0` or `>=26`, and a patched pnpm 12 (`12.10.0` or newer). Run commands from the Symfony project root.
+In this tutorial you install liaison and open a page built with vue, react or svelte. Then you see the type check catch a renamed prop.
+
+You need:
+
+- a symfony `^7.4` or `^8.2` app with PHP `^8.4.1` and composer 2
+- node.js `^24.15.0` or `>=26`
+- pnpm `12.10.0` or newer
+
+Run every command from the symfony project root. If your app already has twig pages, a `frontend/` directory, or a vite or webpack encore build, read the start of [existing projects](existing-projects.md) first.
 
 ## Install the bundle
 
-Give Composer read access to the private repository. Create a [fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new) with read-only access to the repository's contents, and store it outside the project:
+1. The repository is private, so composer needs a token. Create a [fine-grained github token](https://github.com/settings/personal-access-tokens/new) with read-only access to the contents of `basteau/symfony-liaison`. Store it outside the project:
 
-```sh
-composer config --global github-oauth.github.com <token>
-```
+   ```sh
+   composer config --global github-oauth.github.com <token>
+   ```
 
-In CI, pass the token in a masked `COMPOSER_AUTH` secret: `{"github-oauth": {"github.com": "<token>"}}`. Then install the package:
+2. Install the bundle, and phpstan, which reads the types from your PHP code:
 
-```sh
-composer config repositories.liaison vcs https://github.com/basteau/symfony-liaison
-composer require basteau/symfony-liaison
-composer require --dev 'phpstan/phpstan:^2.4.1'
-```
+   ```sh
+   composer config repositories.liaison vcs https://github.com/basteau/symfony-liaison
+   composer require basteau/symfony-liaison
+   composer require --dev 'phpstan/phpstan:^2.4.1'
+   ```
 
-Commit `composer.lock` to pin the exact revision. Deploy with `composer install`, not `composer update`. Review changes to the locked revision before rolling them out.
+3. Check that `config/bundles.php` contains `LiaisonBundle`. Symfony flex adds it. Without flex, [register the bundles yourself](#without-symfony-flex).
 
-If Flex didn't register Liaison, add this entry to the array in `config/bundles.php`:
-
-```php
-Basteau\Liaison\LiaisonBundle::class => ['all' => true],
-```
-
-Check that TwigBundle and Symfony's serializer, property info and validation are enabled. Enable sessions for redirect forms. You don't need to register a UX bundle or run a UX export command.
-
-Flex also runs the recipes of two dependencies, `symfony/ux-router` and `symfony/ux-translator`. Liaison doesn't use the files they add. If your app doesn't use them either, delete `assets/router.js`, `assets/translator.js`, `config/packages/ux_router.yaml` and `config/packages/ux_translator.yaml`, and remove both bundles from `config/bundles.php`. If your app doesn't use Symfony translations, also delete the `config/packages/translation.yaml` and `translations/` that Flex added.
-
-If your project root has a `package.json`, Flex also adds `@symfony/ux-router`, `@symfony/ux-translator` and `intl-messageformat` to it. Composer updates restore these entries if you remove them. Keep them, run your package manager in the root and commit the updated lockfile. In CI, run `composer install` before the root install, because two of the entries point into `vendor/`.
+Flex also adds [a few files that liaison doesn't use](#remove-unused-flex-files). You can remove them later.
 
 ## Create the frontend
 
-The defaults use `frontend/` for source and `public/liaison/` for assets. [Choose other roots](existing-projects.md#project-layout) before installing if those paths are taken. To keep one existing root vite build, [integrate the plugin manually](existing-projects.md#existing-vite-projects) instead of running the installer. A new page doesn't use your Twig layout, so [import the styles it needs](existing-projects.md#shared-styles).
+1. Create the frontend. Replace `vue` with `react` or `svelte` if you prefer:
 
-Choose `vue`, `react` or `svelte`. The installer asks when you leave it out.
+   ```sh
+   php bin/console liaison:install vue
+   ```
 
-```sh
-php bin/console liaison:install vue
-pnpm --dir frontend install
-```
+   The command lists the files it creates in `frontend/`. One of them is an example page, `pages/About.vue`, `About.tsx` or `About.svelte`.
 
-The installer creates missing files, including entrypoints, build configuration and an example `About` page. It preserves existing files and prints proposed differences. Review and merge them, especially `package.json` and the Vite config. It doesn't add routes or change Symfony configuration. In a pnpm workspace, include the frontend in the workspace before installing dependencies.
+2. Install the frontend's dependencies. If your project is a pnpm workspace, [decide about the lockfile](#in-a-pnpm-workspace) first:
+
+   ```sh
+   pnpm --dir frontend install
+   ```
+
+3. Add the build output to your `.gitignore`:
+
+   ```gitignore
+   /public/liaison/
+   ```
 
 ## Connect a route to a page
 
-Create `src/Controller/LiaisonDemoController.php`:
+1. Create `src/Controller/LiaisonDemoController.php`. `render('About')` opens the example page, and the `_liaison` default marks the route as one that liaison handles:
 
-```php
-<?php
+   ```php
+   <?php
 
-namespace App\Controller;
+   namespace App\Controller;
 
-use Basteau\Liaison\Liaison;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+   use Basteau\Liaison\Liaison;
+   use Symfony\Component\HttpFoundation\Response;
+   use Symfony\Component\Routing\Attribute\Route;
 
-final class LiaisonDemoController
-{
-    #[Route('/liaison-demo', name: 'liaison_demo', methods: ['GET'], defaults: ['_liaison' => true])]
-    public function __invoke(Liaison $liaison): Response
-    {
-        return $liaison->render('About', ['name' => 'Ada']);
-    }
-}
-```
+   final class LiaisonDemoController
+   {
+       #[Route('/liaison-demo', name: 'liaison_demo', methods: ['GET'], defaults: ['_liaison' => true])]
+       public function __invoke(Liaison $liaison): Response
+       {
+           return $liaison->render('About');
+       }
+   }
+   ```
 
-Replace the example page for your framework. In `frontend/pages/About.vue`:
+2. Build the frontend:
 
-```vue
-<script setup lang="ts">
-import { Head } from '@inertiajs/vue3'
-import type { Props } from '#liaison/pages/About'
+   ```sh
+   pnpm --dir frontend run build
+   ```
 
-defineProps<Props>()
-</script>
+   The build generates types from your PHP code, checks the frontend against them and writes the assets to `public/liaison/`.
 
-<template>
-  <Head title="About" />
-  <h1>Hello, {{ name }}!</h1>
-</template>
-```
+3. In a second terminal, start a web server. If your app already runs, skip this step and use its address below:
 
-In `frontend/pages/About.tsx`:
+   ```sh
+   php -S 127.0.0.1:8000 -t public
+   ```
 
-```tsx
-import { Head } from '@inertiajs/react'
-import type { Props } from '#liaison/pages/About'
+4. Open <http://127.0.0.1:8000/liaison-demo>. You see **Symfony and Vue are connected.**, or the same sentence with your framework's name.
 
-export default function About({ name }: Props) {
-  return (
-    <>
-      <Head title="About" />
-      <h1>Hello, {name}!</h1>
-    </>
-  )
-}
-```
+## Send a prop and rename it
 
-In `frontend/pages/About.svelte`:
+1. In the controller, send a prop to the page:
 
-```svelte
-<script lang="ts">
-  import type { Props } from '#liaison/pages/About'
+   ```php
+   return $liaison->render('About', ['name' => 'Ada']);
+   ```
 
-  const { name }: Props = $props()
-</script>
+2. Replace the example page with one that shows the prop. `Props` is the type that liaison generates from the `render()` call.
 
-<svelte:head><title>About</title></svelte:head>
-<h1>Hello, {name}!</h1>
-```
+   Vue, in `frontend/pages/About.vue`:
 
-```sh
-pnpm --dir frontend run build
-php -S 127.0.0.1:8000 -t public
-```
+   ```vue
+   <script setup lang="ts">
+   import type { Props } from '#liaison/pages/About'
 
-Open [the Symfony URL](http://127.0.0.1:8000/liaison-demo). Expect **Hello, Ada!** The build runs `php bin/console liaison:generate`, then the type checker for your framework (`vue-tsc`, `tsc` or `svelte-check`), then Vite. The type check also compares each page component with what Symfony renders. If a page expects a prop that `render()` never sends, the error appears in `generated/pages.check.ts` on the line of that page.
+   defineProps<Props>()
+   </script>
+
+   <template>
+     <h1>Hello, {{ name }}!</h1>
+   </template>
+   ```
+
+   React, in `frontend/pages/About.tsx`:
+
+   ```tsx
+   import type { Props } from '#liaison/pages/About'
+
+   export default function About({ name }: Props) {
+     return <h1>Hello, {name}!</h1>
+   }
+   ```
+
+   Svelte, in `frontend/pages/About.svelte`:
+
+   ```svelte
+   <script lang="ts">
+     import type { Props } from '#liaison/pages/About'
+
+     const { name }: Props = $props()
+   </script>
+
+   <h1>Hello, {name}!</h1>
+   ```
+
+3. Run `pnpm --dir frontend run build` again and refresh the browser. You see **Hello, Ada!**
+
+4. In the controller, rename the prop but leave the page as it is:
+
+   ```php
+   return $liaison->render('About', ['firstName' => 'Ada']);
+   ```
+
+5. Generate the types again and check the frontend:
+
+   ```sh
+   pnpm --dir frontend run typecheck
+   ```
+
+   The command fails. It names your page and the old prop: `Property 'name' does not exist on type`.
+
+6. Change `name` to `firstName` in the page and run the command again. It passes.
 
 ## Daily workflow
 
-Keep Symfony running. In another terminal run `pnpm --dir frontend run dev` and refresh the Symfony URL. Vite starts after generation and watches for contract changes. To choose a port, add `--port 5180` without an extra `--` before it. To see each request's props and route in the browser, use the [Inertia devtools](guide.md#inspect-requests). Run `pnpm --dir frontend run typecheck` to regenerate and check without bundling. Rebuild when switching back to static assets.
+While you work, run the vite server instead of a build. Keep symfony running, and start vite in another terminal:
 
-Use your editor's "go to definition" to move from the frontend to PHP. An endpoint opens its action, `project.name` opens the DTO property, and `Props` opens the `render()` call.
+```sh
+pnpm --dir frontend run dev
+```
 
-If a contract fails, `php bin/console liaison:generate` exits nonzero and keeps the last successful output. Fix the reported source and rerun the command. A running vite server retries on save. Use the same build script in CI so old files cannot mask a broken export. After deployment, run `APP_ENV=prod php bin/console liaison:doctor` to check the client manifest and any globally enabled renderer.
+Refresh the symfony URL, not the URL that vite prints. From then on:
 
-Commit the app source, configuration and lockfiles. Ignore `/public/liaison/` and the frontend's `generated/`, `dist/` and `node_modules/`. Never edit generated files.
+- **You save a page.** The browser shows the change without a reload.
+- **You save PHP code.** Vite generates the types again. Refresh the browser to see new data. If generation fails, the browser and the terminal show the reason.
+- **You want to check types.** Run `pnpm --dir frontend run typecheck`. Vite doesn't check them.
+- **You want to find the PHP source.** Use "go to definition" in your editor. `Props` opens the `render()` call.
+- **You stop vite.** Run `pnpm --dir frontend run build`. Until then, pages stay empty.
 
-Once you have a page of your own, delete the example `About` page and the demo controller.
+To use another port, add `--port 5180` to the command. Vite ignores the port if you put an extra `--` before it.
 
-Next: [add a form](guide.md), [deploy](deployment.md#build-and-deploy) or [troubleshoot](troubleshooting.md).
+Commit `frontend/` with its lockfile. Don't edit files in `generated/`.
+
+Delete `LiaisonDemoController.php` and the `About` page when you have a page of your own.
+
+## If your setup differs
+
+### Remove unused flex files
+
+Liaison needs `symfony/ux-router` and `symfony/ux-translator`, but not the files that flex adds for them. If your app doesn't use them either:
+
+1. Delete `assets/router.js`, `assets/translator.js`, `config/packages/ux_router.yaml` and `config/packages/ux_translator.yaml`.
+2. Remove `UXRouterBundle` and `UxTranslatorBundle` from `config/bundles.php`.
+3. If git shows `config/packages/translation.yaml` and `translations/` as new, and you don't need translations, delete them too.
+
+If your project root has a `package.json`, flex also adds packages to it. Keep them, because `composer update` adds them again. In CI, run `composer install` before you install them, because two of them point into `vendor/`.
+
+### Without symfony flex
+
+Add these bundles to `config/bundles.php`:
+
+```php
+Symfony\Bundle\TwigBundle\TwigBundle::class => ['all' => true],
+Basteau\Liaison\LiaisonBundle::class => ['all' => true],
+```
+
+### Install in CI
+
+Put the github token in a masked secret named `COMPOSER_AUTH`:
+
+```json
+{"github-oauth": {"github.com": "<token>"}}
+```
+
+### In a pnpm workspace
+
+To share the root lockfile, add `frontend` to `pnpm-workspace.yaml` before you install its dependencies. Otherwise it gets its own lockfile.
+
+## Next steps
+
+- [Pages](pages.md), when you build your first real page.
+- [Forms](forms.md), when a page has to save something.
+- [Documentation index](README.md), when you look for anything else.

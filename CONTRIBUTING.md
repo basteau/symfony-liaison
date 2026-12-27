@@ -1,32 +1,55 @@
 # Contributing
 
-`liaison/` contains the Symfony bundle, PHPStan collectors and templates. `frontend/runtime/` holds the runtime sources, which must not import a UI framework. `frontend/inertia/` gives each adapter's own functions stricter types and adds no behavior. `frontend/vue/`, `frontend/react/` and `frontend/svelte/` are the installer starters. The fixture has a copy of each starter's `Field`, so change both. Edit those sources, not generated output in the consumer fixture (`fixtures/app/`). The fixture serves one Symfony app with three frontends: the default environment uses Vue in `frontend/`, and `APP_ENV=react` and `APP_ENV=svelte` use `react/` and `svelte/`.
+Edit these sources, never generated output:
+
+| Directory | Contents |
+| --- | --- |
+| `liaison/` | Symfony bundle, phpstan collectors and twig templates |
+| `frontend/runtime/` | Runtime sources. They must not import a UI framework. |
+| `frontend/inertia/` | Stricter types for each adapter's own functions, without added behavior |
+| `frontend/vue/`, `frontend/react/`, `frontend/svelte/` | Starters that the installer copies |
+| `fixtures/app/` | Example app and test consumer |
+
+The example app has a copy of each starter's `Field`, so change both. It serves one symfony app with three frontends. The default environment uses vue in `frontend/`. `APP_ENV=react` and `APP_ENV=svelte` use `react/` and `svelte/`.
 
 ## Commit messages
 
 Prefix a conventional commit with one emoji and a space: `✨ feat(forms): bind validation errors to the submitted form`. Use an imperative summary, omit the scope if it adds nothing, and put `!` before the colon for a breaking change.
 
-Use `✨ feat`, `🐛 fix`, `♻️ refactor`, `⚡ perf`, `🧪 test`, `📝 docs`, `🎨 style`, `📦 build`, `👷 ci` or `🔧 chore`. Tools that parse conventional commits should strip the emoji prefix first.
+Use `✨ feat`, `🐛 fix`, `♻️ refactor`, `⚡ perf`, `🧪 test`, `📝 docs`, `🎨 style`, `📦 build`, `👷 ci` or `🔧 chore`.
 
 ## Documentation
 
-Follow [docster](https://github.com/atinux/docster/blob/main/SKILL.md) when you write docs. The rules in this repository win where the two conflict.
+Give each page one [diataxis](https://diataxis.fr) type:
+
+- **Tutorial:** `docs/getting-started.md`
+- **Explanation:** `docs/how-it-works.md`
+- **Reference:** `docs/reference.md` and `docs/troubleshooting.md`
+- **How-to guides:** every other page in `docs/`
+
+List every page in `docs/README.md` with the question it answers. On a page, put the common case first, and end a how-to with its next steps.
+
+Keep each fact on one page and link to it from the others. Check it against the source, and run the examples you change. Describe the current version only.
+
+For style, follow [docster](https://github.com/atinux/docster/blob/main/SKILL.md) and [technical-writing](https://github.com/cursor/plugins/blob/main/pstack/skills/technical-writing/SKILL.md). Write tool names in lowercase in prose, except where a capital starts a sentence. The rules in this repository win where they conflict.
+
+The composer package contains `docs/` and the example app, but not `CONTRIBUTING.md`, `scripts/` or `tests/`. A test checks that every relative link resolves inside the package.
 
 ## Run the demo
 
-Use PHP 8.5 with Intl, PDO SQLite and ZIP, Composer 2, Node.js 24.15.x or newer on the 24 branch (or 26+), and pnpm 12. See `devenv.nix` for the development environment.
+Use PHP 8.5 with Intl, PDO SQLite and ZIP, composer 2, node.js 24.15.x or newer on the 24 branch (or 26+), and pnpm 12. See `devenv.nix` for the development environment.
 
-Run `pnpm run setup` from the repository root after cloning or when lockfiles change. It installs the workspace dependencies and both composer projects. You can run focused tests immediately.
+Run `pnpm run setup` from the repository root after cloning or when lockfiles change. It installs the workspace dependencies and both composer projects.
 
-Run `pnpm run serve` and `pnpm run dev` in separate terminals for hot reload. For static assets, run `pnpm run build && pnpm run serve` instead.
+Run `pnpm run serve` and `pnpm run dev` in separate terminals for hot reload.
 
-Open [the demo login](http://127.0.0.1:8000/login) and check that the projects page loads. Use `alice` to edit or `viewer` to read; the demo password is `demo`.
+Open [the demo login](http://127.0.0.1:8000/login) and check that the projects page loads. Use `alice` to edit or `viewer` to read. The demo password is `demo`.
 
 ## Check changes
 
-Run `pnpm run lint` while editing and `pnpm run check` before pushing. The full check runs formatting and static checks first, builds all three frontends once, then runs the PHP and frontend suites in parallel. Use `pnpm run fix` to apply formatting and frontend fixes.
+Run `pnpm run lint` while you edit and `pnpm run check` before you push. The check lints, builds all three frontends and runs the PHP and frontend tests. `pnpm run fix` applies formatting and automatic fixes.
 
-For a shorter loop, run just the affected tests. Omit the filter or filename to run the whole suite.
+To run only the affected tests, pass a filter:
 
 ```sh
 pnpm run test:php --filter WireTypesTest
@@ -34,12 +57,17 @@ pnpm run test:http --filter CsrfTest
 pnpm run test:frontend translations.test.ts
 ```
 
-PHPUnit runs previous failures first and rejects filters that match no tests. To stop at the first failure, append `--stop-on-failure` for PHP or `--bail=1` for Vitest. Frontend tests use the current generated files: use `pnpm run check:frontend` to rebuild and typecheck all three frontends after changing contracts or runtime sources. `pnpm run check:php` needs no frontend build. For detailed diagnostics run `vendor/bin/mago lint` or `vendor/bin/mago analyze` directly.
+Frontend tests use the files that were generated last. After you change contracts or runtime sources, run `pnpm run check:frontend`. `pnpm run check:php` needs no frontend build.
 
-For browser journeys, install Chromium once with `pnpm --dir fixtures/app exec playwright install --only-shell chromium`, then run `pnpm run test:browser`. Use disposable fixture data, never a shared application database.
+Some changes need more:
 
-Before release, run `pnpm run release:check` for the workspace, browser journeys and fresh Symfony 7.4 and 8.2 consumers in all three frameworks. `pnpm run test:copy 8.2 web react` runs one of them. Then run the [generation benchmark](scripts/benchmark.md) on an idle Linux machine.
+- **Browser behavior:** install chromium once with `pnpm --dir fixtures/app exec playwright install --only-shell chromium`, then run `pnpm run test:browser`. Use disposable data, never a shared database.
+- **Generator:** test the emitted imports and page components in each framework, including examples that must fail the type check.
+- **Installer:** check a fresh app, an app that already has a frontend, and a second install.
 
-If the release changes the docs or the installer, also give the [README prompt](README.md#add-it-with-a-coding-agent) to an agent in a fresh Symfony app. Then check the page and its form in a browser.
+## Release
 
-For generator changes, test actual emitted imports and page components in each framework, including examples that should fail type checking. For installer changes, check a fresh consumer and an existing frontend, including a second install. Keep the [setup steps](docs/getting-started.md) and [changelog](CHANGELOG.md) current.
+1. Run `pnpm run release:check`. It runs the full check, the browser tests and fresh installs on symfony 7.4 and 8.2 in all three frameworks.
+2. Run the [generation benchmark](scripts/benchmark.md) with `--enforce-gates` on an idle linux machine.
+3. If the docs or the installer changed, give the [README prompt](README.md#add-it-with-a-coding-agent) to an agent in a fresh symfony app. Check the page and its form in a browser.
+4. Update the [changelog](CHANGELOG.md), push, and wait for CI before you tag.
