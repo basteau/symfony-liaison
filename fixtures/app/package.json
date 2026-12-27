@@ -16,6 +16,7 @@
     "build:svelte": "APP_ENV=svelte pnpm run generate && vite build svelte",
     "build:ssr": "vite build --ssr frontend/ssr.ts --outDir var/ssr && vite build react --ssr ssr.ts && vite build svelte --ssr ssr.ts",
     "ssr": "node var/ssr/ssr.js",
+    "typecheck:vue": "pnpm run generate && vue-tsc --noEmit",
     "typecheck": "vue-tsc --noEmit && tsc -p tsconfig.tests.json && tsc -p react && svelte-check --tsconfig ./tsconfig.json --workspace svelte",
     "test:browser": "pnpm run build:ssr && php bin/console cache:clear --env=browser --no-debug && vitest run --dir tests/browser"
   },

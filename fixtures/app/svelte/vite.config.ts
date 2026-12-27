@@ -25,7 +25,10 @@ export default defineConfig(({ isSsrBuild }) => ({
           }),
         ]),
     svelte(),
-    liaison({ projectDir: ".." }),
+    liaison({
+      projectDir: "..",
+      command: [process.execPath, "--run", "generate"],
+    }),
   ],
   ...(!isSsrBuild && { input: { liaison: `${import.meta.dirname}/app.ts` } }),
 }));

@@ -18,7 +18,12 @@ export default defineConfig(({ isSsrBuild, mode }) => ({
       : [
           symfony({ outputPath: "public/liaison", publicPath }),
           vue(),
-          liaison({ projectDir: ".", generatedDir: "frontend/generated" }),
+          liaison({
+            projectDir: ".",
+            generatedDir: "frontend/generated",
+            // The other two frontends may not be generated yet.
+            command: [process.execPath, "--run", "typecheck:vue"],
+          }),
           verifyGraph,
         ],
   ...(!isSsrBuild && { input: { liaison: "./frontend/app.ts" } }),

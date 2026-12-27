@@ -16,6 +16,9 @@ export const ssrDefine = (entrypoints: string) => ({
 
 const normalizePath = (file: string) => file.replaceAll("\\", "/");
 
+const inside = (file: string, directory: string) =>
+  file === directory || file.startsWith(`${directory}/`);
+
 // Structural types deliberately avoid resolving Vite from the Composer vendor
 // directory, both when loading this file and when the host runs vue-tsc.
 interface LiaisonServer {
@@ -42,33 +45,52 @@ interface LiaisonServer {
   };
 }
 
+// Files and directories, relative to the Symfony project, that can change the generated types.
+const sources = [
+  "src",
+  "frontend/pages",
+  "config",
+  "templates",
+  "translations",
+  "modules",
+  "composer.json",
+  "composer.lock",
+  "phpstan.neon",
+  "phpstan.neon.dist",
+  "bin/console",
+  "vendor/basteau/symfony-liaison",
+];
+
+/** What to show in the browser when the command fails. */
+const explain = ({ stdout = "", stderr, message }: ExecFileException) => {
+  // The type check only runs, and prints, after this line of liaison:generate.
+  const [, types] = stdout.split(/^Generated Liaison contracts.*\n/mu);
+
+  if (types === undefined) {
+    return `Liaison could not generate the TypeScript files.\n${stderr || message}`;
+  }
+
+  const lines = types.trim().split("\n");
+  const more = lines.length > 12 ? "\n…" : "";
+
+  return `The type check failed.\n${lines.slice(0, 12).join("\n")}${more}`;
+};
+
 interface WatchOptions {
   projectDir?: string;
-  /** Project-relative roots or single-segment globs. Include custom Twig roots here. */
+  /** More project-relative roots or single-segment globs, such as custom Twig roots. */
   watch?: string[];
   /** Relative to the Vite root. Never watch the generation output itself. */
   generatedDir?: string;
+  /** Generates the types, and by default also checks them. */
   command?: [string, ...string[]];
 }
 
 export const liaison = ({
   projectDir = "..",
-  watch = [
-    "src",
-    "frontend/pages",
-    "config",
-    "templates",
-    "translations",
-    "modules",
-    "composer.json",
-    "composer.lock",
-    "phpstan.neon",
-    "phpstan.neon.dist",
-    "bin/console",
-    "vendor/basteau/symfony-liaison",
-  ],
+  watch = [],
   generatedDir = "generated",
-  command = [process.execPath, "--run", "generate"],
+  command = [process.execPath, "--run", "typecheck"],
 }: WatchOptions = {}) => {
   let dispose: (() => Promise<void>) | undefined;
 
@@ -108,7 +130,7 @@ export const liaison = ({
       // Chokidar does not expand globs. Watch the stable parent, including modules
       // that do not exist yet, and let generation apply the configured patterns.
       const roots = [
-        ...watch.map((dir) =>
+        ...[...sources, ...watch].map((dir) =>
           normalizePath(
             path.resolve(config.root, projectDir, dir.split("*")[0] || ".")
           ).replace(/\/$/u, "")
@@ -123,6 +145,7 @@ export const liaison = ({
         ].map((file) => normalizePath(path.resolve(config.root, file))),
       ];
 
+      const root = normalizePath(path.resolve(config.root));
       const generated = normalizePath(path.resolve(config.root, generatedDir));
 
       watcher.add(roots);
@@ -161,8 +184,7 @@ export const liaison = ({
           failure = undefined;
         } catch (error) {
           // SAFETY: execFile rejects with output, or only a message for a missing command.
-          const { stderr, message: fallback } = error as ExecFileException;
-          failure = `Liaison could not generate the TypeScript files.\n${stderr || fallback}`;
+          failure = explain(error as ExecFileException);
 
           if (!closed) {
             config.logger.error(failure);
@@ -196,14 +218,15 @@ export const liaison = ({
         const absolute = normalizePath(path.resolve(config.root, file));
 
         if (
-          absolute === generated ||
-          absolute.startsWith(`${generated}/`) ||
+          inside(absolute, generated) ||
           absolute.endsWith("/config/reference.php") ||
           absolute
             .split("/")
             .some((part) => part === "node_modules" || part === ".git") ||
-          !roots.some(
-            (root) => absolute === root || absolute.startsWith(`${root}/`)
+          !(
+            roots.some((source) => inside(absolute, source)) ||
+            // The fix for a failed type check can be in any component.
+            (failure && inside(absolute, root))
           )
         ) {
           return;

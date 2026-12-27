@@ -22,7 +22,10 @@ export default defineConfig(({ isSsrBuild }) => ({
           symfony({ outputPath: `${app}/public/react`, publicPath: "/react/" }),
         ]),
     react(),
-    liaison({ projectDir: ".." }),
+    liaison({
+      projectDir: "..",
+      command: [process.execPath, "--run", "generate"],
+    }),
   ],
   ...(!isSsrBuild && { input: { liaison: `${import.meta.dirname}/app.tsx` } }),
 }));

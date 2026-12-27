@@ -402,4 +402,54 @@ describe("Vite development server", () => {
     );
     await expect(readFile(generated, "utf-8")).resolves.toBe(snapshot);
   }, 15_000);
+
+  it("shows a failed type check until a component fixes it", async ({
+    onTestFinished,
+  }) => {
+    const project = await mkdtemp(path.join(tmpdir(), "liaison-types-"));
+    const root = path.join(project, "frontend");
+    const component = path.join(root, "components/Name.vue");
+    await mkdir(path.dirname(component), { recursive: true });
+    await mkdir(path.join(project, "src"));
+    await writeFile(component, "old");
+
+    const command = `
+      console.log("Generated Liaison contracts in frontend/generated/.");
+      if (require("node:fs").readFileSync("components/Name.vue", "utf-8") === "old") {
+        console.log("components/Name.vue(1,1): error TS2339");
+        console.log("more\\n".repeat(50));
+        process.exit(1);
+      }`;
+
+    const server = await createServer({
+      configFile: false,
+      logLevel: "silent",
+      root,
+      server: { middlewareMode: true, ws: false },
+      plugins: [liaison({ command: [process.execPath, "-e", command] })],
+    });
+
+    onTestFinished(async () => {
+      await server.close();
+      await rm(project, { recursive: true });
+    });
+    const send = vi.spyOn(server.ws, "send");
+    await writeFile(path.join(project, "src/ProjectView.php"), "<?php");
+    await vi.waitFor(
+      () =>
+        expect(send).toHaveBeenCalledWith({
+          type: "error",
+          err: {
+            message: `The type check failed.\ncomponents/Name.vue(1,1): error TS2339\n${"more\n".repeat(11)}…`,
+            stack: "",
+          },
+        }),
+      { timeout: 5000 }
+    );
+    await writeFile(component, "new");
+    await vi.waitFor(
+      () => expect(send).toHaveBeenLastCalledWith({ type: "full-reload" }),
+      { timeout: 5000 }
+    );
+  });
 });
