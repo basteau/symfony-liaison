@@ -34,7 +34,7 @@ final class SelectedType
             foreach ($type->getCallableParametersAcceptors($scope) as $acceptor) {
                 foreach ($acceptor->getParameters() as $parameter) {
                     if (!$parameter->isOptional() && !$parameter->isVariadic()) {
-                        return ['error' => 'a lazy prop cannot require arguments'];
+                        return ['error' => 'is a closure that requires arguments'];
                     }
                 }
                 $returns[] = $acceptor->getReturnType();

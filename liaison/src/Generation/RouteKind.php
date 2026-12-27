@@ -9,6 +9,7 @@ use ReflectionNamedType;
 use ReflectionType;
 use ReflectionUnionType;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -33,7 +34,9 @@ enum RouteKind
             if (self::includes($type, BinaryFileResponse::class) || self::includes($type, StreamedResponse::class)) {
                 return self::Download;
             }
-            return self::includes($type, Response::class) ? self::Page : null;
+            return self::includes($type, Response::class) && !self::includes($type, JsonResponse::class)
+                ? self::Page
+                : null;
         }
 
         return self::includes($type, RedirectResponse::class) ? self::Redirect : null;

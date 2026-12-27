@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Basteau\Liaison\PHPStan;
 
+use Basteau\Liaison\Runtime\Prop;
+use Closure;
 use PHPStan\Analyser\Scope;
 use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\Constant\ConstantFloatType;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\Constant\ConstantStringType;
+use PHPStan\Type\ErrorType;
 use PHPStan\Type\IntersectionType;
+use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
+use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
 use PHPStan\Type\UnionType;
 use PHPStan\Type\VerbosityLevel;
@@ -39,7 +44,20 @@ final class Schema
     public static function of(Type $type, Scope $scope, int $depth = 0): array
     {
         if ($depth > 40 || $type instanceof NeverType) {
-            return ['error' => 'type is never or exceeds the supported nesting depth'];
+            return ['error' => 'never has a value, or is nested too deeply'];
+        }
+        // An ErrorType is also a MixedType.
+        if ($type instanceof ErrorType) {
+            return [
+                'error' => 'has a value that phpstan cannot resolve. Check that its class, method or property exists',
+            ];
+        }
+        if ($type instanceof MixedType) {
+            return ['error' => 'has no known type. Add a PHP type, or PHPDoc such as list<ProjectView>'];
+        }
+        $lazy = new UnionType([new ObjectType(Closure::class), new ObjectType(Prop::class)]);
+        if ($lazy->isSuperTypeOf($type)->yes()) {
+            return ['error' => 'contains a closure or a call such as defer(). Move it to the top level of the props'];
         }
         if ($type instanceof UnionType) {
             return ['union' => array_map(static fn(Type $part): array => self::of(
@@ -68,7 +86,7 @@ final class Schema
         if (count($classes) === 1 && !$type instanceof IntersectionType && !$type->isCallable()->yes()) {
             return ['class' => $classes[0]];
         }
-        return ['error' => "uses unsupported or unknown type '" . $type->describe(VerbosityLevel::precise()) . "'"];
+        return ['error' => "uses the unsupported type '" . $type->describe(VerbosityLevel::precise()) . "'"];
     }
 
     /** @return ?array<string, mixed> */

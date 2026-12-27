@@ -25,16 +25,24 @@ final readonly class PageSources
      * One import per page file, and one type check per page that Symfony renders.
      *
      * @param array<string, string> $contracts
+     * @param array<string, string> $locations Where PHP renders each page.
      * @return array<string, string>
      */
-    public function modules(string $root, array $contracts): array
+    public function modules(string $root, array $contracts, array $locations = []): array
     {
         $found = $this->find($root);
+        $folder = $this->layout->pages[0];
+        $extension = $found ? pathinfo(reset($found), PATHINFO_EXTENSION) : '{vue,tsx,svelte}';
+        $missing = [];
         foreach (array_keys($contracts) as $path) {
             $name = substr($path, 6, -5);
             if (str_starts_with($path, 'pages/') && !isset($found[$name])) {
-                throw new LogicException("Cannot find page '$name'. Check render() and liaison.page_dirs.");
+                $source = $locations[$name] ?? 'liaison.error_page';
+                $missing[] = "$source renders '$name', but $folder/$name.$extension does not exist. Create it, or correct the name.";
             }
+        }
+        if ($missing) {
+            throw new LogicException(implode("\n", $missing));
         }
 
         $pages = $checks = '';

@@ -184,7 +184,7 @@ final class PageContractsTest extends TestCase
         ];
         yield 'unknown value' => [
             'public function show(Liaison $liaison, mixed $value): void { $liaison->render("Show", ["value" => $value]); }',
-            'unsupported or unknown',
+            "prop 'value' has no known type",
         ];
         yield 'dynamic shape' => [
             'public function show(Liaison $liaison, array $props): void { $liaison->render("Show", $props); }',
@@ -200,11 +200,19 @@ final class PageContractsTest extends TestCase
         ];
         yield 'nested closure' => [
             'public function show(Liaison $liaison): void { $liaison->render("Show", ["nested" => ["lazy" => fn(): int => 1]]); }',
-            'unsupported or unknown',
+            "prop 'nested' contains a closure",
+        ];
+        yield 'nested deferred prop' => [
+            'public function show(Liaison $liaison): void { $liaison->render("Show", ["nested" => ["late" => $liaison->defer(fn(): int => 1)]]); }',
+            "prop 'nested' contains a closure or a call such as defer()",
+        ];
+        yield 'every unknown value' => [
+            'public function show(Liaison $liaison, mixed $value): void { $liaison->render("Show", ["first" => $this->missing(), "second" => $value]); }',
+            "prop 'second' has no known type",
         ];
         yield 'undefined method' => [
             'public function show(Liaison $liaison): void { $liaison->render("Show", ["broken" => $this->missing()]); }',
-            'unsupported or unknown',
+            "prop 'broken' has a value that phpstan cannot resolve",
         ];
     }
 
@@ -382,7 +390,7 @@ final class PageContractsTest extends TestCase
         (new InferredType(
             $types,
             new TypeModule('pages/Show.d.ts', 'Props'),
-            'src/Controller.php:9',
+            static fn(string $problem): string => $problem,
         ))->of(InferredValue::from(['class' => UnknownPageOutput::class]));
         self::assertNotEmpty($types->problems);
         self::assertStringContainsString('UnknownPageOutput', implode("\n", $types->problems));

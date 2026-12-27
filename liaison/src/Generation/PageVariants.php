@@ -23,7 +23,6 @@ final readonly class PageVariants
         $variants = [];
         foreach ($rows as $row) {
             $location = $row->location($this->root);
-            $mapper = new InferredType($this->types, $module, $location);
             foreach ($this->variants($row->props, $location) as $shape) {
                 $fields = [];
                 foreach ($shape as $field) {
@@ -33,8 +32,13 @@ final readonly class PageVariants
                             "$location: invalid or reserved prop '$key'. Use named props other than errors and liaison.",
                         );
                     }
+                    $report = function (string $problem) use ($location, $key): string {
+                        $this->types->problems[] = "$location: prop '$key' $problem";
+
+                        return 'never';
+                    };
                     $fields[$key] = [
-                        'type' => $mapper->of($field->value),
+                        'type' => (new InferredType($this->types, $module, $report))->of($field->value),
                         'optional' => $field->optional || InferredType::optional($field->value),
                         'location' => $location,
                     ];

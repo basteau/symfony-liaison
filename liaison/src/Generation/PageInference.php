@@ -31,9 +31,7 @@ final class PageInference
         $root = Path::canonicalize($root);
         $binary = "$root/vendor/bin/phpstan";
         if (!is_file($binary)) {
-            throw new LogicException(
-                'Page inference needs PHPStan. Run composer require --dev phpstan/phpstan:^2.4.1.',
-            );
+            throw new LogicException('Page inference needs PHPStan. Run composer require --dev phpstan/phpstan.');
         }
         $files = $this->files($this->paths($root, $directories), $providers ?? []);
         if (!$files) {

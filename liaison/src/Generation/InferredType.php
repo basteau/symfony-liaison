@@ -4,21 +4,23 @@ declare(strict_types=1);
 
 namespace Basteau\Liaison\Generation;
 
+use Closure;
 use LogicException;
 
 /** @internal Project structural PHPStan types through serializer-aware DTO declarations. */
 final readonly class InferredType
 {
+    /** @param Closure(string): string $report Record a problem and return a placeholder type. */
     public function __construct(
         private TypeScript $types,
         private TypeModule $module,
-        private string $location,
+        private Closure $report,
     ) {}
 
     public function of(InferredValue $type): string
     {
         return match ($type->kind) {
-            'error' => throw new LogicException("$this->location: $type->text."),
+            'error' => ($this->report)("$type->text."),
             'selected' => $this->of($type->item ?? throw new LogicException('Missing selected type.')),
             'union' => self::union(array_map($this->of(...), $type->variants)),
             'literal' => json_encode(
@@ -26,15 +28,10 @@ final readonly class InferredType
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION,
             ),
             'scalar' => $type->text,
-            'class' => (new WireType(
-                $this->types,
-                $this->module,
-                false,
-                fn(string $problem): never => throw new LogicException("$this->location: page prop $problem"),
-            ))->object($type->text),
+            'class' => (new WireType($this->types, $this->module, false, $this->report))->object($type->text),
             'array' => $this->collection($type),
             'shape' => $this->shape($type),
-            default => throw new LogicException("$this->location: unsupported inferred type."),
+            default => throw new LogicException("Unsupported inferred type '$type->kind'."),
         };
     }
 
@@ -45,8 +42,9 @@ final readonly class InferredType
             return "($value)[]";
         }
         $key = $this->of($type->key ?? throw new LogicException('Missing array key type.'));
-        if (!in_array($key, ['string', 'number', 'number | string', 'string | number'], true)) {
-            throw new LogicException("$this->location: unsupported array key type '$key'.");
+        // A key that is never was reported already.
+        if (!in_array($key, ['string', 'number', 'number | string', 'string | number', 'never'], true)) {
+            return ($this->report)("has an unsupported array key type '$key'.");
         }
         return "Record<$key, $value>";
     }

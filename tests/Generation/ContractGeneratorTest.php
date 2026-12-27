@@ -6,10 +6,13 @@ namespace Basteau\Liaison\Tests\Generation;
 
 use Basteau\Liaison\Generation\ContractGenerator;
 use Basteau\Liaison\Generation\Discovery;
+use Basteau\Liaison\Generation\RouteKind;
 use Basteau\Liaison\Liaison;
 use Basteau\Liaison\ProjectLayout;
 use LogicException;
 use PHPUnit\Framework\TestCase;
+use ReflectionFunction;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
@@ -211,6 +214,12 @@ final class ContractGeneratorTest extends TestCase
                 self::assertStringContainsString("Blog::$method ($method)", $error->getMessage());
             }
         }
+    }
+
+    public function testRefusesAJsonResponseThatDeclaresNoFormat(): void
+    {
+        $action = new ReflectionFunction(static fn(): JsonResponse => new JsonResponse());
+        self::assertNull(RouteKind::classify('GET', null, $action));
     }
 
     public function testZeroIsAValidSingleEnumValue(): void

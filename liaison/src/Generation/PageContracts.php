@@ -11,6 +11,8 @@ final class PageContracts
 {
     /** @var array<string, list<string>> Component names by FQCN::method, for endpoint ResponseOf. */
     public array $components = [];
+    /** @var array<string, string> The first render() call by page name. */
+    public array $locations = [];
 
     /**
      * @param list<string> $directories Project-relative PHP roots; defaults to src.
@@ -19,7 +21,7 @@ final class PageContracts
      */
     public function generate(string $root, array $directories, TypeScript $types, ?array $providers = null): array
     {
-        $this->components = [];
+        $this->components = $this->locations = [];
         $data = (new PageInference())->collect($root, $directories, $providers);
         $variants = new PageVariants($types, $root);
         $module = new TypeModule('shared.d.ts', 'SharedProps');
@@ -35,7 +37,8 @@ final class PageContracts
                 throw new LogicException("{$field['location']}: page '$name' collides with shared prop '$key'.");
             }
             array_push($names, ...array_keys($page));
-            $mark = DeclarationMap::mark($rows[0]->location($root));
+            $this->locations[$name] = $rows[0]->location($root);
+            $mark = DeclarationMap::mark($this->locations[$name]);
             $files[$path] = $module->imports() . "export type {$mark}Props = " . PageVariants::shape($page) . "\n";
         }
         if ($types->problems) {

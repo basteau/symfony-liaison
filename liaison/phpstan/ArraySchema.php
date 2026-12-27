@@ -14,7 +14,7 @@ final class ArraySchema
     public static function of(ConstantArrayType $array, Scope $scope, int $depth, bool $top = false): array
     {
         if (!$array->isSealed()) {
-            return ['error' => 'unsealed array shapes have dynamic keys'];
+            return ['error' => 'has an array shape with dynamic keys'];
         }
         $fields = [];
         foreach ($array->getKeyTypes() as $index => $key) {

@@ -56,7 +56,7 @@ final class ContractGenerator
         }
         self::add($files, $contracts);
         $sources = new PageSources($this->layout);
-        self::add($files, $sources->modules($root, $contracts));
+        self::add($files, $sources->modules($root, $contracts, $pages->locations));
         $framework = $sources->framework($root);
         if ($framework !== null && isset($contracts['shared.d.ts'])) {
             $module = (string) file_get_contents(__DIR__ . "/../../../frontend/inertia/$framework.ts");

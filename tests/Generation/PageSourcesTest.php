@@ -30,9 +30,10 @@ final class PageSourcesTest extends TestCase
     /**
      * @param list<string> $files
      * @param list<string> $rendered
+     * @param array<string, string> $locations
      * @return array<string, string>
      */
-    private function modules(array $files, array $rendered = []): array
+    private function modules(array $files, array $rendered = [], array $locations = []): array
     {
         foreach ($files as $file) {
             (new Filesystem())->dumpFile("$this->project/$file", '');
@@ -43,7 +44,7 @@ final class PageSourcesTest extends TestCase
         }
         $layout = new ProjectLayout('ui/web', pages: ['ui/web/pages', 'modules/*/Pages']);
 
-        return (new PageSources($layout))->modules($this->project, $contracts);
+        return (new PageSources($layout))->modules($this->project, $contracts, $locations);
     }
 
     public function testImportsEveryFrameworkAndChecksOnlyRenderedPages(): void
@@ -75,8 +76,16 @@ final class PageSourcesTest extends TestCase
     public function testExplainsAMissingPage(): void
     {
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage("Cannot find page 'Projects/Shw'");
-        $this->modules(['ui/web/pages/Projects/Show.vue'], ['Projects/Shw']);
+        $this->expectExceptionMessage(
+            "src/ShowController.php:9 renders 'Projects/Shw', but ui/web/pages/Projects/Shw.vue does not exist.",
+        );
+        $this->modules(
+            ['ui/web/pages/Projects/Show.vue'],
+            ['Projects/Shw'],
+            [
+                'Projects/Shw' => 'src/ShowController.php:9',
+            ],
+        );
     }
 
     public function testRejectsTwoFilesForOnePage(): void
