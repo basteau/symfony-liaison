@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.12.1 (2026-12-27)
+
+This release fixes a security gap in the documented login setup and rewrites the documentation. The PHP and frontend code don't change.
+
+**If your app has a login, add this line to the `<head>` of your twig login page:**
+
+```html
+<script>sessionStorage.clear()</script>
+```
+
+Without it, the next person who signs in on the same tab after a session expires can press Back and see the previous user's page, even with `encrypt_history: true`. See [sign out](docs/security.md#sign-out).
+
+- Find the page you need in the new [documentation index](docs/README.md). The long guide is now split into [pages](docs/pages.md), [forms](docs/forms.md), [JSON requests](docs/json-requests.md), [translations](docs/translations.md) and [testing](docs/testing.md).
+- Decide whether liaison fits your app, and see how PHP becomes types, in [how it works](docs/how-it-works.md).
+- Sign out with symfony's own logout and a plain link. It also works after the session has expired.
+- Move a page that uses a symfony form type. [Move a twig page](docs/existing-projects.md#move-a-twig-page) lists what a DTO and the `Field` component do differently.
+- Give a textarea its saved value. Without it, the next save empties the field. See [name controls with fields](docs/forms.md#name-controls-with-fields).
+
 ## 0.12.0 (2026-12-26)
 
 This release types forms, flash messages and partial reloads from your PHP code. Import forms and `reload` from `#liaison/inertia` to get their types. Imports from the inertia adapter work as before.
