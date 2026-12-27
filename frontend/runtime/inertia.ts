@@ -101,12 +101,13 @@ export const request = async <C extends Contract & { method: "get" }>(
   { method, url }: Target<C>,
   { signal }: { signal?: AbortSignal } = {}
 ): Promise<Result<C>> => {
-  const { data } = await http.getClient().request({
+  const { data, status } = await http.getClient().request({
     method,
     url,
     signal,
     headers: { Accept: "application/json" },
   });
 
-  return JSON.parse(data);
+  // Liaison answers a null result with an empty 204.
+  return JSON.parse(status === 204 ? "null" : data);
 };

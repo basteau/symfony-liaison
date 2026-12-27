@@ -202,7 +202,7 @@ These are inertia's own functions with stricter types, except `request`, which l
 
 - [`Form`](forms.md#submit-a-form) takes a target as `action`.
 - [`useForm(target, draft)`](forms.md#keep-the-draft-in-javascript) and [`useHttp(target, draft)`](json-requests.md#send-a-json-request) also accept a function that returns the target. Their `submit()` takes only options.
-- [`request(target, { signal })`](json-requests.md#read-data-with-a-query-library) returns the result of a GET endpoint, or rejects with inertia's `HttpResponseError`. The action must return a value. After `null`, `request` rejects with a `SyntaxError`.
+- [`request(target, { signal })`](json-requests.md#read-data-with-a-query-library) returns the result of a GET endpoint, or rejects with inertia's `HttpResponseError`.
 - [`Deferred`, `reload`](pages.md#load-props-later) and [`usePoll`](https://inertiajs.com/docs/v3/data-props/polling) accept names of page and shared props, or a path such as `project.name`.
 
 ### Vite plugin
