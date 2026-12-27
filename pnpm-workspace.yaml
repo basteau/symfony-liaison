@@ -5,3 +5,6 @@ packages:
 verifyDepsBeforeRun: false
 allowBuilds:
   vue-demi: false
+permissions:
+  ultracite:
+    skills: false
