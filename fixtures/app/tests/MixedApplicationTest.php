@@ -46,7 +46,7 @@ final class MixedApplicationTest extends FixtureTestCase
         $client->jsonRequest('PATCH', '/data/preferences', ['compact' => true], $headers);
         self::assertResponseStatusCodeSame(401);
         self::assertResponseHeaderSame('X-Session-Required', 'true');
-        self::assertSame('Orchard', self::projects()->visibleProject('42')->name);
+        self::assertSame('Orchard', self::projects()->view('42')->name);
         self::assertFalse(self::projects()->isCompact('alice'));
     }
 
@@ -161,7 +161,7 @@ final class MixedApplicationTest extends FixtureTestCase
         $client = self::signIn();
         $client->jsonRequest('POST', self::RENAME, ['name' => 'Maple'], self::writeHeaders($client) + self::VISIT);
         self::assertResponseRedirects(self::DETAIL);
-        self::assertSame('Maple', self::projects()->visibleProject('42')->name);
+        self::assertSame('Maple', self::projects()->view('42')->name);
     }
 
     public function testPartialFormRedirectReceivesItsOwnErrorsAfterAnActivityRefresh(): void

@@ -39,7 +39,7 @@ final class Projects
     }
 
     /** @return list<ProjectView> */
-    public function all(): array
+    public function list(): array
     {
         $query = $this->prepare('SELECT id, name FROM projects ORDER BY id');
         $query->execute();
@@ -53,7 +53,7 @@ final class Projects
         return $projects;
     }
 
-    public function visibleProject(string $id): ProjectView
+    public function view(string $id): ProjectView
     {
         $query = $this->prepare('SELECT name FROM projects WHERE id = ?');
         $query->execute([$id]);
@@ -90,10 +90,10 @@ final class Projects
         $this->prepare('INSERT OR REPLACE INTO covers (id, url) VALUES (?, ?)')->execute([$id, $url]);
     }
 
-    public function searchVisible(SearchProjects $query): SearchResults
+    public function search(SearchProjects $query): SearchResults
     {
         return new SearchResults(array_values(array_filter(
-            $this->all(),
+            $this->list(),
             static fn(ProjectView $project): bool => stripos($project->name, $query->q) !== false,
         )));
     }

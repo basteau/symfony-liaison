@@ -38,7 +38,7 @@ final class ProjectsController extends AbstractController
     public function index(#[CurrentUser] UserInterface $user, Projects $projects, Liaison $liaison): Response
     {
         return $liaison->render('Projects/Index', [
-            'projects' => $projects->all(),
+            'projects' => $projects->list(),
             'compact' => fn(): bool => $projects->isCompact($user->getUserIdentifier()),
         ]);
     }
@@ -46,7 +46,7 @@ final class ProjectsController extends AbstractController
     #[Route('/projects/{id}', name: 'project_show', methods: ['GET'])]
     public function show(string $id, Projects $projects, Liaison $liaison): Response
     {
-        $project = $projects->visibleProject($id);
+        $project = $projects->view($id);
 
         return $liaison->render('Projects/Show', [
             'project' => $project,
@@ -89,7 +89,7 @@ final class ProjectsController extends AbstractController
         #[MapQueryString(validationFailedStatusCode: 422)]
         SearchProjects $query = new SearchProjects(),
     ): SearchResults {
-        return $projects->searchVisible($query);
+        return $projects->search($query);
     }
 
     #[Route('/data/preferences', name: 'update_preferences', methods: ['PATCH'], format: 'json')]

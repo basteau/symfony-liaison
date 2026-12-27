@@ -24,7 +24,7 @@ final class LiveValidationTest extends FixtureTestCase
         self::assertSame([], self::ask($client, self::RENAME, ['name' => 'Birch'], 'name'));
         self::assertSame([], self::ask($client, self::RENAME, ['name' => ''], 'cover'));
         self::assertSame(['name' => ['Enter a project name.']], self::ask($client, self::RENAME, ['name' => '']));
-        self::assertSame('Orchard', self::projects()->visibleProject('42')->name);
+        self::assertSame('Orchard', self::projects()->view('42')->name);
         self::assertSame([], self::ask($client, '/edge/live', self::VALID, 'name,seats,start_date'));
     }
 
@@ -135,7 +135,7 @@ final class LiveValidationTest extends FixtureTestCase
             );
         $client->catchExceptions(true);
         self::ask($client, self::RENAME, ['name' => 'Hacked'], 'name');
-        self::assertSame('Orchard', self::projects()->visibleProject('42')->name);
+        self::assertSame('Orchard', self::projects()->view('42')->name);
     }
 
     private static function headers(?string $only): array
