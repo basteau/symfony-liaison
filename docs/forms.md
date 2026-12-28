@@ -103,6 +103,12 @@ In an edit form, give each control its saved value, or the next save empties the
 
 The browser checks these first, with its own messages. To show only symfony's messages, use `<button formnovalidate>`.
 
+`maxlength` still applies then: the browser stops the visitor at the limit and cuts off pasted text without a message. To let symfony report a text that is too long, remove the attribute:
+
+```vue
+<Field :of="{ ...Projects.rename.fields.name, maxlength: undefined }" label="Name" :initial="project.name" />
+```
+
 A date prop [contains a time](reference.md#php-types-in-typescript), so a date input stays blank unless you pass the first ten characters, such as `project.dueDate.slice(0, 10)`.
 
 Nested fields follow the DTO. Put `#[Assert\Valid]` on a property that holds objects, or symfony ignores the constraints inside them.

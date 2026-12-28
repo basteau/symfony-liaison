@@ -43,8 +43,9 @@ If your twig layout has no viewport meta tag, the same styles look different on 
 
    - The installed `Field` component renders an `<input>`. For a textarea or a select, write your own markup with [`fields`](forms.md#name-controls-with-fields), as in the example below.
    - `Field` puts the error in a `<p>` below the input, which takes up space even when it's empty. It also checks a changed value when the visitor leaves the field. Change `Field` if your page must look and work as before.
-   - `fields` adds attributes such as `required`, so the browser checks the form first. Put `formnovalidate` on the button to show only symfony's messages. `Form` doesn't accept `novalidate`.
-   - Vue and react remove a line break between two elements, so a label and its button lose the gap between them. In vue, write both on one line with a space. In react, put `{" "}` between them. Svelte keeps the gap.
+   - `fields` adds attributes such as `required`, so the browser checks the form first. Put `formnovalidate` on the button to show only symfony's messages, and [remove `maxlength`](forms.md#name-controls-with-fields) if the old input had none. `Form` doesn't accept `novalidate`.
+   - After invalid input, the props contain the saved data again. The controls keep what the visitor typed, but a heading that repeated the rejected value now shows the saved one. To show the typed value there, [keep the draft in javascript](forms.md#keep-the-draft-in-javascript) and render `form.errors.name ? form.name : project.name`.
+   - Vue and react remove a line break between two elements, so a label and its button can lose the gap between them. First check that the old page has a gap: twig itself removes a line break directly after a `{% … %}` tag. To keep the gap in vue, write both elements on one line with a space. In react, put `{" "}` between them. Svelte keeps the gap.
 
 ### A complete moved form
 
