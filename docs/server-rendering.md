@@ -27,8 +27,6 @@ Only the first page of a visit uses the renderer. After that, the browser builds
            ssr: true
    ```
 
-   `php bin/console liaison:install vue --ssr` creates this file for you. If you already have one, the command prints the lines to add.
-
 3. Build the browser scripts first, and then the renderer:
 
    ```sh
@@ -123,15 +121,18 @@ If you moved the asset manifest, use the same file in `liaison.entrypoints_file`
 
 ### Run it in docker
 
-Let the installer write the image and the configuration. Replace `vue` with your framework:
+Run both builds before you build the image. Save this as `Dockerfile.ssr` in the project root:
 
-```sh
-php bin/console liaison:install vue --ssr=docker
+```dockerfile
+FROM node:24-alpine
+WORKDIR /app
+COPY frontend/package.json ./
+COPY frontend/dist/ssr/ ./dist/ssr/
+USER node
+CMD ["node", "dist/ssr/ssr.js"]
 ```
 
-The command creates `Dockerfile.ssr` in the project root and sets `ssr.url` to `http://ssr:13714` in `config/packages/liaison.yaml`. If that file already exists, the command prints the lines to add.
-
-It also prints this block. Merge it into the compose file that you use in production. Here `app` is your existing PHP service:
+Then add a private network to `compose.yaml`. Here `app` is your existing PHP service:
 
 ```yaml
 services:
@@ -150,9 +151,7 @@ networks:
     internal: true
 ```
 
-The private network keeps the renderer away from the internet. Run both builds before `docker compose build`, because the image copies `frontend/dist/ssr/`.
-
-For the PHP service itself, see [run in frankenphp](deployment.md#run-in-frankenphp).
+Set `ssr.url` to `http://ssr:13714` in symfony.
 
 ## When a render fails
 

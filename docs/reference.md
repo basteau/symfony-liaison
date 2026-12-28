@@ -12,7 +12,7 @@ import * as Projects from '#liaison/App/Controller/ProjectsController'
 
 | Command | Arguments and options | What it does |
 | --- | --- | --- |
-| [`liaison:install <framework>`](getting-started.md#install) | `vue`, `react` or `svelte`. The command asks if you leave it out. `--ssr` [turns on server rendering](server-rendering.md#turn-it-on) in production, and `--ssr=docker` also [runs the renderer in docker](server-rendering.md#run-it-in-docker). | Creates missing frontend files. Keeps existing files and prints a diff for each one that differs. |
+| [`liaison:install <framework>`](getting-started.md#install) | `vue`, `react` or `svelte`. The command asks if you leave it out. | Creates missing frontend files. Keeps existing files and prints a diff for each one that differs. |
 | [`liaison:generate`](getting-started.md#daily-workflow) | `-v` shows the stack trace of an error | Writes `<frontend_dir>/generated/`. Writes nothing if it finds an error. |
 | [`liaison:doctor`](deployment.md#build-and-deploy) | `--ssr` also checks the renderer when `ssr.enabled` is `false` | Checks that the asset manifest has the `liaison` entry. With server rendering on, also checks that the renderer and the browser scripts come from the same build. |
 
