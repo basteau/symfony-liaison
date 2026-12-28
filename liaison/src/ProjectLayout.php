@@ -54,4 +54,21 @@ final readonly class ProjectLayout
             }
         }
     }
+
+    /** Where a page with this name belongs, without its extension. */
+    public function page(string $name): string
+    {
+        $dir = array_find($this->pages, static fn(string $dir): bool => !str_contains($dir, '*'));
+        if ($dir !== null) {
+            return "$dir/$name";
+        }
+        // Each wildcard takes one directory from the start of the page name.
+        $dir = $this->pages[0];
+        while (str_contains($dir, '*') && str_contains($name, '/')) {
+            [$part, $name] = explode('/', $name, 2);
+            $dir = substr_replace($dir, $part, (int) strpos($dir, '*'), 1);
+        }
+
+        return "$dir/$name";
+    }
 }

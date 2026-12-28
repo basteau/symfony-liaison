@@ -34,19 +34,21 @@ enum RouteKind
             if (self::includes($type, BinaryFileResponse::class) || self::includes($type, StreamedResponse::class)) {
                 return self::Download;
             }
-            return self::includes($type, Response::class) && !self::includes($type, JsonResponse::class)
-                ? self::Page
-                : null;
+            return self::includes($type, Response::class, JsonResponse::class) ? self::Page : null;
         }
 
         return self::includes($type, RedirectResponse::class) ? self::Redirect : null;
     }
 
-    /** @param class-string $class */
-    private static function includes(?ReflectionType $type, string $class): bool
+    /**
+     * @param class-string $class
+     * @param ?class-string $except
+     */
+    private static function includes(?ReflectionType $type, string $class, ?string $except = null): bool
     {
         foreach ($type instanceof ReflectionUnionType ? $type->getTypes() : [$type] as $part) {
-            if ($part instanceof ReflectionNamedType && is_a($part->getName(), $class, true)) {
+            $name = $part instanceof ReflectionNamedType ? $part->getName() : '';
+            if (is_a($name, $class, true) && ($except === null || !is_a($name, $except, true))) {
                 return true;
             }
         }

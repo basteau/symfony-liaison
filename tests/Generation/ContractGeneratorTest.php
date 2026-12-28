@@ -220,6 +220,9 @@ final class ContractGeneratorTest extends TestCase
     {
         $action = new ReflectionFunction(static fn(): JsonResponse => new JsonResponse());
         self::assertNull(RouteKind::classify('GET', null, $action));
+
+        $either = new ReflectionFunction(static fn(): Response|JsonResponse => new Response());
+        self::assertSame(RouteKind::Page, RouteKind::classify('GET', null, $either));
     }
 
     public function testZeroIsAValidSingleEnumValue(): void

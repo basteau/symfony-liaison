@@ -31,14 +31,14 @@ final readonly class PageSources
     public function modules(string $root, array $contracts, array $locations = []): array
     {
         $found = $this->find($root);
-        $folder = $this->layout->pages[0];
         $extension = $found ? pathinfo(reset($found), PATHINFO_EXTENSION) : '{vue,tsx,svelte}';
         $missing = [];
         foreach (array_keys($contracts) as $path) {
             $name = substr($path, 6, -5);
             if (str_starts_with($path, 'pages/') && !isset($found[$name])) {
                 $source = $locations[$name] ?? 'liaison.error_page';
-                $missing[] = "$source renders '$name', but $folder/$name.$extension does not exist. Create it, or correct the name.";
+                $file = $this->layout->page($name) . ".$extension";
+                $missing[] = "$source renders '$name', but $file does not exist. Create it, or correct the name.";
             }
         }
         if ($missing) {

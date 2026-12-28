@@ -88,6 +88,14 @@ final class PageSourcesTest extends TestCase
         );
     }
 
+    public function testExplainsAMissingPageOfAModule(): void
+    {
+        $layout = new ProjectLayout('ui/web', pages: ['modules/*/Pages']);
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('but modules/Catalog/Pages/Items/Show.{vue,tsx,svelte} does not exist.');
+        (new PageSources($layout))->modules($this->project, ['pages/Catalog/Items/Show.d.ts' => '']);
+    }
+
     public function testRejectsTwoFilesForOnePage(): void
     {
         $this->expectException(LogicException::class);
