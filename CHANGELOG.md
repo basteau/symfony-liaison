@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.2 (2026-12-28)
+
+- Use `@types/node` 26 in your frontend. Before, the type check failed on an error in liaison's own `vite.ts`.
+
 ## 0.13.1 (2026-12-28)
 
 This release fixes the type check that the vite plugin runs during development. If you upgrade from 0.12, follow the [upgrade steps of 0.13.0](#0130-2026-12-27) and use `^0.13.1` as the version.
