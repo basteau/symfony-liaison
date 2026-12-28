@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.3 (2026-12-28)
+
+This release explains mistakes where you make them, so you need the [troubleshooting](docs/troubleshooting.md) page less often.
+
+- See why a page is empty when vite isn't running. During development, the page now says that it can't reach the vite server. Before, it stayed blank.
+- Fix four errors from the message alone: props without known keys, a wrong directory in `analysis_dirs`, a vite config without the `liaison` input, and a template without the CSRF tag.
+
 ## 0.13.2 (2026-12-28)
 
 - Use `@types/node` 26 in your frontend. Before, the type check failed on an error in liaison's own `vite.ts`.
