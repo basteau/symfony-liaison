@@ -8,6 +8,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Filesystem\Filesystem;
@@ -37,15 +38,24 @@ final class InstallCommand extends Command
             'Frontend framework: ' . implode(', ', self::FRAMEWORKS),
             suggestedValues: self::FRAMEWORKS,
         );
+        $this->addOption(
+            'ssr',
+            null,
+            InputOption::VALUE_OPTIONAL,
+            'Turn on server rendering in production. Use --ssr=docker to run the renderer in a container',
+            false,
+            ['docker'],
+        );
     }
 
     protected function interact(InputInterface $input, OutputInterface $output): void
     {
         if ($input->getArgument('framework') === null) {
-            $input->setArgument('framework', (new SymfonyStyle($input, $output))->choice(
-                'Which frontend framework do you use?',
-                self::FRAMEWORKS,
-            ));
+            $style = new SymfonyStyle($input, $output);
+            $input->setArgument('framework', $style->choice('Which frontend framework do you use?', self::FRAMEWORKS));
+            if ($input->getOption('ssr') === false && $style->confirm('Use server rendering in production?', false)) {
+                $input->setOption('ssr', null);
+            }
         }
     }
 
@@ -57,22 +67,27 @@ final class InstallCommand extends Command
 
             return self::INVALID;
         }
+        // Symfony passes null for --ssr without a value.
+        $ssr = $input->getOption('ssr');
+        if (!in_array($ssr, [false, null, 'docker'], true)) {
+            $output->writeln('Use --ssr or --ssr=docker.');
 
-        foreach (['js', 'mjs', 'ts', 'cjs', 'cts'] as $extension) {
-            $relative = $this->layout->frontend . '/vite.config.' . $extension;
-            $path = $this->projectDir . '/' . $relative;
-            if (file_exists($path) || is_link($path)) {
-                $output->writeln([
-                    "Found {$relative}. Refusing to add a competing vite.config.mts. No files were written.",
-                    'Choose a separate liaison.frontend_dir or integrate Liaison into your existing Vite config.',
-                ], OutputInterface::OUTPUT_RAW);
+            return self::INVALID;
+        }
+        $setup = $ssr === false ? null : new SsrSetup($this->projectDir, $this->layout->frontend, $ssr === 'docker');
 
-                return self::FAILURE;
-            }
+        $competing = $this->competingConfig();
+        if ($competing !== null) {
+            $output->writeln([
+                "Found {$competing}. Refusing to add a competing vite.config.mts. No files were written.",
+                'Choose a separate liaison.frontend_dir or integrate Liaison into your existing Vite config.',
+            ], OutputInterface::OUTPUT_RAW);
+
+            return self::FAILURE;
         }
 
         $conflicts = 0;
-        foreach ($this->scaffold($framework) as $relative => $contents) {
+        foreach ($this->scaffold($framework, $setup) as $relative => $contents) {
             $path = $this->projectDir . '/' . $relative;
             if ($this->hasSymlink($path) || is_dir($path)) {
                 $output->writeln("Preserved {$relative} (directory or symbolic link).", OutputInterface::OUTPUT_RAW);
@@ -110,6 +125,7 @@ final class InstallCommand extends Command
                 "Preserved {$conflicts} existing file(s). Review the proposed diffs before running the frontend.",
             );
         }
+        $output->writeln($setup?->steps() ?? [], OutputInterface::OUTPUT_RAW);
         $frontend = escapeshellarg($this->layout->frontend);
         $output->writeln([
             'Next, add a controller and a page. Then start vite:',
@@ -119,8 +135,24 @@ final class InstallCommand extends Command
         return self::SUCCESS;
     }
 
+    private function competingConfig(): ?string
+    {
+        return array_find(
+            array_map(fn(string $extension): string => $this->layout->frontend . '/vite.config.' . $extension, [
+                'js',
+                'mjs',
+                'ts',
+                'cjs',
+                'cts',
+            ]),
+            fn(string $relative): bool => (
+                file_exists($this->projectDir . '/' . $relative) || is_link($this->projectDir . '/' . $relative)
+            ),
+        );
+    }
+
     /** @return array<string, string> */
-    private function scaffold(string $framework): array
+    private function scaffold(string $framework, ?SsrSetup $setup): array
     {
         $filesystem = new Filesystem();
         $source = dirname(__DIR__, 2) . '/frontend';
@@ -177,7 +209,7 @@ final class InstallCommand extends Command
         // The app's own .gitignore then needs no line for the build output.
         $files['public/liaison/.gitignore'] = "*\n!.gitignore\n";
 
-        return $files;
+        return [...$files, ...($setup?->files() ?? [])];
     }
 
     private function json(mixed $value): string

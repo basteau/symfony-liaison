@@ -9,6 +9,7 @@ use Basteau\Liaison\ProjectLayout;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Yaml\Yaml;
 
 final class InstallCommandTest extends TestCase
 {
@@ -114,12 +115,51 @@ final class InstallCommandTest extends TestCase
         self::assertSame(2, $command->execute(['framework' => 'angular']));
         self::assertStringContainsString('vue, react, svelte', $command->getDisplay());
         self::assertDirectoryDoesNotExist($this->project . '/frontend');
-        $command->setInputs(['svelte']);
+        $command->setInputs(['svelte', 'yes']);
         self::assertSame(0, $command->execute([]));
+        self::assertFileExists($this->project . '/config/packages/liaison.yaml');
         self::assertStringContainsString(
             '@inertiajs/svelte',
             (new Filesystem())->readFile($this->project . '/frontend/app.ts'),
         );
+    }
+
+    public function testTurnsOnServerRenderingWithoutTouchingExistingConfiguration(): void
+    {
+        $config = $this->project . '/config/packages/liaison.yaml';
+        $command = new CommandTester(new InstallCommand($this->project, new ProjectLayout()));
+        self::assertSame(2, $command->execute(['framework' => 'vue', '--ssr' => 'podman']));
+        self::assertDirectoryDoesNotExist($this->project . '/frontend');
+
+        self::assertSame(0, $command->execute(['framework' => 'vue', '--ssr' => null]));
+        self::assertSame(['when@prod' => ['liaison' => ['ssr' => true]]], Yaml::parseFile($config));
+        self::assertFileDoesNotExist($this->project . '/Dockerfile.ssr');
+        // This package has the client as a development dependency only, which production doesn't install.
+        self::assertStringContainsString('composer require symfony/http-client', $command->getDisplay());
+        self::assertSame(0, $command->execute(['framework' => 'vue', '--ssr' => null]));
+        self::assertStringNotContainsString('Merge this', $command->getDisplay());
+
+        file_put_contents($config, "liaison:\n    error_page: Error\n");
+        self::assertSame(0, $command->execute(['framework' => 'vue', '--ssr' => null]));
+        self::assertSame("liaison:\n    error_page: Error\n", file_get_contents($config));
+        self::assertStringContainsString("when@prod:\n    liaison:\n        ssr: true\n", $command->getDisplay());
+    }
+
+    public function testRunsTheRendererInDocker(): void
+    {
+        $layout = new ProjectLayout('ui/Customer Portal');
+        $command = new CommandTester(new InstallCommand($this->project, $layout));
+        self::assertSame(0, $command->execute(['framework' => 'vue', '--ssr' => 'docker']));
+        self::assertSame(
+            ['when@prod' => ['liaison' => ['ssr' => ['url' => 'http://ssr:13714']]]],
+            Yaml::parseFile($this->project . '/config/packages/liaison.yaml'),
+        );
+        self::assertStringContainsString(
+            'COPY ["ui/Customer Portal/dist/ssr/","./dist/ssr/"]',
+            (new Filesystem())->readFile($this->project . '/Dockerfile.ssr'),
+        );
+        self::assertStringContainsString('dockerfile: Dockerfile.ssr', $command->getDisplay());
+        self::assertFileDoesNotExist($this->project . '/compose.yaml');
     }
 
     public function testNestedPathsUseConfiguredPagesAndWatchCustomModulesAndDtos(): void
