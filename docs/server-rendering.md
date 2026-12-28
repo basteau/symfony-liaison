@@ -57,6 +57,8 @@ Only the first page of a visit uses the renderer. After that, the browser builds
 
    The output contains the text of your page. If not, see [when a render fails](#when-a-render-fails).
 
+7. On every page with a form, [disable the submit button until hydration](#disable-forms-until-hydration). Liaison doesn't do this for you.
+
 ### Choose which pages use it
 
 Pass `ssr: true` or `ssr: false` to `render()` to override the configuration for one page, as in `$liaison->render('Projects/Show', $props, ssr: false)`.

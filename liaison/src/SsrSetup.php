@@ -76,7 +76,12 @@ final readonly class SsrSetup
             ];
         }
 
-        return $steps;
+        return [
+            ...$steps,
+            'To build and start the renderer, and to protect forms until hydration, follow',
+            'vendor/basteau/symfony-liaison/docs/server-rendering.md',
+            '',
+        ];
     }
 
     private function config(): string
