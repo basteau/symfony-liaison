@@ -135,7 +135,7 @@ Keep symfony and `pnpm --dir frontend run dev` running while you work:
 - **You save a page.** The browser shows the change without a reload.
 - **You save PHP code.** Vite generates the types again and checks your pages. Refresh the browser to see new data.
 - **You want to find the PHP source.** Use "go to definition" in your editor. `Props` opens the `render()` call.
-- **You stop vite.** Run `pnpm --dir frontend run build`. Until then, pages stay empty. The build also checks the types, so run it in CI.
+- **You stop vite.** Run `pnpm --dir frontend run build`. Until then, pages only ask you to do that or to start vite. The build also checks the types, so run it in CI.
 
 To use another port, add `--port 5180` to the vite command.
 

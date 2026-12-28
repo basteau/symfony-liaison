@@ -15,8 +15,6 @@ In development, vite shows these errors in the browser.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `props must have a statically known array shape` | The props come from an `array` without known keys | Write the array in the `render()` call, or describe it with `@return array{project: ProjectView}`. |
-| `Invalid page inference directory '…'` | A directory in `analysis_dirs` doesn't exist or contains `*` | List existing directories without a wildcard. |
 | `Declare Response for a page, or a DTO with format: json.` | The action returns `JsonResponse` or declares no type | Declare a [supported return type](reference.md#method-format-and-return-type), or set `options: { expose: false }` if no page uses the route. |
 | TypeScript can't find `#liaison/App/Controller/…`, or says `Property '…' does not exist on type 'typeof import(…)'` | The route isn't enabled or exposed, or the import path isn't the full class name | Run `php bin/console debug:router <name>` and check `_liaison`, `expose` and the class. |
 | `Props` are missing or old | Generation failed, or the PHP file is outside `analysis_dirs` | Run `php bin/console liaison:generate` and check [`analysis_dirs`](existing-projects.md#choose-your-directories). |
@@ -28,9 +26,7 @@ In development, vite shows these errors in the browser.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `Missing Vite entry 'liaison' in …` | The vite config has no input called `liaison` | Add it as in [use one vite build](existing-projects.md#use-one-vite-build). |
-| Blank page | The asset manifest points to a vite server that stopped, or an asset fails to load | Start vite again or run a build. Then check the failed requests in the browser. |
-| `The Twig shell is missing the liaison-csrf meta tag.` | A custom template dropped the tag | Extend `@Liaison/app.html.twig`. See [change the HTML document](pages.md#change-the-html-document). |
+| Blank page | An asset fails to load, or a component throws | Check the console and the failed requests in the browser. |
 | A link reloads the whole document | The target route has no `_liaison: true` | Add it if the target is a liaison page. A twig page needs the reload. |
 | The inertia devtools stay empty | Symfony isn't in debug mode, or recording is off | Set `APP_DEBUG=1` and check `liaison.devtools`. The response must have an `X-Inertia-Devtools-Id` header. |
 

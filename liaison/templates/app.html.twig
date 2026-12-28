@@ -20,7 +20,10 @@
                     window.$RefreshSig$ = () => (type) => type;
                 </script>
             {% endfor %}
-            {% for src in assets.js|default([]) %}<script type="module" src="{{ src }}"></script>{% endfor %}
+            {% for src in assets.js|default([]) %}
+                {# Without this message, a stopped Vite server leaves the page blank. #}
+                <script type="module" src="{{ src }}"{% if '/@vite/client' in src %} onerror="document.body.prepend('Cannot reach the Vite server. Start it, or run the frontend build.')"{% endif %}></script>
+            {% endfor %}
         {% endblock %}
     </head>
     <body>

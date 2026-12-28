@@ -124,7 +124,7 @@ final class PageInference
             $path = Path::canonicalize("$root/$directory");
             if (Path::isAbsolute($directory) || !Path::isBasePath($root, $path) || !is_dir($path)) {
                 throw new LogicException(
-                    "Invalid page inference directory '$directory': expected a project-relative PHP directory.",
+                    "Cannot find the PHP directory '$directory'. List existing directories in liaison.analysis_dirs, without a *.",
                 );
             }
             $paths[] = $path;

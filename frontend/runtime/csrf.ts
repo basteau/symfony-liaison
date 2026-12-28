@@ -10,7 +10,9 @@ export const signWrites = () => {
   );
 
   if (!marker?.content) {
-    throw new Error("The Twig shell is missing the liaison-csrf meta tag.");
+    throw new Error(
+      "The Twig shell is missing the liaison-csrf meta tag. Extend @Liaison/app.html.twig."
+    );
   }
 
   return http.onRequest((config) => {

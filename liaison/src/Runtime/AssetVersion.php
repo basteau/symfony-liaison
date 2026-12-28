@@ -27,7 +27,9 @@ final readonly class AssetVersion
         $server = $manifest['devServer'] ?? [];
         $entry = $manifest['entryPoints']['liaison'] ?? [];
         if (!($entry['js'] ?? [])) {
-            throw new \RuntimeException("Missing Vite entry 'liaison' in {$this->entrypoints}.");
+            throw new \RuntimeException(
+                "Missing Vite entry 'liaison' in {$this->entrypoints}. Name the input of your Vite config 'liaison'.",
+            );
         }
         $files = [];
         foreach ([

@@ -88,7 +88,8 @@ final readonly class PageVariants
             return $variants;
         }
         throw new LogicException(
-            "$location: props must have a statically known array shape; dynamic keys and unknown props are unsupported.",
+            "$location: props must have a statically known array shape. Write the array in the render() call, or "
+            . 'describe it with PHPDoc such as @return array{project: ProjectView}.',
         );
     }
 
