@@ -140,6 +140,14 @@ composer require --dev phpstan/phpstan symfony/test-pack --no-progress`
     typecheck();
   }
 
+  // The guides build another version of the page on the front page of the repository.
+  follow("../README.md");
+  typecheck();
+
+  for (const { file } of examples("../README.md")) {
+    rmSync(path.join(app, file));
+  }
+
   run(
     app,
     "pnpm --dir frontend add @tanstack/vue-query --allow-build=vue-demi && pnpm --dir frontend add -D vitest @vue/test-utils happy-dom"

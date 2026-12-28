@@ -53,7 +53,7 @@ List every page in `docs/README.md` with the question it answers. On a page, put
 
 Keep each fact on one page and link to it from the others. Check it against the source. Describe the current version only.
 
-Start a complete example with a comment that names its file, such as `// src/Projects.php`. `pnpm run test:guides` puts these examples in a fresh symfony app, checks their types and runs their tests. A PHP example without `<?php` adds or replaces one method. It only checks the types of the react and svelte pages. Run these examples yourself: those that don't name their file, and those in the security and deployment guides.
+Start a complete example with a comment that names its file, such as `// src/Projects.php`. `pnpm run test:guides` puts these examples, and those in the README, in a fresh symfony app, checks their types and runs their tests. A PHP example without `<?php` adds or replaces one method. It only checks the types of the react and svelte pages. Run these examples yourself: those that don't name their file, and those in the security and deployment guides.
 
 For style, follow [docster](https://github.com/atinux/docster/blob/main/SKILL.md) and [technical-writing](https://github.com/cursor/plugins/blob/main/pstack/skills/technical-writing/SKILL.md). Write tool names in lowercase in prose, except where a capital starts a sentence. The rules in this repository win where they conflict.
 
