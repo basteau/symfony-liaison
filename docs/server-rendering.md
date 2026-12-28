@@ -152,6 +152,8 @@ networks:
 
 The private network keeps the renderer away from the internet. Run both builds before `docker compose build`, because the image copies `frontend/dist/ssr/`.
 
+For the PHP service itself, see [run in frankenphp](deployment.md#run-in-frankenphp).
+
 ## When a render fails
 
 The visitor still gets the page: symfony sends the props and the browser builds it. Symfony logs `Liaison SSR failed` with the component. For an error inside a component, that message only says `500`, and the cause is in the renderer's own output.

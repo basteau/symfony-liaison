@@ -24,7 +24,7 @@ New to liaison? Start with [getting started](getting-started.md). After that, op
 | Page | Question it answers |
 | --- | --- |
 | [Security](security.md) | What must my app check, and how do CSRF, expired sessions and signing out work? |
-| [Deployment](deployment.md) | How do I build, deploy and verify a release? |
+| [Deployment](deployment.md) | How do I build, deploy and verify a release, also in docker with frankenphp? |
 | [Server rendering](server-rendering.md) | How do I send rendered HTML on the first visit, and do I need node.js for it? |
 
 ## Look up

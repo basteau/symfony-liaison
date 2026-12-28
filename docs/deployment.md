@@ -102,6 +102,66 @@ The proxy can serve the app under a path such as `/team` and remove that path fr
 
 Without `basePath`, the first script loads but the page's own scripts and styles return `404`.
 
+## Run in frankenphp
+
+[symfony-docker](https://github.com/dunglas/symfony-docker) runs symfony in docker with frankenphp and caddy. Its production image has no node.js and leaves out composer's development packages, so it can't build the liaison assets by itself. The steps below use its `Dockerfile` and its PHP service, `php`.
+
+### Build before the image
+
+Use this way if CI already builds your frontend, or if you use server rendering.
+
+1. Keep the frontend's packages out of the image. Add this line to `.dockerignore`:
+
+   ```text
+   frontend/node_modules/
+   ```
+
+2. Follow steps 1 and 2 of [build and deploy](#build-and-deploy). The image copies `public/liaison/` with the rest of your app.
+
+3. For server rendering, set up [the renderer in docker](server-rendering.md#run-it-in-docker) and run `pnpm --dir frontend run build:ssr`. Merge the compose block into `compose.prod.yaml`, and rename `app` to `php`.
+
+4. Build and start the containers. Set the [production variables of symfony-docker](https://github.com/dunglas/symfony-docker/blob/main/docs/production.md) first:
+
+   ```sh
+   docker compose -f compose.yaml -f compose.prod.yaml up --build --wait
+   ```
+
+5. Check the release:
+
+   ```sh
+   docker compose -f compose.yaml -f compose.prod.yaml exec php php bin/console liaison:doctor
+   ```
+
+### Build inside the image
+
+Use this way if the machine that builds the image has only docker. It doesn't build the renderer for server rendering.
+
+1. Add `frontend/node_modules/` to `.dockerignore`, as above.
+
+2. In `Dockerfile`, add a stage above `FROM frankenphp_base AS frankenphp_prod_builder`:
+
+   ```dockerfile
+   FROM frankenphp_base AS frontend_builder
+
+   COPY --from=node:24-trixie-slim /usr/local/ /usr/local/
+   RUN npm install --global pnpm@12
+
+   ENV APP_ENV=prod APP_DEBUG=0
+
+   COPY --link --exclude=frankenphp/ . ./
+   RUN composer install --no-interaction --no-progress
+   RUN pnpm --dir frontend install --frozen-lockfile
+   RUN pnpm --dir frontend run build
+   ```
+
+3. In the `frankenphp_prod_builder` stage, copy the assets below the line `COPY --link --exclude=frankenphp/ . ./`:
+
+   ```dockerfile
+   COPY --link --from=frontend_builder /app/public/liaison/ public/liaison/
+   ```
+
+4. Start the containers and check the release, as in steps 4 and 5 above.
+
 ## Next steps
 
 - [Server rendering](server-rendering.md), when visitors or search engines must get the page's HTML before its javascript runs.
