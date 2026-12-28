@@ -67,7 +67,7 @@ const explain = ({ stdout = "", stderr, message }: ExecFileException) => {
   const [, types] = stdout.split(/^Generated Liaison contracts.*\n/mu);
 
   if (types === undefined) {
-    return `Liaison could not generate the TypeScript files.\n${stderr || message}`;
+    return `Liaison could not generate the TypeScript files.\n${stderr || stdout || message}`;
   }
 
   const lines = types.trim().split("\n");
@@ -151,6 +151,7 @@ export const liaison = ({
       watcher.add(roots);
       let running: Promise<void> | undefined;
       let pending = false;
+      let edited = false;
       let closed = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let failure: string | undefined;
@@ -204,10 +205,12 @@ export const liaison = ({
           return;
         }
 
+        edited = false;
         running = generate().finally(() => {
           running = undefined;
 
-          if (pending) {
+          // An edit during a failed check may already contain the fix.
+          if (pending || (edited && failure)) {
             pending = false;
             start();
           }
@@ -222,14 +225,26 @@ export const liaison = ({
           absolute.endsWith("/config/reference.php") ||
           absolute
             .split("/")
-            .some((part) => part === "node_modules" || part === ".git") ||
-          !(
-            roots.some((source) => inside(absolute, source)) ||
-            // The fix for a failed type check can be in any component.
-            (failure && inside(absolute, root))
-          )
+            .some((part) => part === "node_modules" || part === ".git")
         ) {
           return;
+        }
+
+        if (!roots.some((source) => inside(absolute, source))) {
+          // The fix for a failed type check can be in any component. Other files, such
+          // as the cache that the command writes to var/, must not start it again.
+          if (
+            !inside(absolute, root) ||
+            !/\.(?:vue|svelte|tsx?)$/u.test(absolute)
+          ) {
+            return;
+          }
+
+          edited = true;
+
+          if (!failure) {
+            return;
+          }
         }
 
         clearTimeout(timer);

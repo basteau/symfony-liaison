@@ -452,4 +452,71 @@ describe("Vite development server", () => {
       { timeout: 5000 }
     );
   });
+
+  it("checks again after an edit during a failed check, but not after its own writes", async ({
+    onTestFinished,
+  }) => {
+    const root = await mkdtemp(path.join(tmpdir(), "liaison-recheck-"));
+    const component = path.join(root, "components/Name.vue");
+    const runs = path.join(root, "var/runs");
+    await mkdir(path.dirname(component));
+    await mkdir(path.dirname(runs));
+    await mkdir(path.join(root, "src"));
+    await writeFile(component, "old");
+    await writeFile(runs, "");
+
+    const command = `
+      const fs = require("node:fs");
+      const source = fs.readFileSync("components/Name.vue", "utf-8");
+      fs.appendFileSync("var/runs", "x");
+      setTimeout(() => {
+        fs.writeFileSync("var/cache", String(Date.now()));
+        console.log("Generated Liaison contracts in generated/.");
+        process.exit(source === "old" ? 1 : 0);
+      }, 400);`;
+
+    const server = await createServer({
+      configFile: false,
+      logLevel: "silent",
+      root,
+      server: { middlewareMode: true, ws: false },
+      plugins: [
+        liaison({
+          projectDir: ".",
+          command: [process.execPath, "-e", command],
+        }),
+      ],
+    });
+
+    onTestFinished(async () => {
+      await server.close();
+      await rm(root, { recursive: true });
+    });
+    const send = vi.spyOn(server.ws, "send");
+
+    const started = (count: number) =>
+      vi.waitFor(
+        async () =>
+          await expect(readFile(runs, "utf-8")).resolves.toBe(
+            "x".repeat(count)
+          ),
+        { interval: 20, timeout: 5000 }
+      );
+
+    await writeFile(path.join(root, "src/View.php"), "1");
+    await started(1);
+    await writeFile(component, "new");
+    await vi.waitFor(
+      () => expect(send).toHaveBeenLastCalledWith({ type: "full-reload" }),
+      { timeout: 5000 }
+    );
+    await started(2);
+
+    await writeFile(component, "old");
+    await delay(300);
+    await writeFile(path.join(root, "src/View.php"), "2");
+    await started(3);
+    await delay(1500);
+    await expect(readFile(runs, "utf-8")).resolves.toBe("xxx");
+  }, 15_000);
 });
