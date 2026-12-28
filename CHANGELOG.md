@@ -4,9 +4,10 @@
 
 Liaison is now public. Install it with `composer require basteau/symfony-liaison`, without a token or a repository setting. This release also shortens the path to a first page and makes errors say how to fix them.
 
-**Two setups need a change:**
+**Three setups need a change:**
 
-- If your app sets `liaison.translations`, run `composer require symfony/ux-translator`. Liaison no longer installs it for apps without translations.
+- If your app uses symfony's translator, name its package in the command that upgrades liaison. Liaison no longer installs it, and flex deletes `config/packages/translation.yaml` when composer removes it. With `liaison.translations`, run `composer require basteau/symfony-liaison:^0.13 symfony/ux-translator`. If you only translate in PHP or twig, use `symfony/translation` instead of `symfony/ux-translator`.
+- If a `_liaison` GET action returns `JsonResponse`, generation now refuses it, because its type was `unknown`. Return a DTO with `format: 'json'`, or set `options: ['expose' => false]` if no page uses the route.
 - If you wrote your own `frontend/package.json` or use one vite build, make sure that its `typecheck` script starts with `liaison:generate`. The vite plugin now runs that script instead of `generate`.
 
 What changes for you:
@@ -18,8 +19,7 @@ What changes for you:
 - Add directories to `watch` in the vite plugin without repeating the defaults. They now add to the list instead of replacing it.
 - Look up every option with `php bin/console config:dump-reference liaison`. Each one now has a description.
 - Copy a [complete moved form](docs/existing-projects.md#a-complete-moved-form) with a textarea, errors, a reset and a flash message.
-- Run the examples in the guides as printed. CI now builds an app from them and tests it.
-- Generation refuses a GET action that returns `JsonResponse` without `format: 'json'`. Its type was `unknown` before.
+- Copy complete examples from the guides. CI now builds an app from the examples that name their file, and tests it.
 
 ## 0.12.2 (2026-12-27)
 
