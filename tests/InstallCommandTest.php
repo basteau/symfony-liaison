@@ -221,6 +221,28 @@ final class InstallCommandTest extends TestCase
         self::assertStringContainsString('Preserved 2 existing file(s)', $command->getDisplay());
     }
 
+    public function testMarksOnlyTheChangedLinesOfACustomizedFile(): void
+    {
+        $command = new CommandTester(new InstallCommand($this->project, new ProjectLayout()));
+        $command->execute(['framework' => 'vue']);
+        $file = $this->project . '/frontend/tsconfig.json';
+        $starter = explode("\n", (new Filesystem())->readFile($file));
+        // One changed line, one added line and one removed line.
+        $custom = $starter;
+        $custom[1] = '  "host": true,';
+        array_splice($custom, 3, 0, ['  "added": true,']);
+        array_splice($custom, -3, 1);
+        file_put_contents($file, implode("\n", $custom));
+
+        $command->execute(['framework' => 'vue']);
+        $marked = array_values(preg_grep('~^[-+](?![-+])~', explode("\n", $command->getDisplay())) ?: []);
+        self::assertSame(
+            ['-  "host": true,', '+' . $starter[1], '-  "added": true,', '+' . $starter[count($starter) - 3]],
+            $marked,
+        );
+        self::assertStringContainsString("\n " . $starter[2] . "\n", $command->getDisplay());
+    }
+
     public function testDoesNotWriteThroughHostSymlinks(): void
     {
         mkdir($this->project . '/host');

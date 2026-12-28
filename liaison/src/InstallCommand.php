@@ -240,8 +240,7 @@ final class InstallCommand extends Command
             "--- {$path} (existing)",
             "+++ {$path} (proposed)",
             '@@ -1,' . count($old) . ' +1,' . count($new) . ' @@',
-            ...array_map(static fn(string $line): string => '-' . $line, $old),
-            ...array_map(static fn(string $line): string => '+' . $line, $new),
+            ...LineDiff::of($old, $new),
         ], OutputInterface::OUTPUT_RAW);
     }
 }
