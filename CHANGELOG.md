@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.0 (2026-12-28)
+
+This release sets up server rendering from the installer and explains how to run liaison in frankenphp.
+
+**Liaison isn't on packagist yet.** Before `composer require`, run `composer config repositories.liaison git https://github.com/basteau/symfony-liaison.git`. The [install steps](docs/getting-started.md#install) now include this command. You don't need a token.
+
+- Turn on server rendering in production with `liaison:install vue --ssr`. If you already have a `config/packages/liaison.yaml`, the command prints the lines to add. See [server rendering](docs/server-rendering.md#turn-it-on).
+- Run the renderer in docker with `liaison:install vue --ssr=docker`. It writes `Dockerfile.ssr` and prints the block for your compose file. See [run it in docker](docs/server-rendering.md#run-it-in-docker).
+- Deploy with symfony-docker, frankenphp and caddy. The guide [run in frankenphp](docs/deployment.md#run-in-frankenphp) builds the frontend before the image or inside it.
+
 ## 0.13.3 (2026-12-28)
 
 This release explains mistakes where you make them, so you need the [troubleshooting](docs/troubleshooting.md) page less often.
