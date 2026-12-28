@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import type { ExecFileException } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -61,8 +60,12 @@ const sources = [
   "vendor/basteau/symfony-liaison",
 ];
 
+// Without an encoding option, execFile always decodes its output. The types of
+// node 26 also allow buffers.
+type CommandError = Error & { stdout?: string; stderr?: string };
+
 /** What to show in the browser when the command fails. */
-const explain = ({ stdout = "", stderr, message }: ExecFileException) => {
+const explain = ({ stdout = "", stderr, message }: CommandError) => {
   // The type check only runs, and prints, after this line of liaison:generate.
   const [, types] = stdout.split(/^Generated Liaison contracts.*\n/mu);
 
@@ -185,7 +188,7 @@ export const liaison = ({
           failure = undefined;
         } catch (error) {
           // SAFETY: execFile rejects with output, or only a message for a missing command.
-          failure = explain(error as ExecFileException);
+          failure = explain(error as CommandError);
 
           if (!closed) {
             config.logger.error(failure);
