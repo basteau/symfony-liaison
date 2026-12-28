@@ -92,4 +92,10 @@ Some changes need more:
 1. Run `pnpm run release:check`. It runs the full check, the browser tests, the guides and fresh installs on symfony 7.4 and 8.2 in all three frameworks.
 2. Run the [generation benchmark](scripts/benchmark.md) with `--enforce-gates` on an idle linux machine.
 3. If the docs or the installer changed, give the [README prompt](README.md#add-it-with-a-coding-agent) to an agent in a fresh symfony app. Check the page and its form in a browser.
-4. Update the [changelog](CHANGELOG.md), push, and wait for CI before you tag.
+4. Update the [changelog](CHANGELOG.md), push, and wait for CI.
+5. Tag the commit that CI tested, and publish its changelog entry as release notes:
+
+   ```sh
+   git tag -a v1.2.3 -m "Liaison 1.2.3" && git push origin v1.2.3
+   gh release create v1.2.3 --title "Liaison 1.2.3" --notes-file notes.md
+   ```
