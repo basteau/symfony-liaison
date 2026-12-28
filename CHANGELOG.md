@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.1 (2026-12-28)
+
+This release makes it easier to merge installer changes and to move a twig form without surprises.
+
+- See only what changed when you run `liaison:install` again. The diff of a file that you edited now marks the changed lines. Before, it marked every line.
+- Let symfony report a text that is too long. `formnovalidate` doesn't turn off `maxlength`, and [name controls with fields](docs/forms.md#name-controls-with-fields) now shows how to remove it.
+- Keep a moved page the same as its twig version. [Move a twig page](docs/existing-projects.md#move-a-twig-page) now covers rejected input that is shown outside the form, and corrects the advice about gaps between elements.
+
 ## 0.14.0 (2026-12-28)
 
 This release sets up server rendering from the installer and explains how to run liaison in frankenphp.
