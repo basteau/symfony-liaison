@@ -58,7 +58,11 @@ Add basteau/symfony-liaison to this symfony app and move one page to it.
 
 First look at how this app handles pages, forms, auth, tests and frontend builds. Use the frontend framework it already has. If it has none, ask me to choose vue, react or svelte. Suggest one small page with a form and ask me to confirm it.
 
-Run composer require basteau/symfony-liaison, then follow vendor/basteau/symfony-liaison/docs/getting-started.md. For the page you move, start from docs/README.md in the same package and read only the sections you need. These docs match the installed version, so use them instead of what you remember.
+The package isn't on packagist yet. Run these commands:
+composer config repositories.liaison git https://github.com/basteau/symfony-liaison.git
+composer require basteau/symfony-liaison
+
+Then follow vendor/basteau/symfony-liaison/docs/getting-started.md. For the page you move, start from docs/README.md in the same package and read only the sections you need. These docs match the installed version, so use them instead of what you remember.
 
 Keep every other page and the existing build working. The moved page must look the same as before. Send only the fields the page shows.
 

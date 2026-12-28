@@ -15,12 +15,13 @@ Does your app already have twig pages, a `frontend/` directory, or a vite or web
 Run every command from the symfony project root. Replace `vue` with `react` or `svelte` if you prefer:
 
 ```sh
+composer config repositories.liaison git https://github.com/basteau/symfony-liaison.git
 composer require basteau/symfony-liaison
 composer require --dev phpstan/phpstan
 php bin/console liaison:install vue
 ```
 
-Liaison uses phpstan to read the types from your PHP code. The last command creates the vite setup in `frontend/`.
+The first command tells composer where to find liaison, because it isn't on packagist yet. Liaison uses phpstan to read the types from your PHP code. The last command creates the vite setup in `frontend/`.
 
 ## Create a page
 
