@@ -41,11 +41,15 @@ const run = (cwd: string, command: string) => {
 const examples = (guide: string) =>
   [
     ...readFileSync(path.join(root, "docs", guide), "utf-8").matchAll(
-      /^```\w+\n(?<code>(?:<\?php\n)?(?:\/\/|#|<!--|\{#) (?<file>[\w./+-]+\.\w+)(?: -->| #\})?\n.*?)^```/gmsu
+      /^(?<indent> *)```\w+\n(?<code> *(?:<\?php\n)?(?:\/\/|#|<!--|\{#) (?<file>[\w./+-]+\.\w+)(?: -->| #\})?\n.*?)^ *```/gmsu
     ),
   ].map(({ groups }) => ({
     file: groups?.file ?? "",
-    code: groups?.code ?? "",
+    // An example in a numbered step is indented.
+    code: (groups?.code ?? "").replaceAll(
+      new RegExp(`^${groups?.indent}`, "gmu"),
+      ""
+    ),
   }));
 
 const method = /function (?<name>\w+)\(/u;
@@ -121,7 +125,7 @@ try {
   run(
     app,
     `composer config repositories.liaison '{"type":"path","url":"../package","options":{"symlink":false}}'
-composer require basteau/symfony-liaison:@dev symfony/ux-translator symfony/security-bundle symfony/asset symfony/mime --no-progress
+composer require basteau/symfony-liaison:@dev symfony/ux-translator symfony/security-bundle symfony/asset symfony/mime symfony/http-client --no-progress
 composer require --dev phpstan/phpstan symfony/test-pack --no-progress`
   );
 
@@ -154,18 +158,20 @@ composer require --dev phpstan/phpstan symfony/test-pack --no-progress`
     typecheck();
   }
 
-  run(app, "pnpm --dir frontend run build");
-  run(app, "php bin/phpunit");
+  run(
+    app,
+    "pnpm --dir frontend run build && pnpm --dir frontend run build:ssr"
+  );
+  run(app, "APP_ENV=prod APP_DEBUG=0 php bin/console cache:clear");
+  run(app, "php bin/phpunit --fail-on-empty-test-suite");
   run(app, "pnpm --dir frontend exec vitest run");
-
-  if (process.argv.includes("--keep")) {
-    process.stdout.write(`${app}\n`);
-  }
 } catch (error) {
   process.stderr.write(`${error instanceof Error ? error.message : error}\n`);
   process.exitCode = 1;
 } finally {
-  if (!process.argv.includes("--keep")) {
+  if (process.argv.includes("--keep")) {
+    process.stdout.write(`${app}\n`);
+  } else {
     rmSync(work, { force: true, recursive: true });
   }
 }
