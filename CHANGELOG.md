@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.1 (2026-12-28)
+
+This release fixes the type check that the vite plugin runs during development. If you upgrade from 0.12, follow the [upgrade steps of 0.13.0](#0130-2026-12-27) and use `^0.13.1` as the version.
+
+- Stop endless type checks after an error. With one vite build in the project root, a failed check kept starting itself again.
+- See an error disappear when you fix a component while the check still runs. Before, the old error stayed until the next edit.
+- Declare `Response|JsonResponse` on a page action again. 0.13.0 refused it.
+- Create a missing page where the error says. With a wildcard in `page_dirs`, the error named a path that can't exist.
+
 ## 0.13.0 (2026-12-27)
 
 Liaison is now public. Install it with `composer require basteau/symfony-liaison`, without a token or a repository setting. This release also shortens the path to a first page and makes errors say how to fix them.
